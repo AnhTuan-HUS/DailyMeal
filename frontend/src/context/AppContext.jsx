@@ -155,8 +155,8 @@ export function AppProvider({ children }) {
     })
   }, [])
 
-  const addIngredient = useCallback((name, qty = '1 phần') => {
-    setIngredients(prev => [...prev, [name, qty]])
+  const addIngredient = useCallback((name, qty = '1 phần', marketStall) => {
+    setIngredients(prev => [...prev, marketStall ? [name, qty, marketStall] : [name, qty]])
     pushNotification({
       category: 'shopping',
       title: 'Đã thêm nguyên liệu vào giỏ đi chợ',
