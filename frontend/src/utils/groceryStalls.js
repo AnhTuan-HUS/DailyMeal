@@ -33,7 +33,30 @@ const STALLS = [
   { key: 'other',  label: 'Khác' },
 ]
 
-export function classifyIngredient(name) {
+// Ánh xạ cột market_stall trả về từ Backend API (/api/v1/ingredients) sang key của 5 quầy chợ trên UI
+const BACKEND_STALL_TO_KEY = {
+  'Quầy thịt & hải sản': 'meat',
+  'Quầy thịt & cá': 'meat',
+  'Quầy rau củ': 'veggie',
+  'Quầy rau củ quả': 'veggie',
+  'Quầy trứng & đậu': 'egg',
+  'Quầy gia vị & đồ khô': 'dry',
+}
+
+export function mapBackendStallToKey(marketStall) {
+  if (!marketStall) return null
+  if (BACKEND_STALL_TO_KEY[marketStall]) return BACKEND_STALL_TO_KEY[marketStall]
+  const lower = marketStall.toLowerCase()
+  if (lower.includes('thịt') || lower.includes('cá') || lower.includes('hải sản')) return 'meat'
+  if (lower.includes('rau') || lower.includes('củ') || lower.includes('quả')) return 'veggie'
+  if (lower.includes('trứng') || lower.includes('đậu')) return 'egg'
+  if (lower.includes('gia vị') || lower.includes('khô')) return 'dry'
+  return null
+}
+
+export function classifyIngredient(name, backendMarketStall) {
+  const fromBackend = mapBackendStallToKey(backendMarketStall)
+  if (fromBackend) return fromBackend
   const lower = name.toLowerCase().trim()
   // Thứ tự ưu tiên kiểm tra: Trứng & Đậu -> Thịt & Cá -> Rau củ -> Đồ khô
   const checkOrder = ['egg', 'meat', 'veggie', 'dry']
@@ -48,7 +71,7 @@ export function groupByStall(ingredients) {
   const groups = { meat: [], veggie: [], egg: [], dry: [], other: [] }
 
   ingredients.forEach((item, idx) => {
-    const key = classifyIngredient(item[0])
+    const key = classifyIngredient(item[0], item[2])
     groups[key].push({ name: item[0], qty: item[1], idx })
   })
 

@@ -4409,3 +4409,57 @@ body.modal-open .sidebar { overflow: hidden; }
 
 .ud-ico { display: grid; place-items: center; width: 22px; height: 22px; color: var(--wine); flex-shrink: 0; }
 .ud-logout .ud-ico { color: #b84729; }
+
+/* Dropdown gợi ý nguyên liệu từ Backend API (/api/v1/ingredients) trong trang Đi chợ */
+.shop-suggest-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-hover);
+  max-height: 290px;
+  overflow-y: auto;
+}
+.shop-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.shop-suggest-item:hover {
+  background: var(--sand);
+}
+.shop-suggest-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.shop-suggest-main strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.shop-suggest-group {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-suggest-stall {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wine);
+  background: #f6e4e1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
