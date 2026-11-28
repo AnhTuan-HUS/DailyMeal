@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
 import { initialIngredients, familyMembers, initialMealProfile, initialHistory, dishes } from '@/data/dishes'
+import { useAuth } from '@/context/AuthContext'
 
 const AppContext = createContext(null)
 
@@ -72,6 +73,7 @@ function loadInitialNotifications() {
 }
 
 export function AppProvider({ children }) {
+  const { isAuthenticated } = useAuth()
   const [saved, setSaved] = useState(new Set([2, 4]))
   const [ingredients, setIngredients] = useState(initialIngredients)
   const [checked, setChecked] = useState(new Set())
@@ -89,6 +91,8 @@ export function AppProvider({ children }) {
   }, [notifications])
 
   const pushNotification = useCallback(({ category = 'system', title, message, targetPage = 'home', actionLabel = 'Xem chi tiết' }) => {
+    // Khi chưa đăng nhập sẽ không có chức năng thông báo
+    if (!isAuthenticated) return
     setNotifications(prev => [
       {
         id: Date.now() + Math.floor(Math.random() * 1000),
@@ -102,7 +106,7 @@ export function AppProvider({ children }) {
       },
       ...prev,
     ])
-  }, [])
+  }, [isAuthenticated])
 
   const markNotificationRead = useCallback((id) => {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)))

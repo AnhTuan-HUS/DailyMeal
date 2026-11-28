@@ -75,11 +75,11 @@ export default function AuthModal() {
 
         {isRegister && (
           <label className="auth-field">Họ và tên
-            <input id="auth-fullname" value={form.fullName} onChange={set('fullName')} placeholder="Nguyễn Văn An" autoComplete="name" />
+            <input id="auth-fullname" value={form.fullName} onChange={set('fullName')} placeholder="Tên đăng nhập" autoComplete="name" />
           </label>
         )}
         <label className="auth-field">Email
-          <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="ban@example.com" autoComplete="email" />
+          <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="name@gmail.com" autoComplete="email" />
         </label>
         <div className="auth-field">
           <label htmlFor="auth-password">Mật khẩu</label>

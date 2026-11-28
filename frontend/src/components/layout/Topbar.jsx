@@ -42,10 +42,11 @@ export default function Topbar({ activePage, onNavigate }) {
         <h1 className="page-title">{title}</h1>
       </div>
       <div className="top-actions">
-        <NotificationMenu onNavigate={onNavigate} />
-
         {isAuthenticated ? (
-          <UserMenu onNavigate={onNavigate} />
+          <>
+            <NotificationMenu onNavigate={onNavigate} />
+            <UserMenu onNavigate={onNavigate} />
+          </>
         ) : (
           <>
             <button id="btn-open-register" className="btn-auth-outline" onClick={() => openAuth('register')}>Đăng ký</button>
