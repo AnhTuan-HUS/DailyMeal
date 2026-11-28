@@ -20,7 +20,7 @@ export default function AdminPage() {
 
   return (
     <section id="page-admin">
-      <div className="section-head"><div><h3>Quản trị hệ thống</h3><p>Quản lý danh mục nguyên liệu, quyền hạn, vai trò và tài khoản.</p></div></div>
+      <p className="page-intro">Quản lý danh mục nguyên liệu, quyền hạn, vai trò và tài khoản người dùng.</p>
       <div className="tabs">
         {visible.map(([k, label]) => (
           <button key={k} id={'tab-' + k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>

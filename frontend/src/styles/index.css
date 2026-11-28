@@ -3803,14 +3803,17 @@ body.modal-open .sidebar { overflow: hidden; }
 .switch.on i { left: 23px; }
 
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-.tabs button { padding: 9px 16px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--paper); cursor: pointer; font: 600 13px var(--font-sans); color: var(--ink); }
+.tabs button { padding: 9px 16px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--paper); cursor: pointer; font: 600 13px var(--font-sans); color: var(--ink); transition: background 0.15s ease, border-color 0.15s ease; }
+.tabs button:hover:not(.active) { background: var(--sand); border-color: #d6c5b6; }
 .tabs button.active { background: var(--wine); color: #fff; border-color: var(--wine); }
 .admin-table { width: 100%; border-collapse: collapse; background: var(--paper); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-card); margin-bottom: 16px; }
 .admin-table th, .admin-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); font-size: 13px; }
-.admin-table th { background: var(--sand); color: var(--wine); }
+.admin-table tbody tr:last-child td { border-bottom: 0; }
+.admin-table tbody tr:hover { background: #fbf6ee; }
+.admin-table th { background: var(--sand); color: var(--wine); font-weight: 700; }
 .admin-table select { padding: 7px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--cream); font: 500 13px var(--font-sans); }
 .admin-add { display: grid; gap: 10px; max-width: 520px; }
-.admin-add input { padding: 11px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--cream); font: 400 14px var(--font-sans); }
+.admin-add input, .admin-add select { padding: 11px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--cream); font: 400 14px var(--font-sans); color: var(--ink); }
 
 /* ============ FORGOT PASSWORD / OTP RECOVERY ============ */
 .pf-forgot-wrap {
