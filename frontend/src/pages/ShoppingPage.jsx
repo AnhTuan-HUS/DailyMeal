@@ -1,3 +1,9 @@
+/**
+ * @file pages/ShoppingPage.jsx
+ * @description Trang Đi chợ thông minh (Smart Grocery List Page) gom nhóm nguyên liệu theo 5 quầy chợ.
+ * Kết nối trực tiếp với Backend API (`GET /api/v1/ingredients`) để gợi ý tìm kiếm Autocomplete từ 481 nguyên liệu
+ * thực tế trong PostgreSQL, tự động phân quầy (`market_stall`) và hỗ trợ gạch bớt thực phẩm sẵn có trong tủ lạnh.
+ */
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { useState, useRef, useEffect } from 'react'
@@ -12,6 +18,13 @@ const STALL_ACCENT = {
   other:  { bg: '#f7f6f4', dot: '#8a817c', name: 'Khác' },
 }
 
+/**
+ * Hiển thị trang Đi chợ gồm thanh tiến độ mua sắm, ô tìm kiếm nguyên liệu có Autocomplete API,
+ * danh sách 5 quầy chợ và thẻ "Cứu tủ lạnh".
+ *
+ * Đầu vào: Không có (lấy state giỏ đi chợ từ `useApp()`).
+ * Đầu ra: JSX.Element
+ */
 export default function ShoppingPage() {
   const toast  = useToast()
   const { ingredients, checked, checkIngredient, addIngredient, removeIngredient, clearChecked } = useApp()
@@ -63,6 +76,12 @@ export default function ShoppingPage() {
     return () => document.removeEventListener('mousedown', onDocClick)
   }, [])
 
+  /**
+   * Thêm nguyên liệu đang gõ vào giỏ đi chợ (nếu trùng khớp với kết quả gợi ý từ Backend thì gắn luôn `market_stall`).
+   *
+   * Đầu vào: Không có.
+   * Đầu ra: void
+   */
   function handleAdd() {
     const val = searchText.trim()
     if (!val) { toast('Nhập tên nguyên liệu trước nhé'); return }
@@ -75,6 +94,12 @@ export default function ShoppingPage() {
     inputRef.current?.focus()
   }
 
+  /**
+   * Xử lý khi người dùng chọn trực tiếp một nguyên liệu từ dropdown gợi ý của Backend API.
+   *
+   * Đầu vào: item ({ ingredient_id: number, ingredient_name: string, market_stall: string }) — Nguyên liệu từ PostgreSQL.
+   * Đầu ra: void
+   */
   function handlePickSuggestion(item) {
     addIngredient(item.ingredient_name, '100g', item.market_stall)
     toast(`Đã thêm "${item.ingredient_name}" (${item.market_stall})`)

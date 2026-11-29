@@ -1,3 +1,8 @@
+/**
+ * @file pages/GuidePage.jsx
+ * @description Trang Hướng dẫn sử dụng nhanh (Quick Start Guide Page) tóm tắt quy trình 5 bước khép kín
+ * của DailyMeal: Khám phá món ăn -> Lên thực đơn -> Đi chợ -> Vào bếp -> Gia đình.
+ */
 import { Compass, CalendarDays, ShoppingCart, CookingPot, Users } from 'lucide-react'
 
 const STEPS = [
@@ -8,6 +13,12 @@ const STEPS = [
   { Icon: Users, tone: 'plum', title: 'Gia đình', desc: 'Quản lý khẩu vị và dị ứng của từng thành viên.' },
 ]
 
+/**
+ * Hiển thị danh sách 5 thẻ hướng dẫn tuần tự cho người dùng mới.
+ *
+ * Đầu vào: Không có.
+ * Đầu ra: JSX.Element
+ */
 export default function GuidePage() {
   return (
     <section id="page-guide">

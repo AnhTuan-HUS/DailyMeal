@@ -1,15 +1,24 @@
-// ============================================================
-// TẤT CẢ CÁC HÀM GỌI API BACKEND ĐẶT TẠI ĐÂY
-// Cấu trúc: Frontend Component -> Services (file này) -> http.js -> Backend FastAPI (/api/v1/...)
-// ============================================================
+/**
+ * @file services/index.js
+ * @description Tập hợp các Service gọi API nghiệp vụ kết nối trực tiếp với FastAPI Backend (`/api/v1/*`).
+ * Đóng vai trò lớp trung gian giữa Giao diện React (Pages/Components) và HTTP Client (`http.js`).
+ */
 import { http } from './http'
 
-// 1. Kiểm tra sức khỏe hệ thống
+/**
+ * Nhóm API kiểm tra trạng thái hoạt động của máy chủ Backend.
+ */
 export const healthApi = {
+  /**
+   * Kiểm tra kết nối tới endpoint `/health` của Backend.
+   *
+   * Đầu vào: Không có.
+   * Đầu ra: Promise<{ status: string, service: string, environment: string }>
+   */
   ping: () => fetch('/health').then(r => r.json()),
 }
 
-// 2. API Danh mục Loại món ăn (Backend: GET /api/v1/dish-types)
+/** Từ điển ánh xạ mã loại món ăn trong CSDL (`dish_type_name`) sang nhãn hiển thị tiếng Việt. */
 export const DISH_TYPE_VI_LABELS = {
   main: 'Món mặn chính',
   soup: 'Món canh',
@@ -19,10 +28,24 @@ export const DISH_TYPE_VI_LABELS = {
   dessert: 'Tráng miệng',
 }
 
+/**
+ * Nhóm API Danh mục Loại món ăn — Kết nối với `backend/app/api/v1/endpoints/dish_types.py`.
+ */
 export const dishTypesApi = {
-  /** Lấy toàn bộ danh mục loại món ăn từ PostgreSQL */
+  /**
+   * Lấy toàn bộ danh mục loại món ăn từ PostgreSQL (`GET /api/v1/dish-types`)
+   * và gắn thêm nhãn tiếng Việt `label` phục vụ hiển thị trên bộ lọc UI.
+   *
+   * Đầu vào:
+   *   Không có.
+   * Đầu ra:
+   *   Promise<Array<{ dish_type_id: number, dish_type_name: string, label: string }>>
+   */
   async list() {
+    // 1. Gọi API lấy danh sách DishTypeOut từ Backend
     const items = await http('/dish-types')
+
+    // 2. Bổ sung trường label tiếng Việt tương ứng với từng mã dish_type_name
     return (items || []).map(item => ({
       ...item,
       label: DISH_TYPE_VI_LABELS[item.dish_type_name] || item.dish_type_name,
@@ -30,14 +53,24 @@ export const dishTypesApi = {
   },
 }
 
-// 3. API Danh mục Nguyên liệu & Dinh dưỡng (Backend: /api/v1/ingredients)
+/**
+ * Nhóm API Danh mục Nguyên liệu & Dinh dưỡng — Kết nối với `backend/app/api/v1/endpoints/ingredients.py`.
+ */
 export const ingredientsApi = {
   /**
-   * Tìm kiếm, lọc theo nhóm thực phẩm và phân trang nguyên liệu
-   * @param {{ q?: string, food_group?: string, page?: number, limit?: number }} params
-   * @returns {Promise<{ items: Array, meta: Object }>}
+   * Tìm kiếm, lọc theo nhóm thực phẩm và phân trang danh mục nguyên liệu (`GET /api/v1/ingredients`).
+   *
+   * Đầu vào:
+   *   params (object, optional):
+   *     - q (string): Từ khóa tìm kiếm theo tên hoặc mã nguyên liệu.
+   *     - food_group (string): Tên nhóm thực phẩm cần lọc.
+   *     - page (number): Trang hiện tại (bắt đầu từ 1).
+   *     - limit (number): Số bản ghi tối đa mỗi trang (1 - 100).
+   * Đầu ra:
+   *   Promise<{ items: Array<object>, meta: { page: number, limit: number, total_items: number, total_pages: number } }>
    */
   async list(params = {}) {
+    // Giữ nguyên ResponseEnvelope để lấy đồng thời cả mảng `data` và thông tin phân trang `meta`
     const envelope = await http('/ingredients', { params, rawEnvelope: true })
     return {
       items: envelope?.data || [],
@@ -45,29 +78,73 @@ export const ingredientsApi = {
     }
   },
 
-  /** Xem chi tiết 1 nguyên liệu kèm 86 chỉ số dinh dưỡng */
+  /**
+   * Xem thông tin chi tiết và 86 chỉ số dinh dưỡng của một nguyên liệu (`GET /api/v1/ingredients/{id}`).
+   *
+   * Đầu vào:
+   *   ingredientId (number): Khóa chính `ingredient_id` cần tra cứu.
+   * Đầu ra:
+   *   Promise<object>: Đối tượng `IngredientOut` kèm mảng `nutrients`.
+   */
   get(ingredientId) {
     return http(`/ingredients/${ingredientId}`)
   },
 
-  /** Thêm nguyên liệu mới vào danh mục chuẩn */
+  /**
+   * Thêm mới một nguyên liệu vào danh mục chuẩn trong PostgreSQL (`POST /api/v1/ingredients`).
+   *
+   * Đầu vào:
+   *   payload (object): Dữ liệu theo schema `IngredientCreate` (`code`, `ingredient_name`, `food_group`, `market_stall`, `waste_rate_percent`, `nutrients`).
+   * Đầu ra:
+   *   Promise<object>: Đối tượng nguyên liệu vừa được khởi tạo.
+   */
   create(payload) {
     return http('/ingredients', { method: 'POST', body: payload })
   },
 
-  /** Cập nhật nguyên liệu */
+  /**
+   * Cập nhật thông tin hoặc thành phần dinh dưỡng của nguyên liệu (`PUT /api/v1/ingredients/{id}`).
+   *
+   * Đầu vào:
+   *   ingredientId (number): ID nguyên liệu cần chỉnh sửa.
+   *   payload (object): Các trường cần cập nhật theo schema `IngredientUpdate`.
+   * Đầu ra:
+   *   Promise<object>: Đối tượng nguyên liệu sau khi cập nhật.
+   */
   update(ingredientId, payload) {
     return http(`/ingredients/${ingredientId}`, { method: 'PUT', body: payload })
   },
 
-  /** Xóa nguyên liệu */
+  /**
+   * Xóa một nguyên liệu khỏi danh mục (`DELETE /api/v1/ingredients/{id}`).
+   *
+   * Đầu vào:
+   *   ingredientId (number): ID nguyên liệu cần xóa.
+   * Đầu ra:
+   *   Promise<null>: Hoàn tất nếu xóa thành công (ném lỗi 409 nếu đang gắn với công thức món ăn).
+   */
   remove(ingredientId) {
     return http(`/ingredients/${ingredientId}`, { method: 'DELETE' })
   },
 }
 
-// 4. API Công thức món ăn (Sẵn sàng khi Backend mở /api/v1/recipes)
+/**
+ * Nhóm API Công thức món ăn — Sẵn sàng kết nối khi Backend mở router `/api/v1/recipes`.
+ */
 export const recipesApi = {
+  /**
+   * Lấy danh sách công thức món ăn có bộ lọc (`GET /api/v1/recipes`).
+   *
+   * Đầu vào: params (object, optional) — Bộ lọc tìm kiếm công thức.
+   * Đầu ra: Promise<Array<object>>
+   */
   list: params => http('/recipes', { params }),
+
+  /**
+   * Xem chi tiết công thức, nguyên liệu và các bước chế biến theo ID (`GET /api/v1/recipes/{id}`).
+   *
+   * Đầu vào: id (number) — Mã `recipe_id` của món ăn.
+   * Đầu ra: Promise<object>
+   */
   get: id => http(`/recipes/${id}`),
 }

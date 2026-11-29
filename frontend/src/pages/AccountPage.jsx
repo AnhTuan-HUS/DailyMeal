@@ -1,8 +1,21 @@
+/**
+ * @file pages/AccountPage.jsx
+ * @description Trang tổng quan Tài khoản & Cài đặt (Account Hub Page).
+ * Hiển thị thẻ tóm tắt hồ sơ người dùng và danh sách lối tắt tới Hồ sơ cá nhân, Cài đặt thông báo, Hướng dẫn và Hỗ trợ.
+ */
 import { ChevronRight, User, SlidersHorizontal, BookOpen, LifeBuoy } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/context/AuthContext'
 import { getInitials } from '@/utils/user'
 
+/**
+ * Hiển thị trang Tài khoản & Cài đặt (yêu cầu đã đăng nhập, nếu chưa sẽ hiện lời nhắc mở hộp thoại Đăng nhập).
+ *
+ * Đầu vào:
+ *   props ({ onNavigate?: (page: string) => void }): Hàm chuyển sang trang con tương ứng.
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function AccountPage({ onNavigate }) {
   const toast = useToast()
   const { user, isAuthenticated, openAuth } = useAuth()
@@ -26,7 +39,7 @@ export default function AccountPage({ onNavigate }) {
     <section id="page-account">
       <p className="page-intro">Quản lý thông tin và trải nghiệm DailyMeal của bạn.</p>
 
-      {/* Profile card */}
+      {/* 1. Thẻ đại diện tóm tắt người dùng */}
       <div
         className="panel account-profile"
         onClick={() => onNavigate && onNavigate('profile')}
@@ -42,7 +55,7 @@ export default function AccountPage({ onNavigate }) {
         <ChevronRight size={18} strokeWidth={2.2} className="arrow-ico" />
       </div>
 
-      {/* Settings rows */}
+      {/* 2. Danh sách các mục điều hướng cài đặt & trợ giúp */}
       <div className="account-list">
         {rows.map(({ Icon, tone, label, desc, action }) => (
           <button type="button" key={label} className="account-row" onClick={action}>

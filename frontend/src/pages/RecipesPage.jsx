@@ -1,3 +1,8 @@
+/**
+ * @file pages/RecipesPage.jsx
+ * @description Trang Khám phá món ăn (Recipe Catalog Page) hỗ trợ tìm kiếm theo tên/nguyên liệu,
+ * lọc theo thời gian nấu, danh mục và Loại món ăn đồng bộ trực tiếp từ API Backend (`GET /api/v1/dish-types`).
+ */
 import { useEffect, useState } from 'react'
 import { dishes } from '@/data/dishes'
 import { dishTypesApi } from '@/services'
@@ -10,6 +15,16 @@ const BACKEND_TYPE_TO_LOCAL = {
   side: 'rau',
 }
 
+/**
+ * Hiển thị danh mục công thức món ăn kèm thanh công cụ tìm kiếm và bộ lọc kết nối CSDL PostgreSQL.
+ *
+ * Đầu vào:
+ *   props ({ onShowRecipe: (dishId: number) => void, initialQuery?: string }):
+ *     - onShowRecipe: Hàm mở chi tiết cách nấu món ăn trên trang Vào bếp.
+ *     - initialQuery: Từ khóa truyền từ thanh tìm kiếm Hero ở Trang chủ (nếu có).
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const [query, setQuery] = useState(initialQuery)
   const [category, setCategory] = useState('all')

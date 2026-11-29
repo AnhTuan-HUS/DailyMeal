@@ -1,3 +1,8 @@
+/**
+ * @file components/auth/AuthModal.jsx
+ * @description Hộp thoại xác thực toàn màn hình (Authentication Modal) cho Đăng nhập và Đăng ký tài khoản.
+ * Xử lý kiểm tra định dạng đầu vào, ẩn/hiện mật khẩu, gọi `useAuth()` để xác thực và liên kết tới `ForgotPasswordModal`.
+ */
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -7,6 +12,12 @@ import authBg from '@/assets/auth-bg.jpg'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/**
+ * Hiển thị biểu mẫu Đăng nhập hoặc Đăng ký dựa trên trạng thái `authModal` từ `AuthContext`.
+ *
+ * Đầu vào: Không có (tự động đọc `authModal`, `login`, `register` qua hook `useAuth()`).
+ * Đầu ra: JSX.Element | null — Trả về `null` khi hộp thoại đang đóng.
+ */
 export default function AuthModal() {
   const { authModal, openAuth, closeAuth, login, register } = useAuth()
   const toast = useToast()
@@ -39,6 +50,12 @@ export default function AuthModal() {
     openAuth(mode)
   }
 
+  /**
+   * Kiểm tra tính hợp lệ của họ tên, định dạng email, độ dài mật khẩu và mật khẩu xác nhận trước khi gửi.
+   *
+   * Đầu vào: Không có (đọc trực tiếp state `form` và cờ `isRegister`).
+   * Đầu ra: string — Chuỗi rỗng `""` nếu hợp lệ, hoặc thông báo lỗi tiếng Việt.
+   */
   function validate() {
     if (isRegister && form.fullName.trim().length < 2) return 'Vui lòng nhập họ tên'
     if (!EMAIL_RE.test(form.email.trim())) return 'Email không hợp lệ'
@@ -47,6 +64,12 @@ export default function AuthModal() {
     return ''
   }
 
+  /**
+   * Xử lý sự kiện gửi biểu mẫu Đăng nhập / Đăng ký và thông báo kết quả qua Toast.
+   *
+   * Đầu vào: e (React.FormEvent) — Sự kiện submit của form.
+   * Đầu ra: Promise<void>
+   */
   async function submit(e) {
     e.preventDefault()
     const msg = validate()
@@ -75,11 +98,11 @@ export default function AuthModal() {
 
         {isRegister && (
           <label className="auth-field">Họ và tên
-            <input id="auth-fullname" value={form.fullName} onChange={set('fullName')} placeholder="Tên đăng nhập" autoComplete="name" />
+            <input id="auth-fullname" value={form.fullName} onChange={set('fullName')} placeholder="Nguyễn Văn An" autoComplete="name" />
           </label>
         )}
         <label className="auth-field">Email
-          <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="name@gmail.com" autoComplete="email" />
+          <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="ban@example.com" autoComplete="email" />
         </label>
         <div className="auth-field">
           <label htmlFor="auth-password">Mật khẩu</label>

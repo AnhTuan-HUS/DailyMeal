@@ -1,3 +1,12 @@
+/**
+ * @file pages/AdminPage.jsx
+ * @description Khu vực Quản trị hệ thống (System Administration & RBAC Management Page).
+ * Dành cho `ADMIN` và `CONTENT_EDITOR`, bao gồm 4 phân hệ:
+ *   1. Quản lý danh mục 481 Nguyên liệu trực tiếp qua Backend API (`/api/v1/ingredients`).
+ *   2. Quản lý danh mục Quyền hạn (`PermissionsTab`).
+ *   3. Bảng ma trận Phân quyền cho từng vai trò (`MatrixTab`).
+ *   4. Gán vai trò cho tài khoản người dùng (`UsersTab`).
+ */
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
@@ -11,6 +20,12 @@ const TABS = [
   ['users', 'Gán vai trò cho tài khoản', 'user:manage'],
 ]
 
+/**
+ * Hiển thị khung Quản trị hệ thống và lọc danh sách các tab được phép xem dựa trên `hasPermission()`.
+ *
+ * Đầu vào: Không có.
+ * Đầu ra: JSX.Element
+ */
 export default function AdminPage() {
   const { hasPermission } = useAuth()
   const visible = TABS.filter(t => hasPermission(t[2]))
@@ -34,6 +49,13 @@ export default function AdminPage() {
   )
 }
 
+/**
+ * Tab quản lý danh mục Nguyên liệu kết nối trực tiếp PostgreSQL (`GET / POST / DELETE /api/v1/ingredients`).
+ * Hỗ trợ tìm kiếm theo tên/mã, phân trang 10 bản ghi/trang, thêm nguyên liệu mới và xóa nguyên liệu.
+ *
+ * Đầu vào: Không có.
+ * Đầu ra: JSX.Element
+ */
 function IngredientsApiTab() {
   const toast = useToast()
   const [items, setItems] = useState([])

@@ -1,3 +1,9 @@
+/**
+ * @file components/layout/NotificationMenu.jsx
+ * @description Trung tâm thông báo thả xuống (Notification Center Dropdown) trên thanh Topbar.
+ * Cho phép lọc thông báo theo danh mục (Tất cả / Chưa đọc / Bữa ăn / Đi chợ), đánh dấu đã đọc,
+ * xóa từng thông báo và điều hướng nhanh sang trang nghiệp vụ liên quan.
+ */
 import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
@@ -30,6 +36,14 @@ const FILTER_TABS = [
   { key: 'shopping', label: 'Đi chợ' },
 ]
 
+/**
+ * Hiển thị nút chuông thông báo kèm số lượng chưa đọc (`notif-badge`) và khung danh sách thông báo.
+ *
+ * Đầu vào:
+ *   props ({ onNavigate: (page: string) => void }): Hàm chuyển sang trang đích khi người dùng bấm vào thông báo.
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function NotificationMenu({ onNavigate }) {
   const {
     notifications,
@@ -66,6 +80,12 @@ export default function NotificationMenu({ onNavigate }) {
     return true
   })
 
+  /**
+   * Đánh dấu thông báo được chọn là đã đọc, đóng hộp thoại và chuyển tới trang đích `item.targetPage`.
+   *
+   * Đầu vào: item (object) — Đối tượng thông báo người dùng vừa bấm.
+   * Đầu ra: void
+   */
   function handleSelectNotification(item) {
     if (!item.read) {
       markNotificationRead(item.id)

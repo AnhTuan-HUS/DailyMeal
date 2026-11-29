@@ -1,17 +1,33 @@
+/**
+ * @file components/layout/UserMenu.jsx
+ * @description Menu thả xuống (Dropdown Menu) tại biểu tượng bánh răng cài đặt ở góc trên bên phải.
+ * Cung cấp lối tắt tới Hồ sơ cá nhân, Cài đặt tài khoản, Hướng dẫn sử dụng, Quản trị hệ thống (nếu có quyền) và Đăng xuất.
+ */
 import { useEffect, useRef, useState } from 'react'
 import { LogOut, Settings, User, SlidersHorizontal, BookOpen, LifeBuoy, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { getInitials } from '@/utils/user'
 
+/** Danh sách các mục cơ bản trong menu tài khoản của mọi người dùng đã đăng nhập. */
 const BASE_ITEMS = [
   { Icon: User, label: 'Hồ sơ cá nhân', page: 'profile' },
   { Icon: SlidersHorizontal, label: 'Cài đặt tài khoản', page: 'settings' },
   { Icon: BookOpen, label: 'Hướng dẫn sử dụng', page: 'guide' },
   { Icon: LifeBuoy, label: 'Hỗ trợ & Liên hệ', action: 'contact' },
 ]
+
+/** Các quyền cho phép hiển thị thêm lối tắt vào trang Quản trị hệ thống. */
 const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
 
+/**
+ * Hiển thị nút bánh răng mở menu tài khoản cá nhân và xử lý luồng Đăng xuất.
+ *
+ * Đầu vào:
+ *   props ({ onNavigate: (page: string) => void }): Hàm chuyển trang khi chọn mục trong menu.
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function UserMenu({ onNavigate }) {
   const { user, logout, hasPermission } = useAuth()
   const toast = useToast()
@@ -22,7 +38,7 @@ export default function UserMenu({ onNavigate }) {
     ? [...BASE_ITEMS.slice(0, 3), { Icon: ShieldCheck, label: 'Quản trị hệ thống', page: 'admin' }, ...BASE_ITEMS.slice(3)]
     : BASE_ITEMS
 
-  // Dong menu khi bam ra ngoai hoac nhan Esc
+  // Tự động đóng menu khi người dùng bấm chuột ra ngoài vùng dropdown hoặc nhấn phím Escape
   useEffect(() => {
     if (!open) return
     const onDown = e => ref.current && !ref.current.contains(e.target) && setOpen(false)
@@ -35,6 +51,12 @@ export default function UserMenu({ onNavigate }) {
     }
   }, [open])
 
+  /**
+   * Đóng menu, gọi `logout()` xóa phiên đăng nhập, đưa về Trang chủ và hiện thông báo xác nhận.
+   *
+   * Đầu vào: Không có.
+   * Đầu ra: Promise<void>
+   */
   async function handleLogout() {
     setOpen(false)
     await logout()
@@ -42,6 +64,12 @@ export default function UserMenu({ onNavigate }) {
     toast('Bạn đã đăng xuất')
   }
 
+  /**
+   * Xử lý sự kiện khi người dùng chọn một mục chức năng trong danh sách thả xuống.
+   *
+   * Đầu vào: item ({ page?: string, action?: string }) — Mục menu vừa được bấm.
+   * Đầu ra: void
+   */
   function handleItemClick(item) {
     setOpen(false)
     if (item.action === 'contact') {

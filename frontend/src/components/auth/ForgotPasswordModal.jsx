@@ -1,3 +1,8 @@
+/**
+ * @file components/auth/ForgotPasswordModal.jsx
+ * @description Hộp thoại Khôi phục mật khẩu 3 bước (Email -> Mã OTP 6 số -> Đặt mật khẩu mới).
+ * Hỗ trợ tự động chuyển ô khi nhập OTP, dán chuỗi 6 số từ Clipboard và kiểm tra mật khẩu mạnh.
+ */
 import { useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { authApi, PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
@@ -5,6 +10,17 @@ import { useToast } from '@/context/ToastContext'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/**
+ * Hiển thị hộp thoại khôi phục mật khẩu theo quy trình 3 bước tuần tự.
+ *
+ * Đầu vào:
+ *   props ({ open?: boolean, defaultEmail?: string, onClose: () => void }):
+ *     - open: Trạng thái mở hộp thoại (mặc định `true`).
+ *     - defaultEmail: Địa chỉ email điền sẵn nếu mở từ màn hình Đăng nhập.
+ *     - onClose: Hàm đóng hộp thoại khi hủy hoặc hoàn tất đặt lại mật khẩu.
+ * Đầu ra:
+ *   JSX.Element | null
+ */
 export default function ForgotPasswordModal({ open = true, defaultEmail = '', onClose }) {
   const toast = useToast()
   const [step, setStep] = useState(1) // 1: Nhập Email | 2: Nhập OTP | 3: Đặt lại mật khẩu
