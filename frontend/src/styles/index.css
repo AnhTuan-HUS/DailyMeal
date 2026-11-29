@@ -3596,6 +3596,7 @@ body.modal-open .sidebar { overflow: hidden; }
   border-color: #ead9c8;
 }
 .pf-field input.is-invalid,
+.auth-field input.is-invalid,
 .fp-otp-box.is-invalid {
   border-color: #dc2626 !important;
   background: #fffafa !important;

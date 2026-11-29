@@ -197,6 +197,9 @@ export const authApi = {
   async register({ fullName, email, password }) {
     const cleanName = fullName.trim()
     const mail = email.trim().toLowerCase()
+    const cleanPw = (password || '').trim()
+    const pwErr = validateStrongPassword(cleanPw)
+    if (pwErr) throw new Error(pwErr)
 
     try {
       // 1. Gọi API Backend tạo bản ghi user mới trong PostgreSQL
@@ -205,11 +208,11 @@ export const authApi = {
         body: {
           user_name: cleanName,
           email: mail,
-          password,
+          password: cleanPw,
         },
       })
       // 2. Đăng nhập tự động để cấp phiên làm việc và JWT Access Token
-      return await this.login({ email: mail, password })
+      return await this.login({ email: mail, password: cleanPw })
     } catch (err) {
       // 3. Ném lỗi nghiệp vụ từ Backend (ngoại trừ 404 khi router /auth chưa mở)
       if (err.status && err.status < 500 && err.status !== 404) {
