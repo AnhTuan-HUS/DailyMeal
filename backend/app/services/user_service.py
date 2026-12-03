@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import create_access_token, decode_access_token
 from app.core.config import settings
@@ -12,9 +13,13 @@ from app.schemas.auth import (
     TokenResponse,
 )
 from app.schemas.role_permission import RoleOut
+from app.schemas.user import UserOut, UserProfileUpdate
+
 from app.repositories import user_repo
 
 from app.services.redis_service import redis_service
+
+from app.models import User
 
 
 # bam mat khau
@@ -159,3 +164,84 @@ async def user_logout(token: str):
     # save token vao blacklist
     ttl = int(payload["exp"] - time.time())
     await redis_service.add_token_to_blacklist(jti=payload["jti"], ttl_seconds=ttl)
+
+
+async def get_current_user(db: AsyncSession, token: str) -> User:
+    """
+    Lấy đối tượng User (ORM model) từ token.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        token (str): Access token
+
+    Returns:
+        User: Đối tượng User trong database
+    """
+    info_token = decode_access_token(token=token)
+    if not info_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+
+    jti = info_token.get("jti")
+    raw_sub = info_token.get("sub")
+    if not jti or raw_sub is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+    try:
+        sub = int(raw_sub)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+
+    try:
+        is_blacklist = await redis_service.is_token_blacklisted(jti)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if is_blacklist:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn!",
+        )
+
+    user = await user_repo.get_user_by_id(db, sub)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại!"
+        )
+
+    return user
+
+
+async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
+    """
+    Lấy thông tin người dùng (UserOut) từ token.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        token (str): Access token
+
+    Returns:
+        UserOut: Thông tin của người dùng
+    """
+    user = await get_current_user(db, token)
+    role_obj = await user_repo.get_role_by_id(db, user.role_id)
+
+    return UserOut(
+        user_id=user.user_id,
+        email=user.email,
+        user_name=user.user_name,
+        avatar_url=user.avatar_url,
+        created_at=user.created_at,
+        role_id=user.role_id,
+        role=RoleOut.model_validate(role_obj) if role_obj else None,
+    )
