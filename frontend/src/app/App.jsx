@@ -65,7 +65,7 @@ function parseLocationRoute() {
 }
 
 /** Danh sách khóa trang bắt buộc người dùng phải đăng nhập trước khi truy cập. */
-const PROTECTED = ['profile', 'settings', 'admin']
+const PROTECTED = ['profile', 'admin']
 
 /** Tập quyền tối thiểu để được phép mở trang Quản trị hệ thống (`admin`). */
 const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
@@ -130,6 +130,12 @@ function Shell() {
       window.history.replaceState({}, '', '/')
     } else if (blocked) {
       window.history.replaceState({}, '', '/')
+    } else if (route.page !== 'home') {
+      // Đồng bộ lại thanh URL với trang đang hiển thị (VD: vừa đăng nhập xong từ trang bị chặn)
+      const expectedPath = PAGE_TO_PATH[route.page] || '/'
+      if (window.location.pathname.replace(/\/+$/, '') !== expectedPath) {
+        window.history.replaceState({}, '', expectedPath)
+      }
     }
   }, [route.page, isAuthenticated, blocked, openAuth])
 
