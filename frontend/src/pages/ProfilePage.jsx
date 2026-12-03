@@ -1,3 +1,9 @@
+/**
+ * @file pages/ProfilePage.jsx
+ * @description Trang Hồ sơ cá nhân & Bảo mật mật khẩu (User Profile & Password Page).
+ * Cho phép tải ảnh đại diện mới (kiểm tra định dạng ảnh & dung lượng <= 3MB), cập nhật họ tên hiển thị,
+ * đổi mật khẩu có kiểm tra độ mạnh (`validateStrongPassword`) và mở luồng Quên mật khẩu OTP.
+ */
 import { useRef, useState } from 'react'
 import { Camera, Check, Eye, EyeOff, Lock, User } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -6,6 +12,12 @@ import { authApi, PASSWORD_HINT, validateStrongPassword } from '@/services/authA
 import { getInitials } from '@/utils/user'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
 
+/**
+ * Hiển thị thẻ Hero thông tin người dùng và lưới 2 biểu mẫu: Thông tin cơ bản & Đổi mật khẩu.
+ *
+ * Đầu vào: Không có (lấy `user` và `refreshUser` trực tiếp từ `useAuth()`).
+ * Đầu ra: JSX.Element
+ */
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth()
   const toast = useToast()
@@ -24,11 +36,12 @@ export default function ProfilePage() {
     if (!loadingAvatar) fileInputRef.current?.click()
   }
 
-  function handleAvatarFileChange(e) {
+  async function handleAvatarFileChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
+    const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       toast('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP)')
       e.target.value = ''
       return
@@ -40,24 +53,16 @@ export default function ProfilePage() {
     }
 
     setLoadingAvatar(true)
-    const reader = new FileReader()
-    reader.onload = async () => {
-      try {
-        await authApi.updateProfile(user.id, { avatarUrl: String(reader.result || '') })
-        refreshUser()
-        toast('Đã cập nhật ảnh đại diện thành công!')
-      } catch (ex) {
-        toast(ex.message || 'Không thể tải ảnh đại diện lên')
-      } finally {
-        setLoadingAvatar(false)
-        e.target.value = ''
-      }
-    }
-    reader.onerror = () => {
+    try {
+      await authApi.uploadAvatar(file)
+      await refreshUser()
+      toast('Đã cập nhật ảnh đại diện thành công!')
+    } catch (ex) {
+      toast(ex.message || 'Không thể tải ảnh đại diện lên máy chủ')
+    } finally {
       setLoadingAvatar(false)
-      toast('Không thể đọc tệp ảnh, vui lòng thử lại')
+      e.target.value = ''
     }
-    reader.readAsDataURL(file)
   }
 
   async function saveProfile(e) {

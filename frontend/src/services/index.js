@@ -129,6 +129,20 @@ export const ingredientsApi = {
 }
 
 /**
+ * Nhóm API Tài khoản cá nhân — Kết nối tới `/api/v1/users/*` (xem, sửa hồ sơ, cập nhật ảnh đại diện, đổi mật khẩu).
+ */
+export const usersApi = {
+  getMe: () => http('/users/me'),
+  updateMe: payload => http('/users/me', { method: 'PATCH', body: payload }),
+  changePassword: payload => http('/users/me/password', { method: 'PUT', body: payload }),
+  uploadAvatar: file => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http('/users/me/avatar', { method: 'POST', body: fd })
+  },
+}
+
+/**
  * Nhóm API Công thức món ăn — Sẵn sàng kết nối khi Backend mở router `/api/v1/recipes`.
  */
 export const recipesApi = {

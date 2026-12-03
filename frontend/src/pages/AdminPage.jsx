@@ -72,23 +72,42 @@ function IngredientsApiTab() {
     waste_rate_percent: 0,
   })
 
-  const load = useCallback(async (targetPage = page, keyword = q) => {
+  const load = useCallback((targetPage = page, keyword = q) => {
     setLoading(true)
     setErr('')
-    try {
-      const res = await ingredientsApi.list({ q: keyword || undefined, page: targetPage, limit: 10 })
-      setItems(res.items)
-      setMeta(res.meta)
-    } catch (ex) {
-      setErr(ex.message || 'Không thể tải danh sách nguyên liệu từ Backend')
-    } finally {
-      setLoading(false)
-    }
+    return ingredientsApi
+      .list({ q: keyword || undefined, page: targetPage, limit: 10 })
+      .then(res => {
+        setItems(res.items)
+        setMeta(res.meta)
+      })
+      .catch(ex => {
+        setErr(ex.message || 'Không thể tải danh sách nguyên liệu từ Backend')
+      })
+      .finally(() => {
+        setLoading(false)
+      })
   }, [page, q])
 
   useEffect(() => {
-    load(page, q)
-  }, [load, page, q])
+    let active = true
+    ingredientsApi
+      .list({ q: q || undefined, page, limit: 10 })
+      .then(res => {
+        if (active) {
+          setItems(res.items)
+          setMeta(res.meta)
+          setErr('')
+        }
+      })
+      .catch(ex => {
+        if (active) setErr(ex.message || 'Không thể tải danh sách nguyên liệu từ Backend')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [page, q])
 
   async function handleCreate(e) {
     e.preventDefault()
@@ -226,7 +245,9 @@ function PermissionsTab() {
   const [list, setList] = useState([])
   const [form, setForm] = useState({ name: '', description: '' })
   const [err, setErr] = useState('')
-  const load = useCallback(() => authApi.listPermissions().then(setList), [])
+  const load = useCallback(() => {
+    authApi.listPermissions().then(setList).catch(ex => setErr(ex.message))
+  }, [])
   useEffect(() => { load() }, [load])
 
   async function add(e) {
@@ -259,7 +280,10 @@ function MatrixTab() {
   const { refreshUser } = useAuth()
   const [perms, setPerms] = useState([])
   const [roles, setRoles] = useState(null)
-  useEffect(() => { authApi.listPermissions().then(setPerms); authApi.listRoles().then(setRoles) }, [])
+  useEffect(() => {
+    authApi.listPermissions().then(setPerms).catch(ex => toast(ex.message))
+    authApi.listRoles().then(setRoles).catch(ex => toast(ex.message))
+  }, [toast])
   if (!roles) return null
 
   async function toggle(role, perm) {
@@ -301,7 +325,9 @@ function UsersTab() {
   const toast = useToast()
   const { user: me, refreshUser } = useAuth()
   const [users, setUsers] = useState([])
-  const load = useCallback(() => authApi.listUsers().then(setUsers), [])
+  const load = useCallback(() => {
+    authApi.listUsers().then(setUsers).catch(ex => toast(ex.message))
+  }, [toast])
   useEffect(() => { load() }, [load])
 
   async function change(id, role) {

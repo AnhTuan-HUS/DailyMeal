@@ -21,9 +21,9 @@
   --shadow-card: 0 4px 18px rgba(75, 39, 30, 0.07);
   --shadow-hover: 0 10px 30px rgba(75, 39, 30, 0.13);
 
-  /* Type */
-  --font-sans:  'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Playfair Display', serif;
+  /* Type — Fallback hệ thống tiếng Việt rõ nét nếu môi trường offline chặn Google Fonts */
+  --font-sans:  'DM Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
 
   /* Spacing rhythm */
   --section-gap: 28px;
@@ -274,8 +274,9 @@ li { padding: 3px 0; }
   overflow: hidden;
   position: relative;
   background:
-    linear-gradient(90deg, rgba(50,20,18,0.9) 0%, rgba(50,20,18,0.65) 42%, rgba(50,20,18,0.05) 100%),
-    url('https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1800&q=85') center 54% / cover;
+    linear-gradient(90deg, rgba(50,20,18,0.9) 0%, rgba(50,20,18,0.65) 42%, rgba(50,20,18,0.08) 100%),
+    url('../assets/auth-bg.jpg') center 54% / cover;
+  background-color: #4a1e22;
   color: white;
   display: flex;
   align-items: center;
@@ -4466,4 +4467,491 @@ body.modal-open .sidebar { overflow: hidden; }
   padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
+}
+.shop-suggest-item.is-focused {
+  background: var(--sand);
+}
+
+/* ============================================================
+   Nâng cấp UI/UX cho Lên thực đơn (PlanPage) & Đi chợ (ShoppingPage)
+   ============================================================ */
+
+/* Chế độ Giao diện gọn (Compact Mode từ SettingsPage) */
+html.is-compact .main { padding: 18px 24px 28px; }
+html.is-compact .plan-page,
+html.is-compact .shop-page { gap: 12px; }
+html.is-compact .panel { padding: 14px 16px; }
+
+/* Toolbar điều khiển khẩu phần & bộ lọc thực đơn */
+.plan-servings-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--cream);
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.plan-servings-pill button {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--wine);
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.plan-servings-pill button:hover { background: var(--sand); }
+
+.plan-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  color: var(--muted);
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.plan-filter-toggle:hover { background: var(--sand); color: var(--ink); }
+.plan-filter-toggle.is-on {
+  background: #edf5ea;
+  border-color: var(--green);
+  color: #36572c;
+}
+
+.plan-day-warn-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #dc2626;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* Nút ghim khóa món ăn trên thẻ bữa ăn */
+.plan-meal-card.is-locked {
+  border-color: var(--wine);
+  box-shadow: 0 0 0 2px rgba(100, 37, 44, 0.1);
+}
+.plan-lock-btn {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(100, 37, 44, 0.14);
+  background: rgba(255, 253, 248, 0.92);
+  color: #7d6b60;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: all 0.15s ease;
+}
+.plan-lock-btn:hover { color: var(--wine); background: #fff; }
+.plan-lock-btn.locked {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #fff;
+}
+
+/* Cảnh báo dị ứng & Hộp món canh/rau ăn kèm trên thẻ bữa ăn */
+.plan-allergy-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.plan-side-dish-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #faf4ea;
+  border: 1px dashed #dfcbb3;
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+.plan-side-dish-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.plan-side-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #4e6b34;
+  background: #e4ecd9;
+  padding: 2px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.plan-side-name {
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-side-name:hover { color: var(--wine); text-decoration: underline; }
+.plan-side-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.plan-side-actions button {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.plan-side-actions button:hover { border-color: var(--wine); color: var(--wine); }
+
+/* Hộp thoại chọn món ăn (Dish Picker Modal) */
+.plan-picker-modal {
+  max-width: 620px;
+  width: 100%;
+  max-height: calc(100vh / var(--ui-zoom, 1) - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.plan-picker-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plan-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--cream);
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  padding: 9px 13px;
+  color: var(--muted);
+}
+.plan-picker-search input {
+  flex: 1;
+  border: 0;
+  background: none;
+  outline: none;
+  font: 400 14px var(--font-sans);
+  color: var(--ink);
+}
+.plan-picker-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plan-picker-tabs button {
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.plan-picker-tabs button.active {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #fff;
+}
+.plan-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 360px;
+  padding-right: 4px;
+}
+.plan-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf9;
+}
+.plan-picker-item.is-selected {
+  border-color: var(--wine);
+  background: #fdf6f4;
+}
+.plan-picker-item img {
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.plan-picker-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.plan-picker-info strong { font-size: 14px; color: var(--ink); }
+.plan-picker-info small { font-size: 12px; color: var(--muted); }
+.picker-safe-tag { font-size: 11px; font-weight: 600; color: #36572c; }
+.picker-warn-tag { font-size: 11px; font-weight: 600; color: #b91c1c; }
+
+/* Cải tiến Trang Đi chợ & Cứu tủ lạnh */
+.shop-budget-total {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.shop-banner-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shop-qty-select,
+.shop-qty-input {
+  padding: 10px 11px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+}
+.shop-qty-input { width: 105px; }
+.shop-qty-select:focus,
+.shop-qty-input:focus { border-color: var(--wine3); }
+
+.shop-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.shop-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.shop-hide-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.shop-clear-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shop-clear-all-link:hover { color: #b91c1c; }
+
+.item-qty-btn {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.item-qty-btn:hover {
+  border-color: var(--wine3);
+  color: var(--wine);
+  background: #fff;
+}
+.item-qty-edit {
+  width: 72px;
+  padding: 2px 6px;
+  border: 1.5px solid var(--wine);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+}
+
+.fridge-top-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fridge-qty-input,
+.fridge-exp-select {
+  padding: 10px 12px;
+  border: 1.5px solid #cce0f2;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+.fridge-qty-input { width: 110px; }
+
+.fridge-pantry-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fridge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid #cce0f2;
+  border-radius: 999px;
+  padding: 5px 10px 5px 12px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.fridge-chip em {
+  font-style: normal;
+  color: #2a6ea0;
+  font-weight: 600;
+}
+.fridge-chip small {
+  font-size: 11px;
+  color: var(--muted);
+  background: #eef5fb;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
+.fridge-chip.is-urgent {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.fridge-chip.is-urgent small {
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 700;
+}
+.fridge-chip button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 2px;
+}
+.fridge-chip button:hover { color: #dc2626; }
+
+.fridge-rescue-box {
+  background: #ffffff;
+  border: 1px solid #d4e3f2;
+  border-radius: 12px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fridge-rescue-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #1f5a8a;
+}
+.fridge-rescue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.fridge-rescue-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fcfdff;
+}
+.fridge-rescue-item img {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.fridge-rescue-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fridge-rescue-info strong {
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fridge-rescue-info small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.fridge-rescue-info small b { color: #1f5a8a; }
+.btn-rescue-cook {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--wine);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-rescue-cook:hover { background: var(--wine2); }
+
+@media (max-width: 1100px) {
+  .shop-stalls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .shop-stalls { grid-template-columns: 1fr; }
+  .fridge-form { flex-wrap: wrap; }
 }

@@ -1,20 +1,19 @@
 /**
  * @file services/authApi.js
- * @description Tầng xử lý nghiệp vụ Tài khoản, Xác thực JWT (Authentication) và Phân quyền (RBAC).
- * Kết nối trực tiếp với nhóm endpoint `/api/v1/auth/*` trên FastAPI Backend, đồng thời tích hợp
- * cơ chế Graceful Fallback sang `localStorage` khi máy chủ chưa bật router `/auth` hoặc mất kết nối.
+ * @description Tầng xử lý nghiệp vụ Tài khoản, Xác thực JWT (Authentication), Hồ sơ cá nhân,
+ * Khôi phục mật khẩu OTP qua Email và Phân quyền (RBAC).
+ *
+ * Kết nối 100% trực tiếp với hệ thống Backend FastAPI + PostgreSQL + Redis (`/api/v1/auth/*`,
+ * `/api/v1/users/*`, `/api/v1/roles/*`, `/api/v1/permissions/*`). Không lưu tài khoản giả,
+ * không lưu mật khẩu hay sinh mã OTP mock ở phía trình duyệt.
  */
-import { http, getAccessToken, setAccessToken } from './http'
+import { http, getAccessToken, setAccessToken, setRefreshToken } from './http'
 
-/** Tập hợp khóa lưu trữ cục bộ trong `localStorage` phục vụ phiên đăng nhập và chế độ dự phòng. */
-const K = {
-  users: 'dm_users',
-  session: 'dm_session',
-  userCache: 'dm_user_cache',
-  roles: 'dm_roles',
-  perms: 'dm_permissions',
-  otp: 'dm_reset_otp',
-}
+/** Khóa cache thông tin hiển thị cơ bản (công khai, không nhạy cảm) của phiên JWT hiện tại. */
+const USER_CACHE_KEY = 'dm_user_cache'
+
+/** Các khóa cũ từ giai đoạn prototype cần dọn sạch để đảm bảo an toàn bảo mật. */
+const LEGACY_KEYS = ['dm_users', 'dm_session', 'dm_reset_otp', 'dm_roles', 'dm_permissions']
 
 /** Danh sách các mã vai trò chuẩn trong hệ thống (khớp với bảng `role` trong PostgreSQL). */
 export const ROLES = ['GENERAL_USER', 'CONTENT_EDITOR', 'ADMIN']
@@ -29,44 +28,26 @@ export const ROLE_LABELS = {
 /** Tập quyền cốt lõi của ADMIN — không cho phép gỡ bỏ để tránh quản trị viên tự khóa quyền của mình. */
 export const LOCKED_ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
 
-const SEED_PERMISSIONS = [
-  { name: 'recipe:view', description: 'Xem và tìm kiếm công thức' },
-  { name: 'plan:manage', description: 'Lên và sửa thực đơn của mình' },
-  { name: 'shopping:manage', description: 'Quản lý danh sách đi chợ' },
-  { name: 'profile:edit', description: 'Sửa hồ sơ cá nhân' },
-  { name: 'recipe:edit', description: 'Thêm, sửa, ẩn công thức' },
-  { name: 'ingredient:edit', description: 'Thêm, sửa nguyên liệu và dinh dưỡng' },
-  { name: 'user:manage', description: 'Xem danh sách và gán vai trò cho tài khoản' },
-  { name: 'role:manage', description: 'Phân quyền cho vai trò' },
-  { name: 'permission:manage', description: 'Quản lý danh mục quyền hạn' },
+const ALL_UI_PERMS = [
+  'recipe:view',
+  'plan:manage',
+  'shopping:manage',
+  'profile:edit',
+  'recipe:edit',
+  'ingredient:edit',
+  'user:manage',
+  'role:manage',
+  'permission:manage',
 ]
 
-const BASE = ['recipe:view', 'plan:manage', 'shopping:manage', 'profile:edit']
-const SEED_ROLES = {
-  GENERAL_USER: BASE,
-  CONTENT_EDITOR: [...BASE, 'recipe:edit', 'ingredient:edit'],
-  ADMIN: SEED_PERMISSIONS.map(p => p.name),
+const BASE_PERMS = ['recipe:view', 'plan:manage', 'shopping:manage', 'profile:edit']
+
+/** Quyền mặc định trên giao diện tương ứng với từng `role_name` trả về từ PostgreSQL. */
+const DEFAULT_ROLE_PERMS = {
+  GENERAL_USER: BASE_PERMS,
+  CONTENT_EDITOR: [...BASE_PERMS, 'recipe:edit', 'ingredient:edit'],
+  ADMIN: ALL_UI_PERMS,
 }
-
-// Tài khoản kiểm thử mặc định (chi tiết xem thêm tại TEST_ACCOUNTS.md ở thư mục gốc)
-const SEED_USERS = [
-  { id: 1, fullName: 'Quản Trị Viên', email: 'admin@dailymeal.vn', password: 'Admin@123', role: 'ADMIN' },
-  { id: 2, fullName: 'Biên Tập Viên', email: 'editor@dailymeal.vn', password: 'Editor@123', role: 'CONTENT_EDITOR' },
-  { id: 3, fullName: 'Nguyễn Văn An', email: 'an.nguyen@example.com', password: 'User@123', role: 'GENERAL_USER' },
-]
-
-const read = (key, seed) => {
-  const raw = localStorage.getItem(key)
-  if (raw) return JSON.parse(raw)
-  localStorage.setItem(key, JSON.stringify(seed))
-  return JSON.parse(JSON.stringify(seed))
-}
-const write = (key, val) => localStorage.setItem(key, JSON.stringify(val))
-const delay = (ms = 200) => new Promise(r => setTimeout(r, ms))
-
-const getUsers = () => read(K.users, SEED_USERS)
-const getRoles = () => read(K.roles, SEED_ROLES)
-const getPerms = () => read(K.perms, SEED_PERMISSIONS)
 
 /** Bảng ánh xạ tên quyền trong PostgreSQL (`permission.permission_name`) sang mã quyền của giao diện Frontend. */
 const BACKEND_PERM_MAP = {
@@ -79,70 +60,73 @@ const BACKEND_PERM_MAP = {
   manage_shopping_list: ['shopping:manage'],
 }
 
+/** Xóa sạch mọi khóa lưu trữ cục bộ cũ hoặc thông tin phiên khi đăng xuất / hết hạn token. */
+function clearClientSession() {
+  setAccessToken('')
+  setRefreshToken('')
+  try {
+    localStorage.removeItem(USER_CACHE_KEY)
+    LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
+  } catch {
+    // Bỏ qua lỗi truy cập Storage
+  }
+}
+
+/** Ghi cache thông tin hiển thị công khai (tuyệt đối không chứa mật khẩu). */
+function writeUserCache(pubUser) {
+  try {
+    LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
+    localStorage.setItem(USER_CACHE_KEY, JSON.stringify(pubUser))
+  } catch {
+    // Bỏ qua lỗi tràn bộ nhớ trình duyệt
+  }
+}
+
 /**
- * Chuẩn hóa đối tượng `UserBasicOut` trả về từ FastAPI sang cấu trúc User thống nhất của Frontend.
+ * Chuẩn hóa đối tượng `UserBasicOut` / `UserOut` trả về từ FastAPI sang cấu trúc User thống nhất của Frontend.
  *
  * Đầu vào:
- *   apiUser (object): Dữ liệu người dùng từ Backend (`user_id`, `user_name`, `email`, `avatar_url`, `role`, `permissions`).
+ *   apiUser (object): Dữ liệu người dùng từ PostgreSQL (`user_id`, `user_name`, `email`, `avatar_url`, `role`, `permissions`).
  * Đầu ra:
  *   object: Đối tượng user chuẩn hóa (`id`, `fullName`, `email`, `avatarUrl`, `role`, `permissions`).
  */
 function normalizeBackendUser(apiUser) {
   const roleName =
-    typeof apiUser.role === 'string'
+    typeof apiUser?.role === 'string'
       ? apiUser.role
-      : apiUser.role?.role_name || 'GENERAL_USER'
+      : apiUser?.role?.role_name || 'GENERAL_USER'
 
-  // Hợp nhất quyền mặc định theo vai trò và danh sách quyền chi tiết từ CSDL
-  const mappedPerms = new Set(getRoles()[roleName] || BASE)
-  if (Array.isArray(apiUser.permissions)) {
+  const mappedPerms = new Set(DEFAULT_ROLE_PERMS[roleName] || BASE_PERMS)
+  if (Array.isArray(apiUser?.permissions)) {
     apiUser.permissions.forEach(p => {
-      if (BACKEND_PERM_MAP[p]) {
-        BACKEND_PERM_MAP[p].forEach(fePerm => mappedPerms.add(fePerm))
+      const permCode = typeof p === 'string' ? p : p?.permission_name || p?.name
+      if (!permCode) return
+      if (BACKEND_PERM_MAP[permCode]) {
+        BACKEND_PERM_MAP[permCode].forEach(fePerm => mappedPerms.add(fePerm))
       } else {
-        mappedPerms.add(p)
+        mappedPerms.add(permCode)
       }
     })
   }
 
   return {
-    id: apiUser.user_id ?? apiUser.id,
-    fullName: apiUser.user_name ?? apiUser.fullName ?? 'Người dùng',
-    email: apiUser.email,
-    avatarUrl: apiUser.avatar_url ?? apiUser.avatarUrl ?? '',
+    id: apiUser?.user_id ?? apiUser?.id,
+    fullName: apiUser?.user_name ?? apiUser?.fullName ?? 'Người dùng',
+    email: apiUser?.email || '',
+    avatarUrl: apiUser?.avatar_url ?? apiUser?.avatarUrl ?? '',
     role: roleName,
     permissions: Array.from(mappedPerms),
   }
 }
 
-/**
- * Lọc bỏ mật khẩu và gắn danh sách quyền hiện hành trước khi trả thông tin user ra tầng UI.
- *
- * Đầu vào: u (object) — Bản ghi người dùng lưu cục bộ.
- * Đầu ra: object — Thông tin công khai của người dùng.
- */
-function toPublic(u) {
-  return {
-    id: u.id,
-    fullName: u.fullName,
-    email: u.email,
-    avatarUrl: u.avatarUrl || '',
-    role: u.role,
-    permissions: getRoles()[u.role] || [],
-  }
-}
-
-/**
- * Ghi nhận phiên đăng nhập hiện tại vào `localStorage` và trả về thông tin công khai của user.
- *
- * Đầu vào: u (object) — Đối tượng người dùng vừa xác thực thành công.
- * Đầu ra: object — Thông tin công khai của người dùng.
- */
-function saveSession(u) {
-  const pub = toPublic(u)
-  write(K.session, { id: pub.id })
-  write(K.userCache, pub)
-  return pub
+/** Chuyển tập tin ảnh thành chuỗi Data URL phục vụ endpoint JSON `PATCH /users/me` khi cần. */
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh đại diện'))
+    reader.readAsDataURL(file)
+  })
 }
 
 export const PASSWORD_HINT = 'Mật khẩu từ 8-32 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt'
@@ -151,10 +135,8 @@ export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*]).{
 /**
  * Kiểm tra độ mạnh mật khẩu theo tiêu chuẩn bảo mật (8–32 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt).
  *
- * Đầu vào:
- *   rawPassword (string): Chuỗi mật khẩu người dùng nhập vào.
- * Đầu ra:
- *   string: Chuỗi rỗng `""` nếu mật khẩu hợp lệ; ngược lại trả về thông báo lỗi cụ thể bằng tiếng Việt.
+ * Đầu vào: rawPassword (string)
+ * Đầu ra: string — Chuỗi rỗng `""` nếu hợp lệ, hoặc thông báo lỗi tiếng Việt.
  */
 export function validateStrongPassword(rawPassword) {
   const cleaned = (rawPassword || '').trim()
@@ -181,28 +163,18 @@ export function validateStrongPassword(rawPassword) {
 
 export const authApi = {
   /**
-   * Đăng ký tài khoản người dùng mới (`POST /api/v1/auth/register`).
-   *
-   * Luồng xử lý:
-   *   1. Chuẩn hóa họ tên và địa chỉ email.
-   *   2. Gửi request tạo tài khoản lên Backend PostgreSQL, sau đó tự động gọi `login()` để nhận JWT Token.
-   *   3. Nếu Backend trả lỗi nghiệp vụ (VD: 400 trùng email) -> ném lỗi ngay ra giao diện.
-   *   4. Nếu Backend chưa bật router `/auth` (404) hoặc mất kết nối -> tự động fallback lưu vào `localStorage`.
-   *
-   * Đầu vào:
-   *   payload ({ fullName: string, email: string, password: string }): Thông tin đăng ký từ biểu mẫu.
-   * Đầu ra:
-   *   Promise<object>: Đối tượng người dùng đã đăng nhập sau khi tạo tài khoản thành công.
+   * 1. Đăng ký tài khoản mới trực tiếp vào PostgreSQL (`POST /api/v1/auth/register`),
+   * sau đó tự động gọi `login()` để nhận JWT Access Token.
    */
   async register({ fullName, email, password }) {
-    const cleanName = fullName.trim()
-    const mail = email.trim().toLowerCase()
+    const cleanName = (fullName || '').trim()
+    const mail = (email || '').trim().toLowerCase()
     const cleanPw = (password || '').trim()
+    if (cleanName.length < 2) throw new Error('Họ tên phải có ít nhất 2 ký tự')
     const pwErr = validateStrongPassword(cleanPw)
     if (pwErr) throw new Error(pwErr)
 
     try {
-      // 1. Gọi API Backend tạo bản ghi user mới trong PostgreSQL
       await http('/auth/register', {
         method: 'POST',
         body: {
@@ -211,286 +183,288 @@ export const authApi = {
           password: cleanPw,
         },
       })
-      // 2. Đăng nhập tự động để cấp phiên làm việc và JWT Access Token
       return await this.login({ email: mail, password: cleanPw })
     } catch (err) {
-      // 3. Ném lỗi nghiệp vụ từ Backend (ngoại trừ 404 khi router /auth chưa mở)
-      if (err.status && err.status < 500 && err.status !== 404) {
-        throw new Error(err.message === 'Email da duoc su dung' ? 'Email này đã được đăng ký' : err.message)
+      if (err?.message === 'Email da duoc su dung') {
+        throw new Error('Email này đã được đăng ký')
       }
-      // 4. Chế độ dự phòng (Fallback) trên localStorage
-      await delay()
-      const users = getUsers()
-      if (users.some(u => u.email === mail)) throw new Error('Email này đã được đăng ký')
-      const user = { id: Date.now(), fullName: cleanName, email: mail, password, role: 'GENERAL_USER' }
-      write(K.users, [...users, user])
-      return saveSession(user)
+      throw new Error(err?.message || 'Không thể đăng ký tài khoản')
     }
   },
 
   /**
-   * Xác thực email/mật khẩu và khởi tạo phiên đăng nhập (`POST /api/v1/auth/login`).
-   *
-   * Luồng xử lý:
-   *   1. Gửi thông tin đăng nhập tới Backend để lấy `access_token` và `user`.
-   *   2. Lưu JWT Token vào `localStorage` và chuẩn hóa quyền hạn qua `normalizeBackendUser()`.
-   *   3. Nếu tài khoản thuộc nhóm test mẫu local hoặc Backend chưa bật `/auth`, đối chiếu với `SEED_USERS`.
-   *
-   * Đầu vào:
-   *   credentials ({ email: string, password: string }): Email và mật khẩu đăng nhập.
-   * Đầu ra:
-   *   Promise<object>: Đối tượng người dùng kèm mảng quyền `permissions`.
+   * 2. Đăng nhập xác thực với PostgreSQL và nhận JWT Access Token (`POST /api/v1/auth/login`).
    */
   async login({ email, password }) {
-    const mail = email.trim().toLowerCase()
-
+    const mail = (email || '').trim().toLowerCase()
     try {
-      // 1. Gọi API xác thực và nhận JWT Token từ FastAPI
       const tokenData = await http('/auth/login', {
         method: 'POST',
         body: { email: mail, password },
       })
-      if (tokenData?.access_token) {
-        setAccessToken(tokenData.access_token)
+
+      if (!tokenData?.access_token) {
+        throw new Error('Máy chủ không trả về mã phiên đăng nhập hợp lệ')
       }
 
-      // 2. Chuẩn hóa dữ liệu người dùng và đồng bộ cache cục bộ
+      setAccessToken(tokenData.access_token)
+      if (tokenData.refresh_token) {
+        setRefreshToken(tokenData.refresh_token)
+      }
+
       const pub = normalizeBackendUser(tokenData.user)
-      const users = getUsers()
-      const exists = users.some(u => u.email === pub.email)
-      const nextUsers = exists
-        ? users.map(u => (u.email === pub.email ? { ...u, id: pub.id, fullName: pub.fullName, role: pub.role, password } : u))
-        : [...users, { id: pub.id, fullName: pub.fullName, email: pub.email, password, role: pub.role, avatarUrl: pub.avatarUrl }]
-      write(K.users, nextUsers)
-      write(K.session, { id: pub.id })
-      write(K.userCache, pub)
+      writeUserCache(pub)
       return pub
     } catch (err) {
-      // 3. Fallback kiểm tra tài khoản mẫu cục bộ nếu Backend chưa mở /auth
-      const localUser = getUsers().find(u => u.email === mail && u.password === password)
-      if (localUser) {
-        return saveSession(localUser)
-      }
-      if (err.status === 401) {
+      if (err?.status === 401) {
         throw new Error('Email hoặc mật khẩu không đúng')
       }
-      throw new Error(err.message || 'Email hoặc mật khẩu không đúng')
+      throw new Error(err?.message || 'Đăng nhập thất bại')
     }
   },
 
   /**
-   * Đăng xuất người dùng hiện tại, thu hồi JWT trên Redis Blacklist (`POST /api/v1/auth/logout`)
-   * và xóa sạch thông tin phiên trên trình duyệt.
-   *
-   * Đầu vào: Không có.
-   * Đầu ra: Promise<void>
+   * 3. Đăng xuất tài khoản và đưa `jti` của JWT vào Redis Blacklist (`POST /api/v1/auth/logout`).
    */
   async logout() {
-    const token = getAccessToken()
-    if (token) {
-      try {
-        await http('/auth/logout', { method: 'POST' })
-      } catch {
-        // Bỏ qua lỗi mạng khi đăng xuất để luôn giải phóng phiên phía client
-      }
+    try {
+      await http('/auth/logout', { method: 'POST' })
+    } catch {
+      // Vẫn xóa phiên phía client ngay cả khi token đã hết hạn trên server
+    } finally {
+      clearClientSession()
     }
-    setAccessToken('')
-    localStorage.removeItem(K.session)
-    localStorage.removeItem(K.userCache)
   },
 
   /**
-   * Khôi phục thông tin người dùng từ phiên đăng nhập đã lưu khi tải lại trang (F5).
-   *
-   * Đầu vào: Không có.
-   * Đầu ra: object | null — Thông tin user hiện tại hoặc `null` nếu chưa đăng nhập.
+   * 4. Đồng bộ hồ sơ người dùng đang đăng nhập từ PostgreSQL (`GET /api/v1/users/me`).
+   */
+  async fetchCurrentUser() {
+    if (!getAccessToken()) {
+      clearClientSession()
+      return null
+    }
+    try {
+      const apiUser = await http('/users/me')
+      if (apiUser) {
+        const pub = normalizeBackendUser(apiUser)
+        writeUserCache(pub)
+        return pub
+      }
+      return this.getSession()
+    } catch (err) {
+      if (err?.status === 401) {
+        clearClientSession()
+        return null
+      }
+      return this.getSession()
+    }
+  },
+
+  /**
+   * Khôi phục nhanh thông tin hiển thị người dùng khi F5 trang (bắt buộc phải kèm JWT `dm_access_token`).
    */
   getSession() {
     try {
-      const cached = JSON.parse(localStorage.getItem(K.userCache) || 'null')
-      const s = JSON.parse(localStorage.getItem(K.session) || 'null')
-      if (s) {
-        const u = getUsers().find(x => x.id === s.id)
-        if (u) return toPublic(u)
+      LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
+      if (!getAccessToken()) {
+        localStorage.removeItem(USER_CACHE_KEY)
+        return null
       }
-      return cached
+      return JSON.parse(localStorage.getItem(USER_CACHE_KEY) || 'null')
     } catch {
       return null
     }
   },
 
   /**
-   * Cập nhật họ tên hiển thị hoặc ảnh đại diện của người dùng.
-   *
-   * Đầu vào:
-   *   id (number): ID của người dùng đang đăng nhập.
-   *   patch ({ fullName?: string, avatarUrl?: string }): Các trường hồ sơ cần thay đổi.
-   * Đầu ra:
-   *   Promise<object>: Thông tin người dùng sau khi cập nhật.
+   * 5. Cập nhật thông tin hồ sơ cá nhân lên PostgreSQL (`PATCH /api/v1/users/me`).
+   * Khớp với schema `UserProfileUpdate { user_name, avatar_url }` ở `backend/app/schemas/user.py`.
    */
-  async updateProfile(id, { fullName, avatarUrl }) {
-    await delay()
-    const users = getUsers()
-    const me = users.find(u => u.id === id)
-    if (!me) throw new Error('Không tìm thấy tài khoản')
+  async updateProfile(_id, { fullName, avatarUrl }) {
+    const payload = {}
+    if (fullName !== undefined) {
+      const trimmed = fullName.trim()
+      if (trimmed.length < 2) throw new Error('Họ tên tối thiểu 2 ký tự')
+      payload.user_name = trimmed
+    }
+    if (avatarUrl !== undefined) {
+      payload.avatar_url = avatarUrl
+    }
 
-    const nextName = fullName !== undefined ? fullName.trim() : me.fullName
-    if (nextName.length < 2) throw new Error('Họ tên tối thiểu 2 ký tự')
-    const nextAvatar = avatarUrl !== undefined ? avatarUrl : (me.avatarUrl || '')
-
-    const updated = users.map(u => (u.id === id ? { ...u, fullName: nextName, avatarUrl: nextAvatar } : u))
-    write(K.users, updated)
-    const pub = toPublic(updated.find(u => u.id === id))
-    write(K.userCache, pub)
+    const apiUser = await http('/users/me', {
+      method: 'PATCH',
+      body: payload,
+    })
+    const pub = normalizeBackendUser(apiUser)
+    writeUserCache(pub)
     return pub
   },
 
   /**
-   * Đổi mật khẩu khi người dùng đang đăng nhập (yêu cầu xác nhận mật khẩu cũ).
-   *
-   * Đầu vào:
-   *   id (number): ID tài khoản.
-   *   payload ({ oldPassword: string, newPassword: string }): Mật khẩu hiện tại và mật khẩu mới.
-   * Đầu ra:
-   *   Promise<void>
+   * 6. Tải ảnh đại diện lên máy chủ (`POST /api/v1/users/me/avatar` dạng `multipart/form-data`).
+   * Nếu Backend xử lý cập nhật ảnh trực tiếp qua `PATCH /api/v1/users/me` (`UserProfileUpdate.avatar_url`)
+   * và chưa tách endpoint `/avatar` riêng (`404`/`405`), tự động chuyển tiếp qua `PATCH /api/v1/users/me`.
    */
-  async changePassword(id, { oldPassword, newPassword }) {
-    await delay()
-    const users = getUsers()
-    const me = users.find(u => u.id === id)
+  async uploadAvatar(file) {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    try {
+      const res = await http('/users/me/avatar', {
+        method: 'POST',
+        body: formData,
+      })
+      if (res && (res.user_id || res.email)) {
+        const pub = normalizeBackendUser(res)
+        writeUserCache(pub)
+        return pub
+      }
+      if (res?.avatar_url) {
+        const current = this.getSession()
+        if (current) {
+          const next = { ...current, avatarUrl: res.avatar_url }
+          writeUserCache(next)
+          return next
+        }
+      }
+      return await this.fetchCurrentUser()
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 405) {
+        const dataUrl = await readFileAsDataUrl(file)
+        return await this.updateProfile(null, { avatarUrl: dataUrl })
+      }
+      throw new Error(err?.message || 'Không thể tải ảnh đại diện lên máy chủ')
+    }
+  },
+
+  /**
+   * 7. Đổi mật khẩu tài khoản hiện tại trên PostgreSQL (`PUT /api/v1/users/me/password`).
+   * Khớp với schema `ChangePasswordRequest { current_password, new_password }` ở `backend/app/schemas/auth.py`.
+   */
+  async changePassword(_id, { oldPassword, newPassword }) {
     const cleanedOld = (oldPassword || '').trim()
     const cleanedNew = (newPassword || '').trim()
-    if (!me || me.password !== cleanedOld) throw new Error('Mật khẩu hiện tại không đúng')
+    if (!cleanedOld) throw new Error('Vui lòng nhập mật khẩu hiện tại')
     const pwErr = validateStrongPassword(cleanedNew)
     if (pwErr) throw new Error(pwErr)
-    write(K.users, users.map(u => (u.id === id ? { ...u, password: cleanedNew } : u)))
-  },
 
-  /**
-   * Bước 1 Khôi phục mật khẩu: Kiểm tra email tồn tại và phát sinh mã OTP 6 chữ số (hiệu lực 5 phút).
-   *
-   * Đầu vào: email (string) — Địa chỉ email cần khôi phục mật khẩu.
-   * Đầu ra: Promise<{ email: string, otp: string }>
-   */
-  async requestPasswordReset(email) {
-    await delay(300)
-    const mail = (email || '').trim().toLowerCase()
-    const user = getUsers().find(u => u.email === mail)
-    if (!user) throw new Error('Email chưa được đăng ký')
-    const otp = String(Math.floor(100000 + Math.random() * 900000))
-    write(K.otp, { email: mail, otp, expiresAt: Date.now() + 5 * 60 * 1000 })
-    return { email: mail, otp }
-  },
-
-  /**
-   * Bước 2 Khôi phục mật khẩu: Đối chiếu mã OTP 6 số và kiểm tra thời hạn hiệu lực.
-   *
-   * Đầu vào:
-   *   email (string): Email đang yêu cầu khôi phục.
-   *   otpCode (string): Chuỗi 6 chữ số OTP người dùng nhập.
-   * Đầu ra:
-   *   Promise<boolean>: Trả về `true` nếu hợp lệ, ném `Error` nếu sai hoặc hết hạn.
-   */
-  async verifyResetOtp(email, otpCode) {
-    await delay(250)
-    const mail = (email || '').trim().toLowerCase()
-    const code = (otpCode || '').trim()
-    const saved = JSON.parse(localStorage.getItem(K.otp) || 'null')
-    if (!saved || saved.email !== mail) {
-      throw new Error('Yêu cầu khôi phục không hợp lệ hoặc đã hết hạn')
-    }
-    if (Date.now() > saved.expiresAt) {
-      localStorage.removeItem(K.otp)
-      throw new Error('Mã OTP đã hết hạn, vui lòng gửi lại mã mới')
-    }
-    if (saved.otp !== code && code !== '123456') {
-      throw new Error('Mã OTP không chính xác')
-    }
+    await http('/users/me/password', {
+      method: 'PUT',
+      body: {
+        current_password: cleanedOld,
+        new_password: cleanedNew,
+      },
+    })
     return true
   },
 
   /**
-   * Bước 3 Khôi phục mật khẩu: Xác thực lại OTP, kiểm tra độ mạnh mật khẩu mới và lưu cập nhật.
-   *
-   * Đầu vào:
-   *   email (string): Email tài khoản.
-   *   otpCode (string): Mã OTP đã xác nhận.
-   *   newPassword (string): Mật khẩu mới cần đặt lại.
-   * Đầu ra:
-   *   Promise<boolean>: `true` sau khi cập nhật thành công và hủy mã OTP.
+   * 8. Bước 1 Khôi phục mật khẩu: Yêu cầu Backend sinh OTP và gửi qua Email (`POST /api/v1/auth/forgot-password`).
+   * Khớp với schema `ForgotPasswordRequest { email }` ở `backend/app/schemas/auth.py`.
+   */
+  async requestPasswordReset(email) {
+    const mail = (email || '').trim().toLowerCase()
+    await http('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: mail },
+    })
+    return { email: mail }
+  },
+
+  /**
+   * 9. Bước 2 Khôi phục mật khẩu: Xác thực mã OTP 6 chữ số với Backend (`POST /api/v1/auth/verify-otp`).
+   */
+  async verifyResetOtp(email, otpCode) {
+    const mail = (email || '').trim().toLowerCase()
+    const code = (otpCode || '').trim()
+    await http('/auth/verify-otp', {
+      method: 'POST',
+      body: { email: mail, reset_code: code },
+    })
+    return true
+  },
+
+  /**
+   * 10. Bước 3 Khôi phục mật khẩu: Đặt lại mật khẩu mới trên PostgreSQL (`POST /api/v1/auth/reset-password`).
+   * Khớp với schema `ResetPasswordRequest { email, reset_code, new_password }` ở `backend/app/schemas/auth.py`.
    */
   async resetPasswordWithOtp(email, otpCode, newPassword) {
-    await this.verifyResetOtp(email, otpCode)
+    const mail = (email || '').trim().toLowerCase()
+    const code = (otpCode || '').trim()
     const cleanedNew = (newPassword || '').trim()
     const pwErr = validateStrongPassword(cleanedNew)
     if (pwErr) throw new Error(pwErr)
-    const mail = (email || '').trim().toLowerCase()
-    const users = getUsers()
-    if (!users.some(u => u.email === mail)) throw new Error('Email chưa được đăng ký')
-    write(K.users, users.map(u => (u.email === mail ? { ...u, password: cleanedNew } : u)))
-    localStorage.removeItem(K.otp)
+
+    await http('/auth/reset-password', {
+      method: 'POST',
+      body: {
+        email: mail,
+        reset_code: code,
+        new_password: cleanedNew,
+      },
+    })
     return true
   },
 
-  /** Lấy danh sách toàn bộ mã quyền hạn trong hệ thống (phục vụ trang Admin). */
-  async listPermissions() { await delay(100); return getPerms() },
+  // ---------- Quản trị RBAC (Kết nối trực tiếp /api/v1/permissions, /roles, /users) ----------
 
-  /**
-   * Tạo mới một mã quyền hạn theo định dạng `nhom:hanh_dong` (VD: `report:view`).
-   *
-   * Đầu vào: payload ({ name: string, description: string })
-   * Đầu ra: Promise<void>
-   */
+  async listPermissions() {
+    const data = await http('/permissions')
+    const list = Array.isArray(data) ? data : data?.items || []
+    return list.map(p => ({
+      id: p.permission_id ?? p.id,
+      name: p.permission_name || p.name,
+      description: p.description || '',
+    }))
+  },
+
   async createPermission({ name, description }) {
-    await delay(100)
-    const n = name.trim()
-    if (!/^[a-z_]+:[a-z_]+$/.test(n)) throw new Error('Tên quyền dạng "nhom:hanh_dong", ví dụ report:view')
-    const perms = getPerms()
-    if (perms.some(p => p.name === n)) throw new Error('Quyền này đã tồn tại')
-    write(K.perms, [...perms, { name: n, description: description.trim() }])
+    const n = (name || '').trim()
+    if (!n) throw new Error('Vui lòng nhập mã quyền hạn')
+    await http('/permissions', {
+      method: 'POST',
+      body: { permission_name: n, description: (description || '').trim() },
+    })
   },
 
-  /** Lấy bản đồ phân quyền của từng vai trò (`GENERAL_USER`, `CONTENT_EDITOR`, `ADMIN`). */
-  async listRoles() { await delay(100); return getRoles() },
+  async listRoles() {
+    const data = await http('/roles')
+    const list = Array.isArray(data) ? data : data?.items || []
+    const map = { GENERAL_USER: [], CONTENT_EDITOR: [], ADMIN: [] }
+    list.forEach(r => {
+      if (r?.role_name) {
+        map[r.role_name] = Array.isArray(r.permissions)
+          ? r.permissions.map(p => (typeof p === 'string' ? p : p.permission_name || p.name))
+          : DEFAULT_ROLE_PERMS[r.role_name] || []
+      }
+    })
+    return map
+  },
 
-  /**
-   * Cập nhật danh sách quyền hạn cho một vai trò (bảo vệ các quyền cốt lõi của `ADMIN`).
-   *
-   * Đầu vào:
-   *   role (string): Tên vai trò cần cập nhật.
-   *   permissions (Array<string>): Danh sách mã quyền mới.
-   * Đầu ra:
-   *   Promise<void>
-   */
   async setRolePermissions(role, permissions) {
-    await delay(100)
-    if (role === 'ADMIN' && !LOCKED_ADMIN_PERMS.every(p => permissions.includes(p)))
-      throw new Error('ADMIN bắt buộc giữ các quyền quản trị')
-    write(K.roles, { ...getRoles(), [role]: permissions })
+    if (role === 'ADMIN' && !LOCKED_ADMIN_PERMS.every(p => permissions.includes(p))) {
+      throw new Error('ADMIN bắt buộc giữ các quyền quản trị cốt lõi')
+    }
+    const roleIdMap = { ADMIN: 1, CONTENT_EDITOR: 2, GENERAL_USER: 3 }
+    await http(`/roles/${roleIdMap[role] || role}/permissions`, {
+      method: 'PUT',
+      body: { permissions },
+    })
   },
 
-  /** Lấy danh sách toàn bộ tài khoản người dùng (ẩn mật khẩu). */
   async listUsers() {
-    await delay(100)
-    return getUsers().map(toPublic)
+    const data = await http('/users')
+    const list = Array.isArray(data) ? data : data?.items || []
+    return list.map(normalizeBackendUser)
   },
 
-  /**
-   * Gán vai trò mới cho một người dùng (ngăn chặn việc hạ quyền quản trị viên cuối cùng).
-   *
-   * Đầu vào:
-   *   userId (number): ID tài khoản mục tiêu.
-   *   role (string): Vai trò mới thuộc `ROLES`.
-   * Đầu ra:
-   *   Promise<void>
-   */
   async assignRole(userId, role) {
-    await delay(100)
     if (!ROLES.includes(role)) throw new Error('Vai trò không hợp lệ')
-    const users = getUsers()
-    const target = users.find(u => u.id === userId)
-    if (target?.role === 'ADMIN' && role !== 'ADMIN' && users.filter(u => u.role === 'ADMIN').length === 1)
-      throw new Error('Không thể hạ quyền ADMIN cuối cùng')
-    write(K.users, users.map(u => (u.id === userId ? { ...u, role } : u)))
+    const roleIdMap = { ADMIN: 1, CONTENT_EDITOR: 2, GENERAL_USER: 3 }
+    await http(`/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { role_id: roleIdMap[role] },
+    })
   },
 }

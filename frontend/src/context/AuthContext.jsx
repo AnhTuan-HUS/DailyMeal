@@ -59,12 +59,15 @@ export function AuthProvider({ children }) {
   }, [])
 
   /**
-   * Đồng bộ lại thông tin người dùng mới nhất từ phiên lưu trữ (sau khi sửa hồ sơ hoặc đổi vai trò).
+   * Đồng bộ lại thông tin người dùng mới nhất từ Server (`GET /api/v1/users/me`) hoặc phiên lưu trữ.
    *
    * Đầu vào: Không có.
-   * Đầu ra: void
+   * Đầu ra: Promise<void>
    */
-  const refreshUser = useCallback(() => setUser(authApi.getSession()), [])
+  const refreshUser = useCallback(async () => {
+    const fresh = await authApi.fetchCurrentUser()
+    setUser(fresh)
+  }, [])
 
   /**
    * Kiểm tra người dùng hiện tại có sở hữu mã quyền `p` hay không.

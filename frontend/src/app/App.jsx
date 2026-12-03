@@ -1,4 +1,14 @@
-import { useState } from 'react'
+/**
+ * @file app/App.jsx
+ * @description Thành phần khung vỏ gốc & Bộ định tuyến URL thực tế (URL History Router & Application Shell).
+ *
+ * Đồng bộ 2 chiều giữa địa chỉ URL trên trình duyệt (`/`, `/recipes`, `/plan`, `/shopping`, `/cook`,
+ * `/family`, `/saved`, `/account`, `/profile`, `/settings`, `/guide`, `/admin`) và màn hình hiển thị:
+ * - Hỗ trợ truy cập trực tiếp bằng đường dẫn (VD: gõ thẳng `/guide` hoặc `/settings`), tải lại trang (F5) giữ nguyên trang,
+ *   và hỗ trợ nút Quay lại / Tiến tới (`popstate`) của trình duyệt.
+ * - Tự động bảo vệ các đường dẫn cần đăng nhập (`PROTECTED`) hoặc quyền quản trị (`ADMIN_PERMS`).
+ */
+import { useEffect, useState, useCallback } from 'react'
 import { ToastProvider } from '@/context/ToastContext'
 import { AppProvider } from '@/context/AppContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
@@ -21,34 +31,109 @@ import SettingsPage from '@/pages/SettingsPage'
 import GuidePage from '@/pages/GuidePage'
 import AdminPage from '@/pages/AdminPage'
 
-// Cac trang yeu cau da dang nhap
+/** Ánh xạ hai chiều giữa mã trang nội bộ và đường dẫn URL chuẩn trên thanh địa chỉ trình duyệt. */
+const PAGE_TO_PATH = {
+  home: '/',
+  recipes: '/recipes',
+  plan: '/plan',
+  shopping: '/shopping',
+  cook: '/cook',
+  family: '/family',
+  saved: '/saved',
+  account: '/account',
+  profile: '/profile',
+  settings: '/settings',
+  guide: '/guide',
+  admin: '/admin',
+}
+
+const PATH_TO_PAGE = Object.fromEntries(
+  Object.entries(PAGE_TO_PATH).map(([pageKey, urlPath]) => [urlPath, pageKey])
+)
+
+/**
+ * Đọc mã trang (`page`), từ khóa tìm kiếm (`q`) và ID món ăn (`recipe`) trực tiếp từ `window.location`.
+ */
+function parseLocationRoute() {
+  const cleanPath = (window.location.pathname.replace(/\/+$/, '') || '/').toLowerCase()
+  const params = new URLSearchParams(window.location.search)
+  const page = PATH_TO_PAGE[cleanPath] || 'home'
+  const query = params.get('q') || ''
+  const recipeParam = Number(params.get('recipe'))
+  const recipeId = Number.isFinite(recipeParam) && recipeParam > 0 ? recipeParam : null
+  return { page, query, recipeId }
+}
+
+/** Danh sách khóa trang bắt buộc người dùng phải đăng nhập trước khi truy cập. */
 const PROTECTED = ['profile', 'settings', 'admin']
+
+/** Tập quyền tối thiểu để được phép mở trang Quản trị hệ thống (`admin`). */
 const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
 
 function Shell() {
   const { isAuthenticated, openAuth, hasPermission } = useAuth()
-  const [page, setPage] = useState('home')
-  const [recipesQuery, setRecipesQuery] = useState('')
-  const [activeRecipeId, setActiveRecipeId] = useState(null)
+  const [route, setRoute] = useState(() => parseLocationRoute())
 
-  function navigate(targetPage, query = '') {
-    if (PROTECTED.includes(targetPage) && !isAuthenticated) { openAuth('login'); return }
-    setPage(targetPage)
-    if (targetPage === 'recipes' && query) setRecipesQuery(query)
+  // Lắng nghe sự kiện nhấn nút Back / Forward trên trình duyệt
+  useEffect(() => {
+    function handlePopState() {
+      setRoute(parseLocationRoute())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  /**
+   * Điều hướng sang trang đích `targetPage` và đồng bộ ngay đường dẫn lên thanh URL bằng History API (`pushState`).
+   */
+  const navigate = useCallback((targetPage, query = '') => {
+    if (PROTECTED.includes(targetPage) && !isAuthenticated) {
+      openAuth('login')
+      return
+    }
+    const basePath = PAGE_TO_PATH[targetPage] || '/'
+    const qs = new URLSearchParams()
+    if (targetPage === 'recipes' && query) qs.set('q', query)
+    const nextUrl = qs.toString() ? `${basePath}?${qs.toString()}` : basePath
+
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl)
+    }
+    setRoute(prev => ({
+      page: PAGE_TO_PATH[targetPage] ? targetPage : 'home',
+      query: targetPage === 'recipes' ? query : prev.query,
+      recipeId: prev.recipeId,
+    }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  }, [isAuthenticated, openAuth])
 
-  function showRecipe(id) {
-    setActiveRecipeId(id)
-    setPage('cook')
+  /**
+   * Mở trực tiếp chế độ Vào bếp (`/cook?recipe=<id>`) với công thức món ăn tương ứng.
+   */
+  const showRecipe = useCallback(id => {
+    const nextUrl = id ? `/cook?recipe=${id}` : '/cook'
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl)
+    }
+    setRoute(prev => ({ ...prev, page: 'cook', recipeId: id }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  }, [])
 
-  // Dang xuat / mat quyen khi dang o trang bao ve -> ve trang chu
+  // Nếu người dùng gõ trực tiếp URL trang cần bảo vệ khi chưa đăng nhập -> đưa URL về '/' và bật popup Đăng nhập
   const blocked =
-    (PROTECTED.includes(page) && !isAuthenticated) ||
-    (page === 'admin' && !ADMIN_PERMS.some(hasPermission))
-  const current = blocked ? 'home' : page
+    (PROTECTED.includes(route.page) && !isAuthenticated) ||
+    (route.page === 'admin' && !ADMIN_PERMS.some(hasPermission))
+
+  useEffect(() => {
+    if (PROTECTED.includes(route.page) && !isAuthenticated) {
+      openAuth('login')
+      window.history.replaceState({}, '', '/')
+    } else if (blocked) {
+      window.history.replaceState({}, '', '/')
+    }
+  }, [route.page, isAuthenticated, blocked, openAuth])
+
+  const current = blocked ? 'home' : route.page
 
   return (
     <>
@@ -60,12 +145,12 @@ function Shell() {
 
           {current === 'home' && <HomePage onNavigate={navigate} onShowRecipe={showRecipe} />}
           {current === 'recipes' && (
-            <RecipesPage onShowRecipe={showRecipe} initialQuery={recipesQuery} key={recipesQuery} />
+            <RecipesPage onShowRecipe={showRecipe} initialQuery={route.query} key={route.query} />
           )}
           {current === 'plan' && <PlanPage onShowRecipe={showRecipe} onNavigate={navigate} />}
-          {current === 'shopping' && <ShoppingPage />}
-          {current === 'cook' && <CookPage activeRecipeId={activeRecipeId} onShowRecipe={showRecipe} />}
-          {current === 'family' && <FamilyPage />}
+          {current === 'shopping' && <ShoppingPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} />}
+          {current === 'family' && <FamilyPage onShowRecipe={showRecipe} />}
           {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'account' && <AccountPage onNavigate={navigate} />}
           {current === 'profile' && <ProfilePage />}

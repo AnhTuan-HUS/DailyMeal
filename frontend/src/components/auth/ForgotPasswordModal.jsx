@@ -26,7 +26,6 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
   const [step, setStep] = useState(1) // 1: Nhập Email | 2: Nhập OTP | 3: Đặt lại mật khẩu
   const [email, setEmail] = useState(defaultEmail)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
-  const [demoOtp, setDemoOtp] = useState('')
   const [passwords, setPasswords] = useState({ newPassword: '', confirmPassword: '' })
   const [showNewPw, setShowNewPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
@@ -55,13 +54,12 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
     setLoading(true)
     try {
       const res = await authApi.requestPasswordReset(trimmed)
-      setDemoOtp(res.otp)
       setOtpDigits(['', '', '', '', '', ''])
       setStep(2)
-      toast(`Đã gửi mã OTP (6 số) đến ${res.email}`)
+      toast(`Đã gửi mã OTP (6 số) đến hộp thư ${res.email}`)
       setTimeout(() => otpRefs.current[0]?.focus(), 60)
     } catch (ex) {
-      setError(ex.message || 'Email chưa được đăng ký')
+      setError(ex.message || 'Không thể gửi mã OTP tới email này')
     } finally {
       setLoading(false)
     }
@@ -124,9 +122,8 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
     setLoading(true)
     try {
       const res = await authApi.requestPasswordReset(email)
-      setDemoOtp(res.otp)
       setOtpDigits(['', '', '', '', '', ''])
-      toast(`Đã gửi lại mã OTP mới đến ${res.email}`)
+      toast(`Đã gửi lại mã OTP mới đến hộp thư ${res.email}`)
       setTimeout(() => otpRefs.current[0]?.focus(), 60)
     } catch (ex) {
       setError(ex.message || 'Không thể gửi lại mã OTP')
@@ -229,12 +226,6 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
         {/* Bước 2 - Nhập OTP 6 số */}
         {step === 2 && (
           <form onSubmit={handleVerifyOtp} className="fp-form" noValidate>
-            {demoOtp && (
-              <div className="fp-otp-demo-hint">
-                Mã xác nhận OTP gửi về mail của bạn là: <strong>{demoOtp}</strong>
-              </div>
-            )}
-
             <div className="pf-field">
               <label>Mã xác nhận (6 chữ số)</label>
               <div className="fp-otp-inputs" onPaste={handleOtpPaste}>
