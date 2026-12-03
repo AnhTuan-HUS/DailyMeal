@@ -65,3 +65,5 @@ more/*
 data/ingredients/*.pdf
 data/recipes/raw/
 data/recipes/processed/
+
+.agents/
