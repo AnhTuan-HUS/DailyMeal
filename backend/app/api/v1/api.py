@@ -10,7 +10,7 @@ from app.api.v1.endpoints import (
     # eating_profiles,
     ingredients,
     dish_types,
-    # recipes,
+    recipes,
     # recommendations,
     # available_ingredients,
     # shopping_lists,
@@ -19,7 +19,7 @@ from app.api.v1.endpoints import (
 api_router = APIRouter()
 
 # -------------------------------------------------------------
-# Phân hệ 2: Danh mục Nguyên liệu & Loại món ăn (Đã hoàn thiện)
+# Phân hệ 2: Danh mục Nguyên liệu, Loại món ăn & Công thức
 # -------------------------------------------------------------
 api_router.include_router(
     ingredients.router,
@@ -31,6 +31,12 @@ api_router.include_router(
     dish_types.router,
     prefix="/dish-types",
     tags=["2.2 Loại món ăn (Dish Types)"]
+)
+
+api_router.include_router(
+    recipes.router,
+    prefix="/recipes",
+    tags=["2.3 Công thức món ăn (Recipes)"]
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
