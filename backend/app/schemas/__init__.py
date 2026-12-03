@@ -4,86 +4,29 @@ from app.schemas.common import (
     ErrorDetail,
     ErrorEnvelope,
 )
-from app.schemas.role_permission import (
-    RoleBase,
-    RoleCreate,
-    RoleUpdate,
-    RoleOut,
-    PermissionBase,
-    PermissionCreate,
-    PermissionUpdate,
-    PermissionOut,
-    RolePermissionsAssignRequest,
-    RoleWithPermissionsOut,
-)
-from app.schemas.auth import (
-    UserRegisterRequest,
-    UserLoginRequest,
-    UserBasicOut,
-    TokenResponse,
-    ForgotPasswordRequest,
-    ResetPasswordRequest,
-    ChangePasswordRequest,
-)
-from app.schemas.user import (
-    UserProfileUpdate,
-    UserRoleUpdate,
-    UserOut,
-)
-from app.schemas.eating_profile import (
-    RestrictionItemCreate,
-    RestrictionItemOut,
-    EatingProfileBase,
-    EatingProfileCreate,
-    EatingProfileUpdate,
-    EatingProfileOut,
-)
 from app.schemas.ingredient import (
-    NutrientBase,
+    NutrientIn,
     NutrientOut,
-    IngredientNutrientInput,
-    IngredientBase,
     IngredientCreate,
     IngredientUpdate,
     IngredientOut,
 )
 from app.schemas.recipe import (
-    DishTypeBase,
     DishTypeOut,
-    RecipeIngredientItem,
+    CookingMethodOut,
+    RecipeIngredientIn,
     RecipeIngredientOut,
-    RecipeStep,
-    RecipeBase,
+    RecipeStepIn,
+    RecipeStepOut,
     RecipeCreate,
     RecipeUpdate,
     RecipeOut,
 )
-from app.schemas.recommendation import (
-    DishRecommendationFilter,
-    DishRecommendationOut,
-    DishSelectRequest,
-    DishSelectResponse,
-    MealSetRecommendationFilter,
-    MealSetItemDetail,
-    MealSetComboOut,
-    MealSetDetailRequest,
-    MealSetSelectRequest,
-)
-from app.schemas.available_ingredient import (
-    AvailableIngredientBase,
-    AvailableIngredientCreate,
-    AvailableIngredientUpdate,
-    AvailableIngredientOut,
-)
-from app.schemas.shopping_list import (
-    ShoppingListItemCreate,
-    ShoppingListItemUpdate,
-    PurchaseStatusUpdate,
-    ShoppingListItemOut,
-    ShoppingListCreate,
-    ShoppingListOut,
-    ShoppingListDetailOut,
-)
+
+# Các schema thuộc phân hệ chưa hoàn thiện sẽ được mở lại khi tạo xong tệp tương ứng:
+# - role_permission (RoleOut, PermissionOut, ...)
+# - auth, user (đang phụ thuộc RoleOut từ role_permission)
+# - eating_profile, available_ingredient, shopping_list, recommendation
 
 # -----------------------------
 # Legacy / AI Schemas for compatibility
