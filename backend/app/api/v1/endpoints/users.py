@@ -76,14 +76,33 @@ async def update_current_user_profile(
     )
 
 
-@router.put(
+@router.patch(
     "/me/password",
     response_model=ResponseEnvelope[None],
     summary="Đổi mật khẩu hiện tại",
     description="Xác thực mật khẩu cũ và cập nhật mật khẩu mới",
 )
-async def change_password(payload: ChangePasswordRequest):
-    # TODO: Kiểm tra mật khẩu cũ và lưu mật khẩu mới
+async def change_password(
+    payload: ChangePasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    token = credentials.credentials
+    # lấy người dùng hiện tại
+    current_user = await user_service.get_current_user(db, token=token)
+
+    user_id = current_user.user_id
+
+    # thay doi mat khau
+    await user_service.change_password(
+        db,
+        user_id=user_id,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        token=token,
+    )
+
+    await db.refresh(current_user)
     return ResponseEnvelope(success=True, message="Đổi mật khẩu thành công", data=None)
 
 

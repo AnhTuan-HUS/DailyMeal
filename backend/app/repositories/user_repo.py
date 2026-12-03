@@ -153,3 +153,21 @@ async def update_profile_user(
         stmt = update(User).where(User.user_id == user_id).values(**data_payload)
         await db.execute(stmt)
         await db.commit()
+
+
+async def update_password_user(db: AsyncSession, user_id: int, new_password_hash: str):
+    """
+    Update password
+
+    Args:
+        db (AsyncSession): _database connection
+        user_id (int): id nguoi dung
+        new_password_hash (str): password hash moi
+    """
+    stmt = (
+        update(User)
+        .where(User.user_id == user_id)
+        .values(password_hash=new_password_hash)
+    )
+    await db.execute(stmt)
+    await db.commit()

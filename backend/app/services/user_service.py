@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import create_access_token, decode_access_token
 from app.core.config import settings
 import hashlib
+import re
 import time
 
 from app.schemas.auth import (
@@ -20,6 +21,43 @@ from app.repositories import user_repo
 from app.services.redis_service import redis_service
 
 from app.models import User
+
+
+_PASSWORD_RULES = (
+    (r"[a-z]", "Mật khẩu phải chứa ít nhất một chữ cái viết thường."),
+    (r"[A-Z]", "Mật khẩu phải chứa ít nhất một chữ cái viết hoa."),
+    (r"\d", "Mật khẩu phải chứa ít nhất một chữ số."),
+    (r"[^a-zA-Z0-9]", "Mật khẩu phải chứa ít nhất một ký tự đặc biệt."),
+)
+
+
+def validate_password(password: str) -> None:
+    """
+    Kiểm tra mật khẩu hợp lệ và đủ độ mạnh.
+    Ném ra ValueError (hoặc TypeError) kèm thông báo cụ thể nếu không đạt chuẩn.
+    """
+    if not isinstance(password, str):
+        raise TypeError("Mật khẩu phải là chuỗi ký tự.")
+
+    if not password:
+        raise ValueError("Mật khẩu không được để trống.")
+
+    if re.search(r"\s", password):
+        raise ValueError("Mật khẩu không được chứa khoảng trắng.")
+
+    if len(password) < 8:
+        raise ValueError("Mật khẩu phải có độ dài tối thiểu 8 ký tự.")
+    if len(password) > 100:
+        raise ValueError("Mật khẩu không được vượt quá 100 ký tự.")
+
+    if not re.fullmatch(r"[\x21-\x7E]+", password):
+        raise ValueError(
+            "Mật khẩu chỉ được chứa ký tự không dấu và ký tự đặc biệt hợp lệ."
+        )
+
+    for pattern, message in _PASSWORD_RULES:
+        if not re.search(pattern, password):
+            raise ValueError(message)
 
 
 # bam mat khau
@@ -245,3 +283,63 @@ async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
         role_id=user.role_id,
         role=RoleOut.model_validate(role_obj) if role_obj else None,
     )
+
+
+async def change_password(
+    db: AsyncSession,
+    user_id: int,
+    current_password: str,
+    new_password: str,
+    token: str | None = None,
+):
+    """
+    Thay đổi mật khẩu của người dùng.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        user_id (int): ID của người dùng
+        current_password (str): Mật khẩu hiện tại
+        new_password (str): Mật khẩu mới
+
+    Raises:
+        HTTPException: Nếu mật khẩu cũ không đúng hoặc người dùng không tồn tại.
+    """
+    user = await user_repo.get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại!"
+        )
+    try:
+        validate_password(new_password)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    current_password_hash = hash_password(current_password)
+
+    if user.password_hash != current_password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu không chính xác!",
+        )
+
+    new_password_hash = hash_password(new_password)
+
+    # xác thực mật khaair mới và mật khảu cũ trùng nhau
+    if new_password_hash == current_password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới không được trùng với mật khẩu cũ!",
+        )
+
+    await user_repo.update_password_user(db, user_id, new_password_hash)
+
+    if token:
+        token_payload = decode_access_token(token)
+        if token_payload and token_payload.get("jti") and token_payload.get("exp"):
+            ttl = int(token_payload["exp"] - time.time())
+            await redis_service.add_token_to_blacklist(
+                jti=token_payload["jti"], ttl_seconds=ttl
+            )
