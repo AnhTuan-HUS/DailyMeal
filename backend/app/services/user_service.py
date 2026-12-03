@@ -1,13 +1,15 @@
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import create_access_token, decode_access_token
 from app.core.config import settings
 import hashlib
 import re
+import secrets
 import time
 
 from app.schemas.auth import (
+    ResetPasswordRequest,
     UserRegisterRequest,
     UserLoginRequest,
     UserBasicOut,
@@ -18,6 +20,7 @@ from app.schemas.user import UserOut, UserProfileUpdate
 
 from app.repositories import user_repo
 
+from app.services.email_service import send_otp_email
 from app.services.redis_service import redis_service
 
 from app.models import User
@@ -343,3 +346,107 @@ async def change_password(
             await redis_service.add_token_to_blacklist(
                 jti=token_payload["jti"], ttl_seconds=ttl
             )
+
+
+async def request_password_reset(
+    db: AsyncSession,
+    email: str,
+    background_tasks: BackgroundTasks | None = None,
+) -> None:
+    """
+    Gửi mã OTP đặt lại mật khẩu tới email người dùng.
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        email (str): Địa chỉ email của người dùng
+    """
+    email_norm = email.strip().lower()
+    user = await user_repo.get_user_by_email(db, email_norm)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Email không tồn tại!",
+        )
+
+    # kiểm tra request
+    otp_key = f"reset_pw:{email_norm}"
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        if await redis_service.get_value(otp_key):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Vui lòng đợi 60 giây trước khi gửi lại mã OTP.",
+            )
+        await redis_service.set_value(otp_key, otp, expire_seconds=60)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if background_tasks is not None:
+        background_tasks.add_task(send_otp_email, email_norm, otp)
+    else:
+        try:
+            await send_otp_email(email_norm, otp)
+        except Exception:
+            await redis_service.delete_key(otp_key)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Không thể gửi email xác thực, vui lòng kiểm tra cấu hình SMTP.",
+            )
+
+
+async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> None:
+    """_summary_
+
+    Args:
+        db (AsyncSession): _description_
+        payload (ResetPasswordRequest): _description_
+    """
+
+    email_norm = payload.email.lower().strip()
+    otp_key = f"reset_pw:{email_norm}"
+
+    try:
+        otp = await redis_service.get_value(otp_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    # otp heets hanj
+    if not otp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã OTP đã hết hạn hoặc không tồn tại!",
+        )
+
+    if otp != payload.reset_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Mã OTP không chính xác!"
+        )
+
+    try:
+        validate_password(payload.new_password)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    user = await user_repo.get_user_by_email(db, email=email_norm)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Người dùng không tồn tại!",
+        )
+
+    await user_repo.update_password_user(
+        db, user.user_id, hash_password(payload.new_password)
+    )
+    # xoas otp sau khi thay doir
+    try:
+        await redis_service.delete_key(otp_key)
+    except (RedisError, OSError):
+        pass
