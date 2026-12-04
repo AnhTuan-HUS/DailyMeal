@@ -7,6 +7,7 @@ from sqlalchemy import text
 from typing import Any
 from app.schemas.common import ResponseEnvelope
 from app.schemas.auth import (
+    VerifyOTPRequest,
     ResetPasswordRequest,
     ForgotPasswordRequest,
     UserRegisterRequest,
@@ -111,5 +112,19 @@ async def reset_password(
     return ResponseEnvelope(
         success=True,
         message="Đặt lại mật khẩu thành công",
+        data=None,
+    )
+
+
+@router.post(
+    "/verify-otp",
+    response_model=ResponseEnvelope[None],
+    summary="Xác thực mã OTP",
+)
+async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession = Depends(get_db)):
+    await user_service.verify_otp(payload, db)
+    return ResponseEnvelope(
+        success=True,
+        message="Xác thực mã OTP thành công",
         data=None,
     )

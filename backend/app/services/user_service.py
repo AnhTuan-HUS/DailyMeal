@@ -9,6 +9,7 @@ import secrets
 import time
 
 from app.schemas.auth import (
+    VerifyOTPRequest,
     ResetPasswordRequest,
     UserRegisterRequest,
     UserLoginRequest,
@@ -397,34 +398,24 @@ async def request_password_reset(
 
 
 async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> None:
-    """_summary_
-
-    Args:
-        db (AsyncSession): _description_
-        payload (ResetPasswordRequest): _description_
     """
-
-    email_norm = payload.email.lower().strip()
-    otp_key = f"reset_pw:{email_norm}"
+    Đặt lại mật khẩu mới sau khi người dùng đã xác thực OTP qua /verify-otp.
+    """
+    email_norm = payload.email.strip().lower()
+    verified_key = f"reset_verified:{email_norm}"
 
     try:
-        otp = await redis_service.get_value(otp_key)
+        is_verified = await redis_service.get_value(verified_key)
     except (RedisError, OSError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
         )
 
-    # otp heets hanj
-    if not otp:
+    if not is_verified:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Mã OTP đã hết hạn hoặc không tồn tại!",
-        )
-
-    if otp != payload.reset_code:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Mã OTP không chính xác!"
+            detail="Vui lòng xác thực mã OTP trước khi đặt lại mật khẩu!",
         )
 
     try:
@@ -445,8 +436,45 @@ async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> Non
     await user_repo.update_password_user(
         db, user.user_id, hash_password(payload.new_password)
     )
-    # xoas otp sau khi thay doir
     try:
-        await redis_service.delete_key(otp_key)
+        await redis_service.delete_key(verified_key)
     except (RedisError, OSError):
         pass
+
+
+async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
+    email_raw = payload.email.strip().lower()
+    otp_key = f"reset_pw:{email_raw}"
+
+    try:
+        otp = await redis_service.get_value(otp_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if not otp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã xác thực không đúng hoặc đã hết hạn!",
+        )
+
+    if otp != payload.reset_code.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã xác thực không chính xác!",
+        )
+
+    try:
+        await redis_service.set_value(
+            f"reset_verified:{email_raw}", "1", expire_seconds=60
+        )
+        await redis_service.delete_key(otp_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    return True
