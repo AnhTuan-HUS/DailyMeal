@@ -13,7 +13,6 @@ from app.core.database import get_db
 from app.repositories import user_repo
 from app.services import user_service
 
-
 router = APIRouter()
 security = HTTPBearer()
 
@@ -112,17 +111,18 @@ async def change_password(
     summary="Gán vai trò cho tài khoản (Admin)",
     description="Chỉ Admin có quyền gán hoặc thay đổi vai trò (role_id) của người dùng",
 )
-async def update_user_role(user_id: int, payload: UserRoleUpdate):
-    # TODO: Cập nhật role_id của user_id trong DB
+async def update_user_role(
+    user_id: int,
+    payload: UserRoleUpdate,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> ResponseEnvelope[UserOut]:
+    updated_user = await user_service.update_user_role(
+        user_id, payload.role_id, db, credentials.credentials
+    )
+
     return ResponseEnvelope(
         success=True,
         message=f"Đã cập nhật vai trò cho người dùng ID {user_id}",
-        data=UserOut(
-            user_id=user_id,
-            email="target_user@dailymeal.com",
-            user_name="Tài khoản được cập nhật",
-            avatar_url=None,
-            created_at="2026-11-01T00:00:00Z",
-            role_id=payload.role_id,
-        ),
+        data=updated_user,
     )

@@ -171,3 +171,17 @@ async def update_password_user(db: AsyncSession, user_id: int, new_password_hash
     )
     await db.execute(stmt)
     await db.commit()
+
+async def update_role_user(db: AsyncSession, user_id: int, new_role_id: int):
+    """
+    Thay đổi quyền cho người dùng
+
+    Args:
+        db (AsyncSession): _description_
+        user_id (int): _description_
+        new_role_id (int): _description_
+    """
+    stmt = update(User).where(User.user_id == user_id).values(role_id=new_role_id)
+    await db.execute(stmt)
+    await db.commit()
+

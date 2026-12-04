@@ -478,3 +478,46 @@ async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
         )
 
     return True
+
+# thay đổi quyền của người dùng khác
+async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: str):
+    """
+    Thay đổi quyền của người dùng(ADMIN)
+
+    Args:
+        user_id (int): user_id của người cần được thay đổi
+        role_id (int): role_id cần gán
+        db (AsyncSession): Phiên làm việc CSDL
+        token (str): access token
+    """
+
+    current_user = await get_current_user(db, token)
+    role = await user_repo.get_role_by_id(db, current_user.role_id)
+
+    if not role or role.role_name != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ ADMIN mới có quyền thay đổi vai trò của người dùng khác.",
+        )
+
+    # kiểm tra user có tồn tại hay không
+    user = await user_repo.get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Người dùng không tồn tại!",
+        )
+
+    # kiểm tra role mới có tồn tại hay không
+    target_role = await user_repo.get_role_by_id(db, role_id)
+    if not target_role:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Vai trò không tồn tại!",
+        )
+
+    # gán lại role id cho người dùng đó
+    await user_repo.update_role_user(db, user_id, role_id)
+    await db.refresh(user)
+    
+    return user
