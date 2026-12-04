@@ -159,7 +159,7 @@ function Shell() {
           {current === 'family' && <FamilyPage onShowRecipe={showRecipe} />}
           {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'account' && <AccountPage onNavigate={navigate} />}
-          {current === 'profile' && <ProfilePage />}
+          {current === 'profile' && <ProfilePage onNavigate={navigate} />}
           {current === 'settings' && <SettingsPage />}
           {current === 'guide' && <GuidePage />}
           {current === 'admin' && <AdminPage />}

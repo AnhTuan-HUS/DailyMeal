@@ -66,16 +66,16 @@ export default function AuthModal() {
     if (!EMAIL_RE.test(form.email.trim())) return 'Email không hợp lệ'
 
     if (!isRegister) {
-      if (!form.password.trim()) return 'Vui lòng nhập mật khẩu'
+      if (!form.password) return 'Vui lòng nhập mật khẩu'
       return ''
     }
 
-    const cleanedPw = form.password.trim()
-    const cleanedConfirm = form.confirm.trim()
-    const strongErr = validateStrongPassword(cleanedPw)
-    const confirmErr = !cleanedConfirm
+    const rawPw = form.password
+    const rawConfirm = form.confirm
+    const strongErr = validateStrongPassword(rawPw)
+    const confirmErr = !rawConfirm
       ? 'Vui lòng xác nhận mật khẩu'
-      : cleanedPw !== cleanedConfirm
+      : rawPw !== rawConfirm
         ? 'Mật khẩu xác nhận không khớp'
         : ''
 
@@ -104,12 +104,12 @@ export default function AuthModal() {
         setError('Email không hợp lệ')
         return
       }
-      const cleanedPw = form.password.trim()
-      const cleanedConfirm = form.confirm.trim()
-      const strongErr = validateStrongPassword(cleanedPw)
-      const confirmErr = !cleanedConfirm
+      const rawPw = form.password
+      const rawConfirm = form.confirm
+      const strongErr = validateStrongPassword(rawPw)
+      const confirmErr = !rawConfirm
         ? 'Vui lòng xác nhận mật khẩu'
-        : cleanedPw !== cleanedConfirm
+        : rawPw !== rawConfirm
           ? 'Mật khẩu xác nhận không khớp'
           : ''
       if (strongErr || confirmErr) {
@@ -128,8 +128,7 @@ export default function AuthModal() {
     setPwFieldErr({ password: '', confirm: '' })
     setLoading(true)
     try {
-      const payload = isRegister ? { ...form, password: form.password.trim() } : form
-      const u = isRegister ? await register(payload) : await login(payload)
+      const u = isRegister ? await register(form) : await login(form)
       toast((isRegister ? 'Đăng ký thành công! Xin chào ' : 'Chào mừng trở lại, ') + u.fullName)
       setForm({ fullName: '', email: '', password: '', confirm: '' })
       setPwFieldErr({ password: '', confirm: '' })
@@ -184,7 +183,7 @@ export default function AuthModal() {
               type={showPw ? 'text' : 'password'}
               className={isRegister && pwFieldErr.password ? 'is-invalid' : ''}
               minLength={isRegister ? 8 : undefined}
-              maxLength={isRegister ? 32 : undefined}
+              maxLength={isRegister ? 100 : undefined}
               value={form.password}
               onChange={e => {
                 const val = e.target.value
@@ -193,7 +192,7 @@ export default function AuthModal() {
                 if (isRegister && pwFieldErr.password) {
                   setPwFieldErr(err => ({
                     ...err,
-                    password: val.trim() ? validateStrongPassword(val) : '',
+                    password: val ? validateStrongPassword(val) : '',
                   }))
                 }
               }}
@@ -248,7 +247,7 @@ export default function AuthModal() {
                 type={showConfirmPw ? 'text' : 'password'}
                 className={pwFieldErr.confirm ? 'is-invalid' : ''}
                 minLength={8}
-                maxLength={32}
+                maxLength={100}
                 value={form.confirm}
                 onChange={e => {
                   const val = e.target.value
@@ -260,7 +259,7 @@ export default function AuthModal() {
                 }}
                 onBlur={() => {
                   if (form.confirm) {
-                    const match = form.password.trim() === form.confirm.trim()
+                    const match = form.password === form.confirm
                     setPwFieldErr(err => ({
                       ...err,
                       confirm: match ? '' : 'Mật khẩu xác nhận không khớp',

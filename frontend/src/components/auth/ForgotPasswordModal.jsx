@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { authApi, PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -23,6 +24,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  */
 export default function ForgotPasswordModal({ open = true, defaultEmail = '', onClose }) {
   const toast = useToast()
+  const { isAuthenticated, logout, openAuth } = useAuth()
   const [step, setStep] = useState(1) // 1: Nhập Email | 2: Nhập OTP | 3: Đặt lại mật khẩu
   const [email, setEmail] = useState(defaultEmail)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
@@ -132,16 +134,16 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
     }
   }
 
-  // Bước 3: Đặt lại mật khẩu mới
+  // Bước 3: Đặt lại mật khẩu mới (và tự động đăng xuất nếu người dùng đang có phiên đăng nhập)
   async function handleResetPassword(e) {
     e.preventDefault()
-    const cleanedNew = passwords.newPassword.trim()
-    const cleanedConfirm = passwords.confirmPassword.trim()
+    const rawNew = passwords.newPassword
+    const rawConfirm = passwords.confirmPassword
 
-    const strongErr = validateStrongPassword(cleanedNew)
-    const confirmErr = !cleanedConfirm
+    const strongErr = validateStrongPassword(rawNew)
+    const confirmErr = !rawConfirm
       ? 'Vui lòng xác nhận mật khẩu mới'
-      : cleanedNew !== cleanedConfirm
+      : rawNew !== rawConfirm
         ? 'Mật khẩu xác nhận không khớp'
         : ''
 
@@ -154,11 +156,22 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
     setError('')
     setLoading(true)
     try {
-      await authApi.resetPasswordWithOtp(email, otpValue, cleanedNew)
-      toast('Khôi phục mật khẩu thành công!')
-      onClose()
+      await authApi.resetPasswordWithOtp(email, otpValue, rawNew)
+      if (isAuthenticated) {
+        await logout()
+        onClose()
+        openAuth('login')
+        toast('Khôi phục mật khẩu thành công! Vui lòng đăng nhập lại.')
+      } else {
+        toast('Khôi phục mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.')
+        onClose()
+      }
     } catch (ex) {
-      setError(ex.message || 'Không thể đặt lại mật khẩu')
+      const msg = ex.message || 'Không thể đặt lại mật khẩu'
+      setError(msg)
+      if (msg.includes('xác thực mã OTP')) {
+        setStep(1)
+      }
     } finally {
       setLoading(false)
     }
@@ -294,7 +307,7 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
                   className={pwFieldErr.newPassword ? 'is-invalid' : ''}
                   placeholder="Nhập mật khẩu mới"
                   minLength={8}
-                  maxLength={32}
+                  maxLength={100}
                   value={passwords.newPassword}
                   onChange={e => {
                     const val = e.target.value
@@ -303,7 +316,7 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
                     if (pwFieldErr.newPassword) {
                       setPwFieldErr(err => ({
                         ...err,
-                        newPassword: val.trim() ? validateStrongPassword(val) : '',
+                        newPassword: val ? validateStrongPassword(val) : '',
                       }))
                     }
                   }}
@@ -345,7 +358,7 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
                   className={pwFieldErr.confirmPassword ? 'is-invalid' : ''}
                   placeholder="Nhập lại mật khẩu mới"
                   minLength={8}
-                  maxLength={32}
+                  maxLength={100}
                   value={passwords.confirmPassword}
                   onChange={e => {
                     setPasswords(p => ({ ...p, confirmPassword: e.target.value }))
@@ -356,7 +369,7 @@ export default function ForgotPasswordModal({ open = true, defaultEmail = '', on
                   }}
                   onBlur={() => {
                     if (passwords.confirmPassword) {
-                      const match = passwords.newPassword.trim() === passwords.confirmPassword.trim()
+                      const match = passwords.newPassword === passwords.confirmPassword
                       setPwFieldErr(err => ({
                         ...err,
                         confirmPassword: match ? '' : 'Mật khẩu xác nhận không khớp',

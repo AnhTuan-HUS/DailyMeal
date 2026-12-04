@@ -82,19 +82,26 @@ function writeUserCache(pubUser) {
   }
 }
 
+const ROLE_ID_MAP = {
+  1: 'ADMIN',
+  2: 'CONTENT_EDITOR',
+  3: 'GENERAL_USER',
+}
+
 /**
  * Chuẩn hóa đối tượng `UserBasicOut` / `UserOut` trả về từ FastAPI sang cấu trúc User thống nhất của Frontend.
  *
  * Đầu vào:
- *   apiUser (object): Dữ liệu người dùng từ PostgreSQL (`user_id`, `user_name`, `email`, `avatar_url`, `role`, `permissions`).
+ *   apiUser (object): Dữ liệu người dùng từ PostgreSQL (`user_id`, `user_name`, `email`, `avatar_url`, `role_id`, `role`, `permissions`).
+ *   fallbackRole (string, optional): Vai trò hiện tại đang lưu nếu endpoint chỉ trả về dữ liệu rút gọn.
  * Đầu ra:
  *   object: Đối tượng user chuẩn hóa (`id`, `fullName`, `email`, `avatarUrl`, `role`, `permissions`).
  */
-function normalizeBackendUser(apiUser) {
+function normalizeBackendUser(apiUser, fallbackRole) {
   const roleName =
     typeof apiUser?.role === 'string'
       ? apiUser.role
-      : apiUser?.role?.role_name || 'GENERAL_USER'
+      : apiUser?.role?.role_name || ROLE_ID_MAP[apiUser?.role_id] || fallbackRole || 'GENERAL_USER'
 
   const mappedPerms = new Set(DEFAULT_ROLE_PERMS[roleName] || BASE_PERMS)
   if (Array.isArray(apiUser?.permissions)) {
@@ -129,33 +136,44 @@ function readFileAsDataUrl(file) {
   })
 }
 
-export const PASSWORD_HINT = 'Mật khẩu từ 8-32 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt'
-export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*]).{8,32}$/
+export const PASSWORD_HINT = 'Mật khẩu từ 8-100 ký tự không dấu, không khoảng trắng, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt'
+export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9])[\x21-\x7E]{8,100}$/
 
 /**
- * Kiểm tra độ mạnh mật khẩu theo tiêu chuẩn bảo mật (8–32 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt).
+ * Kiểm tra độ mạnh mật khẩu đồng bộ 100% với hàm `validate_password` trong `backend/app/services/user_service.py`.
  *
  * Đầu vào: rawPassword (string)
  * Đầu ra: string — Chuỗi rỗng `""` nếu hợp lệ, hoặc thông báo lỗi tiếng Việt.
  */
 export function validateStrongPassword(rawPassword) {
-  const cleaned = (rawPassword || '').trim()
-  if (cleaned.length < 8 || cleaned.length > 32) {
-    return 'Mật khẩu phải từ 8 đến 32 ký tự (không tính khoảng trắng 2 đầu)'
+  if (typeof rawPassword !== 'string' || !rawPassword) {
+    return 'Mật khẩu không được để trống.'
   }
-  if (!/[A-Z]/.test(cleaned)) {
-    return 'Mật khẩu phải chứa ít nhất 1 chữ cái in hoa (A-Z)'
+  if (/\s/.test(rawPassword)) {
+    return 'Mật khẩu không được chứa khoảng trắng.'
   }
-  if (!/[a-z]/.test(cleaned)) {
-    return 'Mật khẩu phải chứa ít nhất 1 chữ cái thường (a-z)'
+  if (rawPassword.length < 8) {
+    return 'Mật khẩu phải có độ dài tối thiểu 8 ký tự.'
   }
-  if (!/\d/.test(cleaned)) {
-    return 'Mật khẩu phải chứa ít nhất 1 chữ số (0-9)'
+  if (rawPassword.length > 100) {
+    return 'Mật khẩu không được vượt quá 100 ký tự.'
   }
-  if (!/[!@#$%^&*]/.test(cleaned)) {
-    return 'Mật khẩu phải chứa ít nhất 1 ký tự đặc biệt (!@#$%^&*)'
+  if (!/^[\x21-\x7E]+$/.test(rawPassword)) {
+    return 'Mật khẩu chỉ được chứa ký tự không dấu và ký tự đặc biệt hợp lệ.'
   }
-  if (!PASSWORD_REGEX.test(cleaned)) {
+  if (!/[a-z]/.test(rawPassword)) {
+    return 'Mật khẩu phải chứa ít nhất một chữ cái viết thường.'
+  }
+  if (!/[A-Z]/.test(rawPassword)) {
+    return 'Mật khẩu phải chứa ít nhất một chữ cái viết hoa.'
+  }
+  if (!/\d/.test(rawPassword)) {
+    return 'Mật khẩu phải chứa ít nhất một chữ số.'
+  }
+  if (!/[^a-zA-Z0-9]/.test(rawPassword)) {
+    return 'Mật khẩu phải chứa ít nhất một ký tự đặc biệt.'
+  }
+  if (!PASSWORD_REGEX.test(rawPassword)) {
     return PASSWORD_HINT
   }
   return ''
@@ -169,9 +187,9 @@ export const authApi = {
   async register({ fullName, email, password }) {
     const cleanName = (fullName || '').trim()
     const mail = (email || '').trim().toLowerCase()
-    const cleanPw = (password || '').trim()
+    const rawPw = password ?? ''
     if (cleanName.length < 2) throw new Error('Họ tên phải có ít nhất 2 ký tự')
-    const pwErr = validateStrongPassword(cleanPw)
+    const pwErr = validateStrongPassword(rawPw)
     if (pwErr) throw new Error(pwErr)
 
     try {
@@ -180,10 +198,10 @@ export const authApi = {
         body: {
           user_name: cleanName,
           email: mail,
-          password: cleanPw,
+          password: rawPw,
         },
       })
-      return await this.login({ email: mail, password: cleanPw })
+      return await this.login({ email: mail, password: rawPw })
     } catch (err) {
       if (err?.message === 'Email da duoc su dung') {
         throw new Error('Email này đã được đăng ký')
@@ -227,10 +245,13 @@ export const authApi = {
    * 3. Đăng xuất tài khoản và đưa `jti` của JWT vào Redis Blacklist (`POST /api/v1/auth/logout`).
    */
   async logout() {
+    const hasToken = !!getAccessToken()
     try {
-      await http('/auth/logout', { method: 'POST' })
+      if (hasToken) {
+        await http('/auth/logout', { method: 'POST' })
+      }
     } catch {
-      // Vẫn xóa phiên phía client ngay cả khi token đã hết hạn trên server
+      // Vẫn xóa phiên phía client ngay cả khi token đã hết hạn hoặc đã nằm trong blacklist trên server
     } finally {
       clearClientSession()
     }
@@ -292,11 +313,12 @@ export const authApi = {
       payload.avatar_url = avatarUrl
     }
 
+    const prevRole = this.getSession()?.role
     const apiUser = await http('/users/me', {
       method: 'PATCH',
       body: payload,
     })
-    const pub = normalizeBackendUser(apiUser)
+    const pub = normalizeBackendUser(apiUser, prevRole)
     writeUserCache(pub)
     return pub
   },
@@ -339,23 +361,27 @@ export const authApi = {
   },
 
   /**
-   * 7. Đổi mật khẩu tài khoản hiện tại trên PostgreSQL (`PUT /api/v1/users/me/password`).
-   * Khớp với schema `ChangePasswordRequest { current_password, new_password }` ở `backend/app/schemas/auth.py`.
+   * 7. Đổi mật khẩu tài khoản hiện tại trên PostgreSQL (`PATCH /api/v1/users/me/password`).
+   * Backend sẽ tự động đưa `jti` của token cũ vào Redis Blacklist nên xóa luôn phiên cục bộ sau khi thành công.
    */
   async changePassword(_id, { oldPassword, newPassword }) {
-    const cleanedOld = (oldPassword || '').trim()
-    const cleanedNew = (newPassword || '').trim()
-    if (!cleanedOld) throw new Error('Vui lòng nhập mật khẩu hiện tại')
-    const pwErr = validateStrongPassword(cleanedNew)
+    const rawOld = oldPassword ?? ''
+    const rawNew = newPassword ?? ''
+    if (!rawOld) throw new Error('Vui lòng nhập mật khẩu hiện tại')
+    const pwErr = validateStrongPassword(rawNew)
     if (pwErr) throw new Error(pwErr)
+    if (rawNew === rawOld) {
+      throw new Error('Mật khẩu mới không được trùng với mật khẩu cũ!')
+    }
 
     await http('/users/me/password', {
-      method: 'PUT',
+      method: 'PATCH',
       body: {
-        current_password: cleanedOld,
-        new_password: cleanedNew,
+        current_password: rawOld,
+        new_password: rawNew,
       },
     })
+    clearClientSession()
     return true
   },
 
@@ -387,21 +413,19 @@ export const authApi = {
 
   /**
    * 10. Bước 3 Khôi phục mật khẩu: Đặt lại mật khẩu mới trên PostgreSQL (`POST /api/v1/auth/reset-password`).
-   * Khớp với schema `ResetPasswordRequest { email, reset_code, new_password }` ở `backend/app/schemas/auth.py`.
+   * Khớp với schema `ResetPasswordRequest { email, new_password }` ở `backend/app/schemas/auth.py`.
    */
-  async resetPasswordWithOtp(email, otpCode, newPassword) {
+  async resetPasswordWithOtp(email, _otpCode, newPassword) {
     const mail = (email || '').trim().toLowerCase()
-    const code = (otpCode || '').trim()
-    const cleanedNew = (newPassword || '').trim()
-    const pwErr = validateStrongPassword(cleanedNew)
+    const rawNew = newPassword ?? ''
+    const pwErr = validateStrongPassword(rawNew)
     if (pwErr) throw new Error(pwErr)
 
     await http('/auth/reset-password', {
       method: 'POST',
       body: {
         email: mail,
-        reset_code: code,
-        new_password: cleanedNew,
+        new_password: rawNew,
       },
     })
     return true

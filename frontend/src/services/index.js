@@ -134,7 +134,7 @@ export const ingredientsApi = {
 export const usersApi = {
   getMe: () => http('/users/me'),
   updateMe: payload => http('/users/me', { method: 'PATCH', body: payload }),
-  changePassword: payload => http('/users/me/password', { method: 'PUT', body: payload }),
+  changePassword: payload => http('/users/me/password', { method: 'PATCH', body: payload }),
   uploadAvatar: file => {
     const fd = new FormData()
     fd.append('file', file)
