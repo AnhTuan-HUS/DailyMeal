@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends
+from fastapi import APIRouter, BackgroundTasks, status, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
@@ -7,6 +7,9 @@ from sqlalchemy import text
 from typing import Any
 from app.schemas.common import ResponseEnvelope
 from app.schemas.auth import (
+    VerifyOTPRequest,
+    ResetPasswordRequest,
+    ForgotPasswordRequest,
     UserRegisterRequest,
     UserLoginRequest,
     UserBasicOut,
@@ -73,3 +76,55 @@ async def login_user(
 async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
     await user_service.user_logout(token=credentials.credentials)
     return {"message": "Đăng xuất thành công"}
+
+
+@router.post(
+    "/forgot-password",
+    response_model=ResponseEnvelope[None],
+    summary="Yêu cầu mã OTP đặt lại mật khẩu",
+    description="Gửi mã OTP 6 số qua email (hiệu lực 1 phút, chống spam 60 giây)",
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    await user_service.request_password_reset(
+        db, payload.email, background_tasks=background_tasks
+    )
+    return ResponseEnvelope(
+        success=True,
+        message="Mã OTP đã được gửi tới email của bạn",
+        data=None,
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=ResponseEnvelope[None],
+    summary="Đặt lại mật khẩu bằng mã OTP",
+    description="Xác thực mã OTP và đặt lại mật khẩu mới",
+)
+async def reset_password(
+    payload: ResetPasswordRequest, db: AsyncSession = Depends(get_db)
+):
+    await user_service.reset_password(db, payload)
+    return ResponseEnvelope(
+        success=True,
+        message="Đặt lại mật khẩu thành công",
+        data=None,
+    )
+
+
+@router.post(
+    "/verify-otp",
+    response_model=ResponseEnvelope[None],
+    summary="Xác thực mã OTP",
+)
+async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession = Depends(get_db)):
+    await user_service.verify_otp(payload, db)
+    return ResponseEnvelope(
+        success=True,
+        message="Xác thực mã OTP thành công",
+        data=None,
+    )

@@ -3,8 +3,8 @@ from fastapi import APIRouter
 # Hiện tại chỉ có dish_types đã hoàn thiện schema và logic DB.
 # Các module khác sẽ được mở khi chúng ta tạo xong schema và logic tương ứng.
 from app.api.v1.endpoints import (
-    # auth,
-    # users,
+    auth,
+    users,
     # roles,
     # permissions,
     # eating_profiles,
@@ -17,6 +17,20 @@ from app.api.v1.endpoints import (
 )
 
 api_router = APIRouter()
+# -------------------------------------------------------------
+# Phân hệ 1: Xác thực & Người dùng (Auth & Users)
+# -------------------------------------------------------------
+api_router.include_router(
+    auth.router,
+    prefix="/auth",
+    tags=["1.1 Xác thực (Auth)"]
+)
+
+api_router.include_router(
+    users.router,
+    prefix="/users",
+    tags=["1.2 Người dùng (Users)"]
+)
 
 # -------------------------------------------------------------
 # Phân hệ 2: Danh mục Nguyên liệu, Loại món ăn & Công thức

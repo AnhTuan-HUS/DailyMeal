@@ -34,7 +34,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-Tuan1209@@}", "ping"]
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-Tuan1209@@}", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -76,10 +76,14 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-dailymeal_db}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-Tuan1209@@}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secret_password}
       - REDIS_DB=${REDIS_DB:-0}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - SECRET_KEY=${SECRET_KEY:-super_secret_development_key}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
     volumes:
       - ./backend:/app
     ports:
@@ -90,7 +94,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -123,5 +127,3 @@ volumes:
     driver: local
   redisinsight_data:
     driver: local
-
-

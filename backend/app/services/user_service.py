@@ -1,20 +1,67 @@
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import create_access_token, decode_access_token
 from app.core.config import settings
 import hashlib
+import re
+import secrets
 import time
 
 from app.schemas.auth import (
+    VerifyOTPRequest,
+    ResetPasswordRequest,
     UserRegisterRequest,
     UserLoginRequest,
     UserBasicOut,
     TokenResponse,
 )
 from app.schemas.role_permission import RoleOut
+from app.schemas.user import UserOut, UserProfileUpdate
+
 from app.repositories import user_repo
 
+from app.services.email_service import send_otp_email
 from app.services.redis_service import redis_service
+
+from app.models import User
+
+
+_PASSWORD_RULES = (
+    (r"[a-z]", "Mật khẩu phải chứa ít nhất một chữ cái viết thường."),
+    (r"[A-Z]", "Mật khẩu phải chứa ít nhất một chữ cái viết hoa."),
+    (r"\d", "Mật khẩu phải chứa ít nhất một chữ số."),
+    (r"[^a-zA-Z0-9]", "Mật khẩu phải chứa ít nhất một ký tự đặc biệt."),
+)
+
+
+def validate_password(password: str) -> None:
+    """
+    Kiểm tra mật khẩu hợp lệ và đủ độ mạnh.
+    Ném ra ValueError (hoặc TypeError) kèm thông báo cụ thể nếu không đạt chuẩn.
+    """
+    if not isinstance(password, str):
+        raise TypeError("Mật khẩu phải là chuỗi ký tự.")
+
+    if not password:
+        raise ValueError("Mật khẩu không được để trống.")
+
+    if re.search(r"\s", password):
+        raise ValueError("Mật khẩu không được chứa khoảng trắng.")
+
+    if len(password) < 8:
+        raise ValueError("Mật khẩu phải có độ dài tối thiểu 8 ký tự.")
+    if len(password) > 100:
+        raise ValueError("Mật khẩu không được vượt quá 100 ký tự.")
+
+    if not re.fullmatch(r"[\x21-\x7E]+", password):
+        raise ValueError(
+            "Mật khẩu chỉ được chứa ký tự không dấu và ký tự đặc biệt hợp lệ."
+        )
+
+    for pattern, message in _PASSWORD_RULES:
+        if not re.search(pattern, password):
+            raise ValueError(message)
 
 
 # bam mat khau
@@ -159,3 +206,275 @@ async def user_logout(token: str):
     # save token vao blacklist
     ttl = int(payload["exp"] - time.time())
     await redis_service.add_token_to_blacklist(jti=payload["jti"], ttl_seconds=ttl)
+
+
+async def get_current_user(db: AsyncSession, token: str) -> User:
+    """
+    Lấy đối tượng User (ORM model) từ token.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        token (str): Access token
+
+    Returns:
+        User: Đối tượng User trong database
+    """
+    info_token = decode_access_token(token=token)
+    if not info_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+
+    jti = info_token.get("jti")
+    raw_sub = info_token.get("sub")
+    if not jti or raw_sub is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+    try:
+        sub = int(raw_sub)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn",
+        )
+
+    try:
+        is_blacklist = await redis_service.is_token_blacklisted(jti)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if is_blacklist:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token không hợp lệ hoặc đã hết hạn!",
+        )
+
+    user = await user_repo.get_user_by_id(db, sub)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại!"
+        )
+
+    return user
+
+
+async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
+    """
+    Lấy thông tin người dùng (UserOut) từ token.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        token (str): Access token
+
+    Returns:
+        UserOut: Thông tin của người dùng
+    """
+    user = await get_current_user(db, token)
+    role_obj = await user_repo.get_role_by_id(db, user.role_id)
+
+    return UserOut(
+        user_id=user.user_id,
+        email=user.email,
+        user_name=user.user_name,
+        avatar_url=user.avatar_url,
+        created_at=user.created_at,
+        role_id=user.role_id,
+        role=RoleOut.model_validate(role_obj) if role_obj else None,
+    )
+
+
+async def change_password(
+    db: AsyncSession,
+    user_id: int,
+    current_password: str,
+    new_password: str,
+    token: str | None = None,
+):
+    """
+    Thay đổi mật khẩu của người dùng.
+
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        user_id (int): ID của người dùng
+        current_password (str): Mật khẩu hiện tại
+        new_password (str): Mật khẩu mới
+
+    Raises:
+        HTTPException: Nếu mật khẩu cũ không đúng hoặc người dùng không tồn tại.
+    """
+    user = await user_repo.get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại!"
+        )
+    try:
+        validate_password(new_password)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    current_password_hash = hash_password(current_password)
+
+    if user.password_hash != current_password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu không chính xác!",
+        )
+
+    new_password_hash = hash_password(new_password)
+
+    # xác thực mật khaair mới và mật khảu cũ trùng nhau
+    if new_password_hash == current_password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới không được trùng với mật khẩu cũ!",
+        )
+
+    await user_repo.update_password_user(db, user_id, new_password_hash)
+
+    if token:
+        token_payload = decode_access_token(token)
+        if token_payload and token_payload.get("jti") and token_payload.get("exp"):
+            ttl = int(token_payload["exp"] - time.time())
+            await redis_service.add_token_to_blacklist(
+                jti=token_payload["jti"], ttl_seconds=ttl
+            )
+
+
+async def request_password_reset(
+    db: AsyncSession,
+    email: str,
+    background_tasks: BackgroundTasks | None = None,
+) -> None:
+    """
+    Gửi mã OTP đặt lại mật khẩu tới email người dùng.
+    Args:
+        db (AsyncSession): Phiên làm việc DB
+        email (str): Địa chỉ email của người dùng
+    """
+    email_norm = email.strip().lower()
+    user = await user_repo.get_user_by_email(db, email_norm)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Email không tồn tại!",
+        )
+
+    # kiểm tra request
+    otp_key = f"reset_pw:{email_norm}"
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        if await redis_service.get_value(otp_key):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Vui lòng đợi 60 giây trước khi gửi lại mã OTP.",
+            )
+        await redis_service.set_value(otp_key, otp, expire_seconds=60)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if background_tasks is not None:
+        background_tasks.add_task(send_otp_email, email_norm, otp)
+    else:
+        try:
+            await send_otp_email(email_norm, otp)
+        except Exception:
+            await redis_service.delete_key(otp_key)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Không thể gửi email xác thực, vui lòng kiểm tra cấu hình SMTP.",
+            )
+
+
+async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> None:
+    """
+    Đặt lại mật khẩu mới sau khi người dùng đã xác thực OTP qua /verify-otp.
+    """
+    email_norm = payload.email.strip().lower()
+    verified_key = f"reset_verified:{email_norm}"
+
+    try:
+        is_verified = await redis_service.get_value(verified_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if not is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vui lòng xác thực mã OTP trước khi đặt lại mật khẩu!",
+        )
+
+    try:
+        validate_password(payload.new_password)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    user = await user_repo.get_user_by_email(db, email=email_norm)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Người dùng không tồn tại!",
+        )
+
+    await user_repo.update_password_user(
+        db, user.user_id, hash_password(payload.new_password)
+    )
+    try:
+        await redis_service.delete_key(verified_key)
+    except (RedisError, OSError):
+        pass
+
+
+async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
+    email_raw = payload.email.strip().lower()
+    otp_key = f"reset_pw:{email_raw}"
+
+    try:
+        otp = await redis_service.get_value(otp_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    if not otp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã xác thực không đúng hoặc đã hết hạn!",
+        )
+
+    if otp != payload.reset_code.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã xác thực không chính xác!",
+        )
+
+    try:
+        await redis_service.set_value(
+            f"reset_verified:{email_raw}", "1", expire_seconds=60
+        )
+        await redis_service.delete_key(otp_key)
+    except (RedisError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+        )
+
+    return True

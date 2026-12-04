@@ -52,9 +52,6 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: EmailStr = Field(..., description="Email cần đặt lại mật khẩu")
-    reset_code: str = Field(
-        ..., description="Mã OTP hoặc token xác thực đặt lại mật khẩu"
-    )
     new_password: str = Field(
         ..., min_length=6, max_length=100, description="Mật khẩu mới"
     )
@@ -64,4 +61,11 @@ class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., description="Mật khẩu hiện tại")
     new_password: str = Field(
         ..., min_length=6, max_length=100, description="Mật khẩu mới"
+    )
+
+
+class VerifyOTPRequest(BaseModel):
+    email: EmailStr = Field(..., description="Email cần đặt lại mật khẩu")
+    reset_code: str = Field(
+        ..., description="Mã OTP hoặc token xác thực đặt lại mật khẩu"
     )
