@@ -1,25 +1,74 @@
-from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from typing import List, Optional
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DishTypeOut(BaseModel):
+    """Dữ liệu đầu ra hiển thị thông tin loại món ăn."""
+
     dish_type_id: int
     dish_type_name: str
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class RecipeIngredientOut(BaseModel):
-    ingredient_id: int
-    ingredient_name: Optional[str] = None
-    quantity: float
-    unit: str
-    preparation_note: Optional[str] = None
+class CookingMethodOut(BaseModel):
+    """Dữ liệu đầu ra hiển thị thông tin phương pháp chế biến."""
+
+    cooking_method_id: int
+    method_code: str
+    method_name: str
+    description: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class RecipeStep(BaseModel):
+class RecipeIngredientIn(BaseModel):
+    """Dữ liệu đầu vào khi khai báo định lượng một nguyên liệu trong công thức."""
+
+    ingredient_id: int = Field(
+        ..., gt=0, description="ID của nguyên liệu trong bảng ingredient"
+    )
+    quantity: float = Field(
+        ..., gt=0.0, description="Định lượng nguyên liệu cho 1 khẩu phần chuẩn"
+    )
+    unit: str = Field(
+        ..., min_length=1, max_length=30, description="Đơn vị tính (VD: g, ml, quả, muỗng)"
+    )
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class RecipeIngredientOut(BaseModel):
+    """Dữ liệu đầu ra hiển thị nguyên liệu và định lượng trong công thức."""
+
+    ingredient_id: int
+    ingredient_name: str
+    quantity: float
+    unit: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RecipeStepIn(BaseModel):
+    """Dữ liệu đầu vào cho một bước chế biến món ăn."""
+
+    step_number: int = Field(
+        ..., gt=0, description="Số thứ tự bước chế biến (bắt đầu từ 1)"
+    )
+    instruction_text: str = Field(
+        ..., min_length=1, description="Nội dung hướng dẫn chi tiết của bước"
+    )
+    image_url: Optional[str] = Field(
+        default=None, description="Đường dẫn ảnh minh họa cho bước nấu"
+    )
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class RecipeStepOut(BaseModel):
+    """Dữ liệu đầu ra hiển thị chi tiết một bước chế biến."""
+
+    step_id: int
     step_number: int
     instruction_text: str
     image_url: Optional[str] = None
@@ -27,58 +76,104 @@ class RecipeStep(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class RecipeIngredientCreate(BaseModel):
-    ingredient_id: int
-    quantity: float
-    unit: str
-    preparation_note: Optional[str] = None
-
-
 class RecipeCreate(BaseModel):
-    recipe_name: str
-    dish_type_id: int
-    cooking_method_id: int
-    description: Optional[str] = None
-    prep_time_minutes: int = 15
-    cook_time_minutes: int = 20
-    difficulty_level: str = "MEDIUM"
-    image_url: Optional[str] = None
-    baby_note: Optional[str] = None
-    adult_note: Optional[str] = None
-    ingredients: List[RecipeIngredientCreate] = []
-    steps: Optional[List[RecipeStep]] = []
+    """Dữ liệu đầu vào khi tạo mới một công thức món ăn."""
+
+    recipe_name: str = Field(
+        ..., min_length=1, max_length=200, description="Tên công thức món ăn"
+    )
+    description: Optional[str] = Field(
+        default=None, description="Mô tả ngắn gọn về hương vị hoặc đặc điểm món ăn"
+    )
+    instructions: str = Field(
+        ..., min_length=1, description="Hướng dẫn chế biến tổng quát"
+    )
+    cooking_time: int = Field(
+        default=20, ge=0, description="Tổng thời gian chế biến tính bằng phút"
+    )
+    servings: int = Field(
+        default=1, gt=0, description="Số khẩu phần chuẩn của công thức"
+    )
+    image_url: Optional[str] = Field(
+        default=None, description="Đường dẫn ảnh đại diện của món ăn"
+    )
+    source_url: Optional[str] = Field(
+        default=None, description="Đường dẫn nguồn tham khảo công thức"
+    )
+    dish_type_id: int = Field(
+        ..., gt=0, description="ID loại món ăn trong bảng dish_type"
+    )
+    cooking_method_id: int = Field(
+        ..., gt=0, description="ID phương pháp chế biến trong bảng cooking_method"
+    )
+    ingredients: List[RecipeIngredientIn] = Field(
+        default_factory=list, description="Danh sách nguyên liệu kèm định lượng"
+    )
+    steps: List[RecipeStepIn] = Field(
+        default_factory=list, description="Danh sách từng bước chế biến chi tiết"
+    )
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 class RecipeUpdate(BaseModel):
-    recipe_name: Optional[str] = None
-    dish_type_id: Optional[int] = None
-    cooking_method_id: Optional[int] = None
-    description: Optional[str] = None
-    prep_time_minutes: Optional[int] = None
-    cook_time_minutes: Optional[int] = None
-    difficulty_level: Optional[str] = None
-    image_url: Optional[str] = None
-    baby_note: Optional[str] = None
-    adult_note: Optional[str] = None
-    ingredients: Optional[List[RecipeIngredientCreate]] = None
-    steps: Optional[List[RecipeStep]] = None
+    """Dữ liệu đầu vào khi cập nhật thông tin công thức món ăn."""
+
+    recipe_name: Optional[str] = Field(
+        default=None, min_length=1, max_length=200, description="Tên công thức món ăn"
+    )
+    description: Optional[str] = Field(
+        default=None, description="Mô tả ngắn gọn về món ăn"
+    )
+    instructions: Optional[str] = Field(
+        default=None, min_length=1, description="Hướng dẫn chế biến tổng quát"
+    )
+    cooking_time: Optional[int] = Field(
+        default=None, ge=0, description="Tổng thời gian chế biến (phút)"
+    )
+    servings: Optional[int] = Field(
+        default=None, gt=0, description="Số khẩu phần chuẩn"
+    )
+    image_url: Optional[str] = Field(
+        default=None, description="Đường dẫn ảnh đại diện của món ăn"
+    )
+    source_url: Optional[str] = Field(
+        default=None, description="Đường dẫn nguồn tham khảo công thức"
+    )
+    dish_type_id: Optional[int] = Field(
+        default=None, gt=0, description="ID loại món ăn"
+    )
+    cooking_method_id: Optional[int] = Field(
+        default=None, gt=0, description="ID phương pháp chế biến"
+    )
+    ingredients: Optional[List[RecipeIngredientIn]] = Field(
+        default=None,
+        description="Danh sách nguyên liệu mới (nếu truyền lên sẽ thay thế toàn bộ danh sách cũ)",
+    )
+    steps: Optional[List[RecipeStepIn]] = Field(
+        default=None,
+        description="Danh sách các bước mới (nếu truyền lên sẽ thay thế toàn bộ danh sách cũ)",
+    )
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 class RecipeOut(BaseModel):
+    """Dữ liệu đầu ra đầy đủ của một công thức món ăn."""
+
     recipe_id: int
     recipe_name: str
-    dish_type_id: int
-    cooking_method_id: Optional[int] = None
     description: Optional[str] = None
-    prep_time_minutes: Optional[int] = None
-    cook_time_minutes: Optional[int] = None
-    difficulty_level: Optional[str] = None
+    instructions: str
+    cooking_time: int
+    servings: int
     image_url: Optional[str] = None
-    baby_note: Optional[str] = None
-    adult_note: Optional[str] = None
+    source_url: Optional[str] = None
+    dish_type_id: int
+    cooking_method_id: int
     dish_type: Optional[DishTypeOut] = None
-    ingredients: List[RecipeIngredientOut] = []
-    steps: List[RecipeStep] = []
-    estimated_calories: Optional[float] = None
+    cooking_method: Optional[CookingMethodOut] = None
+    ingredients: List[RecipeIngredientOut] = Field(default_factory=list)
+    steps: List[RecipeStepOut] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)

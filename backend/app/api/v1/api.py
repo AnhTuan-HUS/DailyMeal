@@ -3,23 +3,37 @@ from fastapi import APIRouter
 # Hiện tại chỉ có dish_types đã hoàn thiện schema và logic DB.
 # Các module khác sẽ được mở khi chúng ta tạo xong schema và logic tương ứng.
 from app.api.v1.endpoints import (
-    # auth,
-    # users,
+    auth,
+    users,
     # roles,
     # permissions,
     # eating_profiles,
     ingredients,
     dish_types,
-    # recipes,
+    recipes,
     # recommendations,
     # available_ingredients,
     # shopping_lists,
 )
 
 api_router = APIRouter()
+# -------------------------------------------------------------
+# Phân hệ 1: Xác thực & Người dùng (Auth & Users)
+# -------------------------------------------------------------
+api_router.include_router(
+    auth.router,
+    prefix="/auth",
+    tags=["1.1 Xác thực (Auth)"]
+)
+
+api_router.include_router(
+    users.router,
+    prefix="/users",
+    tags=["1.2 Người dùng (Users)"]
+)
 
 # -------------------------------------------------------------
-# Phân hệ 2: Danh mục Nguyên liệu & Loại món ăn (Đã hoàn thiện)
+# Phân hệ 2: Danh mục Nguyên liệu, Loại món ăn & Công thức
 # -------------------------------------------------------------
 api_router.include_router(
     ingredients.router,
@@ -31,6 +45,12 @@ api_router.include_router(
     dish_types.router,
     prefix="/dish-types",
     tags=["2.2 Loại món ăn (Dish Types)"]
+)
+
+api_router.include_router(
+    recipes.router,
+    prefix="/recipes",
+    tags=["2.3 Công thức món ăn (Recipes)"]
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
