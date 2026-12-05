@@ -81,18 +81,21 @@ async def get_role(role_id: int):
     "/{role_id}",
     response_model=ResponseEnvelope[RoleOut],
     summary="Cập nhật vai trò",
-    description="Cập nhật tên và mô tả vai trò",
+    description="Cập nhật tên và mô tả vai trò trong hệ thống dành cho quản trị viên",
 )
-async def update_role(role_id: int, payload: RoleUpdate):
-    # TODO: Cập nhật thông tin role trong DB
+async def update_role(
+    role_id: int,
+    payload: RoleUpdate,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    updated_role = await role_service.update_role(
+        db, credentials.credentials, role_id, payload
+    )
     return ResponseEnvelope(
         success=True,
         message="Cập nhật vai trò thành công",
-        data=RoleOut(
-            role_id=role_id,
-            role_name=payload.role_name or "ROLE_UPDATED",
-            description=payload.description,
-        ),
+        data=updated_role,
     )
 
 

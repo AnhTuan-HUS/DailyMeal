@@ -49,7 +49,18 @@ async def check_role_exits(db: AsyncSession, role_name: str) -> bool:
     return result.scalar_one_or_none() is not None
 
 # create new role
-async def create_new_role(db: AsyncSession, role_name: str, description: str) -> Role:
+async def create_new_role(db: AsyncSession, role_name: str, description: Optional[str]) -> Role:
+    """
+    Tạo mới một vai trò trong cơ sở dữ liệu.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_name: Tên vai trò cần tạo mới.
+        description: Mô tả chi tiết về vai trò.
+
+    Returns:
+        Đối tượng vai trò vừa được tạo trong cơ sở dữ liệu.
+    """
     role = Role(
         role_name=role_name,
         description=description,
@@ -60,3 +71,32 @@ async def create_new_role(db: AsyncSession, role_name: str, description: str) ->
     await db.commit()
     await db.refresh(role)
     return role
+
+
+# cập nhật thông tin role
+async def update_role(
+    db: AsyncSession,
+    role_id: int,
+    role_name: str,
+    description: Optional[str],
+) -> Optional[Role]:
+    """
+    Cập nhật tên và mô tả vai trò theo role_id.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần cập nhật.
+        role_name: Tên vai trò mới.
+        description: Mô tả mới của vai trò.
+
+    Returns:
+        Đối tượng vai trò sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = (
+        update(Role)
+        .where(Role.role_id == role_id)
+        .values(role_name=role_name, description=description)
+    )
+    await db.execute(stmt)
+    await db.commit()
+    return await get_role_by_id(db, role_id)
