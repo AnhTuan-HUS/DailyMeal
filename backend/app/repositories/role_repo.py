@@ -3,7 +3,7 @@ from sqlalchemy import insert, text, update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 
-from app.models import Role
+from app.models import Role, User
 
 
 # lay role tuwf role_id
@@ -25,18 +25,21 @@ async def get_role_by_id(db: AsyncSession, role_id: int) -> Optional[Role]:
     return result.scalar_one_or_none()
 
 
-async def get_list_role(db: AsyncSession) -> List[Role]:
+async def get_list_role(db: AsyncSession, include_inactive: bool = False) -> List[Role]:
     """
-    Lấy tất cả các role trong db
+    Lấy danh sách vai trò trong cơ sở dữ liệu.
 
     Args:
-        db (AsyncSession): Phiên làm việc db
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        include_inactive: Cờ cho phép lấy cả vai trò đã vô hiệu hóa.
 
     Returns:
-        List[Role]: Danh sách các role
+        Danh sách các vai trò phù hợp với điều kiện lọc.
     """
-
-    stmt = select(Role).order_by(Role.role_id)
+    stmt = select(Role)
+    if not include_inactive:
+        stmt = stmt.where(Role.is_active.is_(True))
+    stmt = stmt.order_by(Role.role_id)
     result = await db.execute(stmt)
 
     return result.scalars().all()
@@ -97,6 +100,44 @@ async def update_role(
         .where(Role.role_id == role_id)
         .values(role_name=role_name, description=description)
     )
+    await db.execute(stmt)
+    await db.commit()
+    return await get_role_by_id(db, role_id)
+
+
+# kiểm tra có user nào đang sử dụng role này hay không
+async def has_users_with_role(db: AsyncSession, role_id: int) -> bool:
+    """
+    Kiểm tra xem có người dùng nào đang được gán vai trò này hay không.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần kiểm tra.
+
+    Returns:
+        True nếu có ít nhất một người dùng đang sử dụng vai trò, ngược lại là False.
+    """
+    stmt = select(User.user_id).where(User.role_id == role_id).limit(1)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+# cập nhật trạng thái hoạt động của role
+async def set_role_active(
+    db: AsyncSession, role_id: int, is_active: bool
+) -> Optional[Role]:
+    """
+    Cập nhật trạng thái hoạt động của vai trò phục vụ xóa mềm hoặc khôi phục.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần cập nhật trạng thái.
+        is_active: Trạng thái hoạt động mới của vai trò.
+
+    Returns:
+        Đối tượng vai trò sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = update(Role).where(Role.role_id == role_id).values(is_active=is_active)
     await db.execute(stmt)
     await db.commit()
     return await get_role_by_id(db, role_id)

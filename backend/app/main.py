@@ -1,10 +1,27 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.database import engine
 from app.api.v1.api import api_router
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Đảm bảo các cột bổ sung của bảng role được đồng bộ khi khởi động."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "ALTER TABLE role ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"
+            )
+        )
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.PROJECT_NAME,
     description="""
 # DailyMeal Backend API - "Hôm Nay Ăn Gì?"

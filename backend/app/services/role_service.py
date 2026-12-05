@@ -39,13 +39,16 @@ async def _require_admin(db: AsyncSession, token: str) -> Role:
 
 
 # lay list cac role
-async def list_role(db: AsyncSession, token: str) -> List[RoleOut]:
+async def list_role(
+    db: AsyncSession, token: str, include_inactive: bool = False
+) -> List[RoleOut]:
     """
-    Lấy danh sách tất cả vai trò trong hệ thống dành cho quản trị viên.
+    Lấy danh sách vai trò trong hệ thống dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
         token: Chuỗi JWT access token của người dùng hiện tại.
+        include_inactive: Cờ cho phép hiển thị cả vai trò đã vô hiệu hóa.
 
     Returns:
         Danh sách các vai trò hiện có trong cơ sở dữ liệu.
@@ -53,7 +56,7 @@ async def list_role(db: AsyncSession, token: str) -> List[RoleOut]:
     await _require_admin(db, token)
 
     # lấy list các role
-    role_list = await role_repo.get_list_role(db)
+    role_list = await role_repo.get_list_role(db, include_inactive=include_inactive)
 
     return role_list
 
@@ -112,6 +115,12 @@ async def update_role(
             detail="Không tìm thấy vai trò!",
         )
 
+    if not target_role.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vai trò đã bị vô hiệu hóa, hãy khôi phục trước khi cập nhật!",
+        )
+
     new_name = payload.role_name if payload.role_name is not None else target_role.role_name
     new_description = (
         payload.description if payload.description is not None else target_role.description
@@ -138,3 +147,74 @@ async def update_role(
             )
 
     return await role_repo.update_role(db, role_id, new_name, new_description)
+
+
+# xóa mềm role
+async def delete_role(db: AsyncSession, token: str, role_id: int) -> None:
+    """
+    Vô hiệu hóa một vai trò trong hệ thống bằng cách chuyển trạng thái hoạt động sang False.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        role_id: Mã định danh của vai trò cần vô hiệu hóa.
+    """
+    await _require_admin(db, token)
+
+    target_role = await role_repo.get_role_by_id(db, role_id)
+    if not target_role:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy vai trò!",
+        )
+
+    if target_role.role_name.upper() in ("ADMIN", "GENERAL_USER"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể xóa vai trò mặc định của hệ thống!",
+        )
+
+    if not target_role.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vai trò này đã bị xóa trước đó!",
+        )
+
+    if await role_repo.has_users_with_role(db, role_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Không thể xóa vai trò đang được sử dụng bởi người dùng!",
+        )
+
+    await role_repo.set_role_active(db, role_id, False)
+
+
+# khôi phục role đã xóa mềm
+async def rollback_role(db: AsyncSession, token: str, role_id: int) -> Optional[RoleOut]:
+    """
+    Khôi phục lại một vai trò đã bị xóa mềm bằng cách chuyển trạng thái hoạt động sang True.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        role_id: Mã định danh của vai trò cần khôi phục.
+
+    Returns:
+        Đối tượng vai trò sau khi đã được khôi phục thành công.
+    """
+    await _require_admin(db, token)
+
+    target_role = await role_repo.get_role_by_id(db, role_id)
+    if not target_role:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy vai trò!",
+        )
+
+    if target_role.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vai trò này đang hoạt động, không cần khôi phục!",
+        )
+
+    return await role_repo.set_role_active(db, role_id, True)

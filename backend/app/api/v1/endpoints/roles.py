@@ -25,13 +25,16 @@ security = HTTPBearer()
     "",
     response_model=ResponseEnvelope[List[RoleOut]],
     summary="Xem danh sách vai trò",
-    description="Lấy danh sách tất cả các vai trò trong hệ thống (ADMIN)",
+    description="Lấy danh sách các vai trò trong hệ thống dành cho quản trị viên",
 )
 async def list_role(
+    include_inactive: bool = False,
     db: AsyncSession = Depends(get_db),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    list_role = await role_service.list_role(db, credentials.credentials)
+    list_role = await role_service.list_role(
+        db, credentials.credentials, include_inactive=include_inactive
+    )
 
     return ResponseEnvelope(
         success=True,
@@ -103,12 +106,39 @@ async def update_role(
     "/{role_id}",
     response_model=ResponseEnvelope[None],
     summary="Xóa vai trò",
-    description="Xóa một vai trò khỏi hệ thống",
+    description="Vô hiệu hóa một vai trò trong hệ thống dành cho quản trị viên",
 )
-async def delete_role(role_id: int):
-    # TODO: Xóa vai trò trong DB
+async def delete_role(
+    role_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    await role_service.delete_role(db, credentials.credentials, role_id)
     return ResponseEnvelope(
-        success=True, message=f"Đã xóa vai trò ID {role_id}", data=None
+        success=True,
+        message=f"Đã xóa vai trò ID {role_id}",
+        data=None,
+    )
+
+
+@router.patch(
+    "/{role_id}/rollback",
+    response_model=ResponseEnvelope[RoleOut],
+    summary="Khôi phục vai trò",
+    description="Khôi phục lại vai trò đã bị xóa mềm trong hệ thống dành cho quản trị viên",
+)
+async def rollback_role(
+    role_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    restored_role = await role_service.rollback_role(
+        db, credentials.credentials, role_id
+    )
+    return ResponseEnvelope(
+        success=True,
+        message="Khôi phục vai trò thành công",
+        data=restored_role,
     )
 
 

@@ -44,6 +44,7 @@ class RoleUpdate(BaseModel):
 
 class RoleOut(RoleBase):
     role_id: int
+    is_active: bool = True
     model_config = ConfigDict(from_attributes=True)
 
 
