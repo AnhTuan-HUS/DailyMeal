@@ -47,14 +47,16 @@ async def list_role(
     summary="Tạo vai trò mới",
     description="Tạo một vai trò mới trong hệ thống (ADMIN)",
 )
-async def create_role(payload: RoleCreate):
-    # TODO: Thêm role mới vào DB
+async def create_role(
+    payload: RoleCreate,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    new_role = await role_service.create_role(db, credentials.credentials, payload)
     return ResponseEnvelope(
         success=True,
         message="Tạo vai trò mới thành công",
-        data=RoleOut(
-            role_id=4, role_name=payload.role_name, description=payload.description
-        ),
+        data=new_role,
     )
 
 
