@@ -1,12 +1,25 @@
+/**
+ * @file components/auth/AuthModal.jsx
+ * @description Hộp thoại xác thực toàn màn hình (Authentication Modal) cho Đăng nhập và Đăng ký tài khoản.
+ * Xử lý kiểm tra định dạng đầu vào, kiểm tra độ mạnh mật khẩu an toàn (`validateStrongPassword`) khi Đăng ký,
+ * ẩn/hiện mật khẩu, gọi `useAuth()` để xác thực và liên kết tới `ForgotPasswordModal`.
+ */
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
 import authBg from '@/assets/auth-bg.jpg'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/**
+ * Hiển thị biểu mẫu Đăng nhập hoặc Đăng ký dựa trên trạng thái `authModal` từ `AuthContext`.
+ *
+ * Đầu vào: Không có (tự động đọc `authModal`, `login`, `register` qua hook `useAuth()`).
+ * Đầu ra: JSX.Element | null — Trả về `null` khi hộp thoại đang đóng.
+ */
 export default function AuthModal() {
   const { authModal, openAuth, closeAuth, login, register } = useAuth()
   const toast = useToast()
@@ -14,10 +27,11 @@ export default function AuthModal() {
   const [showPw, setShowPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
   const [showForgotModal, setShowForgotModal] = useState(false)
+  const [pwFieldErr, setPwFieldErr] = useState({ password: '', confirm: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Khoa cuon trang khi popup dang mo
+  // Khóa cuộn trang nền khi popup xác thực đang mở
   useEffect(() => {
     if (!authModal) return
     document.documentElement.classList.add('modal-open')
@@ -30,33 +44,94 @@ export default function AuthModal() {
 
   if (!authModal) return null
   const isRegister = authModal === 'register'
-  const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }))
 
   function switchTo(mode) {
     setError('')
+    setPwFieldErr({ password: '', confirm: '' })
     setShowPw(false)
     setShowConfirmPw(false)
     openAuth(mode)
   }
 
+  /**
+   * Kiểm tra tính hợp lệ của họ tên, định dạng email và độ mạnh mật khẩu trước khi gửi biểu mẫu.
+   * - Chế độ Đăng ký: bắt buộc mật khẩu mạnh (8–32 ký tự, chữ hoa, chữ thường, số, ký tự đặc biệt) giống Quên mật khẩu.
+   * - Chế độ Đăng nhập: chỉ kiểm tra không để trống mật khẩu.
+   *
+   * Đầu vào: Không có (đọc trực tiếp state `form` và cờ `isRegister`).
+   * Đầu ra: string — Chuỗi rỗng `""` nếu hợp lệ, hoặc thông báo lỗi tiếng Việt.
+   */
   function validate() {
-    if (isRegister && form.fullName.trim().length < 2) return 'Vui lòng nhập họ tên'
+    if (isRegister && form.fullName.trim().length < 2) return 'Vui lòng nhập họ tên (tối thiểu 2 ký tự)'
     if (!EMAIL_RE.test(form.email.trim())) return 'Email không hợp lệ'
-    if (form.password.length < 6) return 'Mật khẩu tối thiểu 6 ký tự'
-    if (isRegister && form.password !== form.confirm) return 'Mật khẩu xác nhận không khớp'
+
+    if (!isRegister) {
+      if (!form.password) return 'Vui lòng nhập mật khẩu'
+      return ''
+    }
+
+    const rawPw = form.password
+    const rawConfirm = form.confirm
+    const strongErr = validateStrongPassword(rawPw)
+    const confirmErr = !rawConfirm
+      ? 'Vui lòng xác nhận mật khẩu'
+      : rawPw !== rawConfirm
+        ? 'Mật khẩu xác nhận không khớp'
+        : ''
+
+    if (strongErr || confirmErr) {
+      setPwFieldErr({ password: strongErr, confirm: confirmErr })
+      return strongErr || confirmErr
+    }
+
     return ''
   }
 
+  /**
+   * Xử lý sự kiện gửi biểu mẫu Đăng nhập / Đăng ký và thông báo kết quả qua Toast.
+   *
+   * Đầu vào: e (React.FormEvent) — Sự kiện submit của form.
+   * Đầu ra: Promise<void>
+   */
   async function submit(e) {
     e.preventDefault()
-    const msg = validate()
-    if (msg) return setError(msg)
+    if (isRegister) {
+      if (form.fullName.trim().length < 2) {
+        setError('Vui lòng nhập họ tên (tối thiểu 2 ký tự)')
+        return
+      }
+      if (!EMAIL_RE.test(form.email.trim())) {
+        setError('Email không hợp lệ')
+        return
+      }
+      const rawPw = form.password
+      const rawConfirm = form.confirm
+      const strongErr = validateStrongPassword(rawPw)
+      const confirmErr = !rawConfirm
+        ? 'Vui lòng xác nhận mật khẩu'
+        : rawPw !== rawConfirm
+          ? 'Mật khẩu xác nhận không khớp'
+          : ''
+      if (strongErr || confirmErr) {
+        setError('')
+        setPwFieldErr({ password: strongErr, confirm: confirmErr })
+        return
+      }
+    } else {
+      const msg = validate()
+      if (msg) {
+        setError(msg)
+        return
+      }
+    }
     setError('')
+    setPwFieldErr({ password: '', confirm: '' })
     setLoading(true)
     try {
       const u = isRegister ? await register(form) : await login(form)
       toast((isRegister ? 'Đăng ký thành công! Xin chào ' : 'Chào mừng trở lại, ') + u.fullName)
       setForm({ fullName: '', email: '', password: '', confirm: '' })
+      setPwFieldErr({ password: '', confirm: '' })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -75,11 +150,30 @@ export default function AuthModal() {
 
         {isRegister && (
           <label className="auth-field">Họ và tên
-            <input id="auth-fullname" value={form.fullName} onChange={set('fullName')} placeholder="Nguyễn Văn An" autoComplete="name" />
+            <input
+              id="auth-fullname"
+              value={form.fullName}
+              onChange={e => {
+                setForm(f => ({ ...f, fullName: e.target.value }))
+                if (error) setError('')
+              }}
+              placeholder="Nguyễn Văn An"
+              autoComplete="name"
+            />
           </label>
         )}
         <label className="auth-field">Email
-          <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="ban@example.com" autoComplete="email" />
+          <input
+            id="auth-email"
+            type="email"
+            value={form.email}
+            onChange={e => {
+              setForm(f => ({ ...f, email: e.target.value }))
+              if (error) setError('')
+            }}
+            placeholder="ban@example.com"
+            autoComplete="email"
+          />
         </label>
         <div className="auth-field">
           <label htmlFor="auth-password">Mật khẩu</label>
@@ -87,9 +181,30 @@ export default function AuthModal() {
             <input
               id="auth-password"
               type={showPw ? 'text' : 'password'}
+              className={isRegister && pwFieldErr.password ? 'is-invalid' : ''}
+              minLength={isRegister ? 8 : undefined}
+              maxLength={isRegister ? 100 : undefined}
               value={form.password}
-              onChange={set('password')}
-              placeholder="••••••"
+              onChange={e => {
+                const val = e.target.value
+                setForm(f => ({ ...f, password: val }))
+                if (error) setError('')
+                if (isRegister && pwFieldErr.password) {
+                  setPwFieldErr(err => ({
+                    ...err,
+                    password: val ? validateStrongPassword(val) : '',
+                  }))
+                }
+              }}
+              onBlur={() => {
+                if (isRegister && form.password) {
+                  setPwFieldErr(err => ({
+                    ...err,
+                    password: validateStrongPassword(form.password),
+                  }))
+                }
+              }}
+              placeholder={isRegister ? 'Nhập mật khẩu mới' : '••••••'}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
             />
             <button
@@ -102,6 +217,14 @@ export default function AuthModal() {
               {showPw ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
             </button>
           </div>
+          {isRegister && (
+            <>
+              <span className="pf-hint" style={{ display: 'block', marginTop: 5, fontWeight: 400 }}>{PASSWORD_HINT}</span>
+              {pwFieldErr.password && (
+                <span className="pf-field-error" role="alert">{pwFieldErr.password}</span>
+              )}
+            </>
+          )}
           {!isRegister && (
             <div className="auth-forgot-wrap">
               <button
@@ -122,9 +245,28 @@ export default function AuthModal() {
               <input
                 id="auth-confirm"
                 type={showConfirmPw ? 'text' : 'password'}
+                className={pwFieldErr.confirm ? 'is-invalid' : ''}
+                minLength={8}
+                maxLength={100}
                 value={form.confirm}
-                onChange={set('confirm')}
-                placeholder="••••••"
+                onChange={e => {
+                  const val = e.target.value
+                  setForm(f => ({ ...f, confirm: val }))
+                  if (error) setError('')
+                  if (pwFieldErr.confirm) {
+                    setPwFieldErr(err => ({ ...err, confirm: '' }))
+                  }
+                }}
+                onBlur={() => {
+                  if (form.confirm) {
+                    const match = form.password === form.confirm
+                    setPwFieldErr(err => ({
+                      ...err,
+                      confirm: match ? '' : 'Mật khẩu xác nhận không khớp',
+                    }))
+                  }
+                }}
+                placeholder="Nhập lại mật khẩu"
                 autoComplete="new-password"
               />
               <button
@@ -137,6 +279,9 @@ export default function AuthModal() {
                 {showConfirmPw ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
               </button>
             </div>
+            {pwFieldErr.confirm && (
+              <span className="pf-field-error" role="alert">{pwFieldErr.confirm}</span>
+            )}
           </div>
         )}
 
