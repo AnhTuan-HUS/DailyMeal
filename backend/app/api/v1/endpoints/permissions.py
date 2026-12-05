@@ -84,18 +84,21 @@ async def get_permission(
     "/{permission_id}",
     response_model=ResponseEnvelope[PermissionOut],
     summary="Cập nhật quyền hạn",
-    description="Cập nhật tên hoặc mô tả của quyền hạn"
+    description="Cập nhật tên hoặc mô tả của quyền hạn dành cho quản trị viên",
 )
-async def update_permission(permission_id: int, payload: PermissionUpdate):
-    # TODO: Cập nhật permission trong DB
+async def update_permission(
+    permission_id: int,
+    payload: PermissionUpdate,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    updated_permission = await permission_service.update_permission(
+        db, credentials.credentials, permission_id, payload
+    )
     return ResponseEnvelope(
         success=True,
         message="Cập nhật quyền hạn thành công",
-        data=PermissionOut(
-            permission_id=permission_id,
-            permission_name=payload.permission_name or "PERM_UPDATED",
-            description=payload.description
-        )
+        data=updated_permission,
     )
 
 

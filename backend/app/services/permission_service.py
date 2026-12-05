@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
 
 from app.repositories import permission_repo
-from app.schemas.role_permission import PermissionCreate, PermissionOut
+from app.schemas.role_permission import PermissionCreate, PermissionOut, PermissionUpdate
 from app.services.role_service import _require_admin
 
 
@@ -112,4 +112,67 @@ async def create_permission(
 
     return await permission_repo.create_new_permission(
         db, cleaned_name, payload.description
+    )
+
+
+# cập nhật thông tin quyền hạn
+async def update_permission(
+    db: AsyncSession, token: str, permission_id: int, payload: PermissionUpdate
+) -> PermissionOut:
+    """
+    Cập nhật mã quyền hạn hoặc mô tả của một quyền hạn dành cho quản trị viên.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        permission_id: Mã định danh của quyền hạn cần cập nhật.
+        payload: Dữ liệu cập nhật gồm mã quyền hạn mới và mô tả mới.
+
+    Returns:
+        Đối tượng quyền hạn sau khi cập nhật thành công.
+    """
+    await _require_admin(db, token)
+
+    target_permission = await permission_repo.get_permission_by_id(db, permission_id)
+    if not target_permission:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy quyền hạn!",
+        )
+
+    if not target_permission.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Quyền hạn đã bị vô hiệu hóa, hãy khôi phục trước khi cập nhật!",
+        )
+
+    new_name = (
+        validate_permission_name(payload.permission_name)
+        if payload.permission_name is not None
+        else target_permission.permission_name
+    )
+    new_description = (
+        payload.description
+        if payload.description is not None
+        else target_permission.description
+    )
+
+    if (
+        new_name == target_permission.permission_name
+        and new_description == target_permission.description
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Thông tin cập nhật không có thay đổi nào!",
+        )
+
+    if new_name != target_permission.permission_name:
+        if await permission_repo.check_permission_exists(db, new_name):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Quyền hạn đã tồn tại!",
+            )
+
+    return await permission_repo.update_permission(
+        db, permission_id, new_name, new_description
     )

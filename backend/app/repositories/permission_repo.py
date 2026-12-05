@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 
@@ -88,3 +88,32 @@ async def create_new_permission(
     await db.commit()
     await db.refresh(permission)
     return permission
+
+
+# cập nhật thông tin quyền hạn
+async def update_permission(
+    db: AsyncSession,
+    permission_id: int,
+    permission_name: str,
+    description: Optional[str],
+) -> Optional[Permission]:
+    """
+    Cập nhật tên và mô tả quyền hạn theo mã định danh.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        permission_id: Mã định danh của quyền hạn cần cập nhật.
+        permission_name: Tên mã quyền hạn mới sau chuẩn hóa.
+        description: Mô tả mới của quyền hạn.
+
+    Returns:
+        Đối tượng quyền hạn sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = (
+        update(Permission)
+        .where(Permission.permission_id == permission_id)
+        .values(permission_name=permission_name, description=description)
+    )
+    await db.execute(stmt)
+    await db.commit()
+    return await get_permission_by_id(db, permission_id)
