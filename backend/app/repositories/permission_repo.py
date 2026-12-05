@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 
@@ -44,3 +44,47 @@ async def get_list_permissions(
     stmt = stmt.order_by(Permission.permission_id)
     result = await db.execute(stmt)
     return result.scalars().all()
+
+
+# kiểm tra quyền hạn đã tồn tại theo tên hay chưa
+async def check_permission_exists(db: AsyncSession, permission_name: str) -> bool:
+    """
+    Kiểm tra xem mã quyền hạn đã tồn tại trong cơ sở dữ liệu hay chưa.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        permission_name: Tên mã quyền hạn cần kiểm tra trùng lặp.
+
+    Returns:
+        True nếu mã quyền hạn đã tồn tại, ngược lại là False.
+    """
+    stmt = select(Permission).where(
+        func.lower(Permission.permission_name) == permission_name.strip().lower()
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+# tạo quyền hạn mới
+async def create_new_permission(
+    db: AsyncSession, permission_name: str, description: Optional[str]
+) -> Permission:
+    """
+    Tạo mới một quyền hạn trong cơ sở dữ liệu.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        permission_name: Tên mã quyền hạn cần tạo mới.
+        description: Mô tả chi tiết về quyền hạn.
+
+    Returns:
+        Đối tượng quyền hạn vừa được lưu trong cơ sở dữ liệu.
+    """
+    permission = Permission(
+        permission_name=permission_name,
+        description=description,
+    )
+    db.add(permission)
+    await db.commit()
+    await db.refresh(permission)
+    return permission

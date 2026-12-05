@@ -44,16 +44,18 @@ async def list_permissions(
     summary="Tạo quyền hạn mới",
     description="Thêm một mã quyền hạn mới vào hệ thống dành cho quản trị viên",
 )
-async def create_permission(payload: PermissionCreate):
-    # TODO: Lưu permission mới vào DB
+async def create_permission(
+    payload: PermissionCreate,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    new_permission = await permission_service.create_permission(
+        db, credentials.credentials, payload
+    )
     return ResponseEnvelope(
         success=True,
         message="Tạo quyền hạn mới thành công",
-        data=PermissionOut(
-            permission_id=5,
-            permission_name=payload.permission_name,
-            description=payload.description,
-        ),
+        data=new_permission,
     )
 
 

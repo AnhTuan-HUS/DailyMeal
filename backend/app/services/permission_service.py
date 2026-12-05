@@ -1,10 +1,41 @@
+import re
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
 
 from app.repositories import permission_repo
-from app.schemas.role_permission import PermissionOut
+from app.schemas.role_permission import PermissionCreate, PermissionOut
 from app.services.role_service import _require_admin
+
+
+# chuẩn hóa và kiểm tra hợp lệ tên quyền hạn
+def validate_permission_name(permission_name: str) -> str:
+    """
+    Chuẩn hóa chữ thường và kiểm tra định dạng hợp lệ của mã quyền hạn.
+
+    Args:
+        permission_name: Chuỗi mã quyền hạn đầu vào do người dùng cung cấp.
+
+    Returns:
+        Chuỗi mã quyền hạn đã được chuẩn hóa theo quy chuẩn chữ thường nối gạch dưới.
+    """
+    cleaned = permission_name.strip().lower()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tên quyền hạn không được để trống!",
+        )
+    if len(cleaned) > 100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tên quyền hạn không được vượt quá 100 ký tự!",
+        )
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tên quyền hạn chỉ được chứa chữ cái, số, dấu gạch dưới và phải bắt đầu bằng chữ cái!",
+        )
+    return cleaned
 
 
 # lấy danh sách quyền hạn
@@ -53,3 +84,32 @@ async def get_permission(
         )
 
     return permission
+
+
+# tạo quyền hạn mới
+async def create_permission(
+    db: AsyncSession, token: str, payload: PermissionCreate
+) -> PermissionOut:
+    """
+    Tạo một quyền hạn mới trong hệ thống dành cho quản trị viên.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        payload: Dữ liệu đầu vào chứa mã quyền hạn và mô tả cần tạo mới.
+
+    Returns:
+        Đối tượng quyền hạn vừa được tạo thành công.
+    """
+    await _require_admin(db, token)
+
+    cleaned_name = validate_permission_name(payload.permission_name)
+    if await permission_repo.check_permission_exists(db, cleaned_name):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Quyền hạn đã tồn tại!",
+        )
+
+    return await permission_repo.create_new_permission(
+        db, cleaned_name, payload.description
+    )
