@@ -17,6 +17,7 @@ class Role(Base):
     role_id = Column(Integer, primary_key=True, index=True)
     role_name = Column(String(50), unique=True, nullable=False)
     description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
 
     users = relationship("User", back_populates="role")
     role_permissions = relationship("RolePermission", back_populates="role", cascade="all, delete-orphan")

@@ -1,0 +1,143 @@
+from fastapi import HTTPException
+from sqlalchemy import insert, text, update, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Optional, List
+
+from app.models import Role, User
+
+
+# lay role tuwf role_id
+async def get_role_by_id(db: AsyncSession, role_id: int) -> Optional[Role]:
+    """
+    Lay Role tu role id
+
+    Args:
+        db (AsyncSession): Phien lam viec db
+        role_id (int): id cua role
+
+    Returns:
+        Optional[Role]: _description_
+    """
+
+    stmt = select(Role).where(Role.role_id == role_id)
+
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_list_role(db: AsyncSession, include_inactive: bool = False) -> List[Role]:
+    """
+    Lấy danh sách vai trò trong cơ sở dữ liệu.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        include_inactive: Cờ cho phép lấy cả vai trò đã vô hiệu hóa.
+
+    Returns:
+        Danh sách các vai trò phù hợp với điều kiện lọc.
+    """
+    stmt = select(Role)
+    if not include_inactive:
+        stmt = stmt.where(Role.is_active.is_(True))
+    stmt = stmt.order_by(Role.role_id)
+    result = await db.execute(stmt)
+
+    return result.scalars().all()
+
+# check role đã tồn tại hay chưa
+async def check_role_exits(db: AsyncSession, role_name: str) -> bool:
+    stmt = select(Role).where(Role.role_name==role_name.upper())
+    result = await db.execute(stmt)
+
+    return result.scalar_one_or_none() is not None
+
+# create new role
+async def create_new_role(db: AsyncSession, role_name: str, description: Optional[str]) -> Role:
+    """
+    Tạo mới một vai trò trong cơ sở dữ liệu.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_name: Tên vai trò cần tạo mới.
+        description: Mô tả chi tiết về vai trò.
+
+    Returns:
+        Đối tượng vai trò vừa được tạo trong cơ sở dữ liệu.
+    """
+    role = Role(
+        role_name=role_name,
+        description=description,
+    )
+
+    db.add(role)
+
+    await db.commit()
+    await db.refresh(role)
+    return role
+
+
+# cập nhật thông tin role
+async def update_role(
+    db: AsyncSession,
+    role_id: int,
+    role_name: str,
+    description: Optional[str],
+) -> Optional[Role]:
+    """
+    Cập nhật tên và mô tả vai trò theo role_id.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần cập nhật.
+        role_name: Tên vai trò mới.
+        description: Mô tả mới của vai trò.
+
+    Returns:
+        Đối tượng vai trò sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = (
+        update(Role)
+        .where(Role.role_id == role_id)
+        .values(role_name=role_name, description=description)
+    )
+    await db.execute(stmt)
+    await db.commit()
+    return await get_role_by_id(db, role_id)
+
+
+# kiểm tra có user nào đang sử dụng role này hay không
+async def has_users_with_role(db: AsyncSession, role_id: int) -> bool:
+    """
+    Kiểm tra xem có người dùng nào đang được gán vai trò này hay không.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần kiểm tra.
+
+    Returns:
+        True nếu có ít nhất một người dùng đang sử dụng vai trò, ngược lại là False.
+    """
+    stmt = select(User.user_id).where(User.role_id == role_id).limit(1)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+# cập nhật trạng thái hoạt động của role
+async def set_role_active(
+    db: AsyncSession, role_id: int, is_active: bool
+) -> Optional[Role]:
+    """
+    Cập nhật trạng thái hoạt động của vai trò phục vụ xóa mềm hoặc khôi phục.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần cập nhật trạng thái.
+        is_active: Trạng thái hoạt động mới của vai trò.
+
+    Returns:
+        Đối tượng vai trò sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = update(Role).where(Role.role_id == role_id).values(is_active=is_active)
+    await db.execute(stmt)
+    await db.commit()
+    return await get_role_by_id(db, role_id)
