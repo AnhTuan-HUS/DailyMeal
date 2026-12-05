@@ -10,11 +10,16 @@ from app.api.v1.api import api_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Đảm bảo các cột bổ sung của bảng role được đồng bộ khi khởi động."""
+    """Đảm bảo các cột bổ sung của bảng role và bảng permission được đồng bộ khi khởi động."""
     async with engine.begin() as conn:
         await conn.execute(
             text(
                 "ALTER TABLE role ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"
+            )
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE permission ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"
             )
         )
     yield

@@ -95,13 +95,13 @@ async def get_role_by_id(db: AsyncSession, role_id: int) -> Optional[Role]:
 
 
 async def get_permission_by_role_id(db: AsyncSession, role_id: int) -> List[str]:
-    """Get list permission by role_id"""
+    """Lấy danh sách mã quyền hạn đang hoạt động theo role_id."""
     stmt = text(
         """
         SELECT p.permission_name
         FROM permission p
         JOIN role_permission rp ON rp.permission_id = p.permission_id
-        WHERE rp.role_id = :role_id
+        WHERE rp.role_id = :role_id AND p.is_active = TRUE
         """
     )
     result = await db.execute(stmt, {"role_id": role_id})
