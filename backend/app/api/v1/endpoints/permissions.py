@@ -106,12 +106,39 @@ async def update_permission(
     "/{permission_id}",
     response_model=ResponseEnvelope[None],
     summary="Xóa quyền hạn",
-    description="Xóa quyền hạn khỏi hệ thống"
+    description="Vô hiệu hóa một quyền hạn trong hệ thống dành cho quản trị viên",
 )
-async def delete_permission(permission_id: int):
-    # TODO: Xóa permission trong DB
+async def delete_permission(
+    permission_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    await permission_service.delete_permission(
+        db, credentials.credentials, permission_id
+    )
     return ResponseEnvelope(
         success=True,
         message=f"Đã xóa quyền hạn ID {permission_id}",
-        data=None
+        data=None,
+    )
+
+
+@router.patch(
+    "/{permission_id}/rollback",
+    response_model=ResponseEnvelope[PermissionOut],
+    summary="Khôi phục quyền hạn",
+    description="Khôi phục lại quyền hạn đã bị xóa mềm trong hệ thống dành cho quản trị viên",
+)
+async def rollback_permission(
+    permission_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    restored_permission = await permission_service.rollback_permission(
+        db, credentials.credentials, permission_id
+    )
+    return ResponseEnvelope(
+        success=True,
+        message="Khôi phục quyền hạn thành công",
+        data=restored_permission,
     )

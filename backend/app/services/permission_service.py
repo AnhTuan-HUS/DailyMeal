@@ -1,7 +1,7 @@
 import re
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
+from typing import List, Optional
 
 from app.repositories import permission_repo
 from app.schemas.role_permission import PermissionCreate, PermissionOut, PermissionUpdate
@@ -176,3 +176,70 @@ async def update_permission(
     return await permission_repo.update_permission(
         db, permission_id, new_name, new_description
     )
+
+
+# xóa mềm quyền hạn
+async def delete_permission(db: AsyncSession, token: str, permission_id: int) -> None:
+    """
+    Vô hiệu hóa một quyền hạn trong hệ thống bằng cách chuyển trạng thái hoạt động sang False.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        permission_id: Mã định danh của quyền hạn cần vô hiệu hóa.
+    """
+    await _require_admin(db, token)
+
+    target_permission = await permission_repo.get_permission_by_id(db, permission_id)
+    if not target_permission:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy quyền hạn!",
+        )
+
+    if not target_permission.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Quyền hạn này đã bị xóa trước đó!",
+        )
+
+    if await permission_repo.has_roles_with_permission(db, permission_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Không thể xóa quyền hạn đang được gán cho vai trò!",
+        )
+
+    await permission_repo.set_permission_active(db, permission_id, False)
+
+
+# khôi phục quyền hạn đã xóa mềm
+async def rollback_permission(
+    db: AsyncSession, token: str, permission_id: int
+) -> Optional[PermissionOut]:
+    """
+    Khôi phục lại một quyền hạn đã bị xóa mềm bằng cách chuyển trạng thái hoạt động sang True.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        token: Chuỗi JWT access token của người dùng hiện tại.
+        permission_id: Mã định danh của quyền hạn cần khôi phục.
+
+    Returns:
+        Đối tượng quyền hạn sau khi đã được khôi phục thành công.
+    """
+    await _require_admin(db, token)
+
+    target_permission = await permission_repo.get_permission_by_id(db, permission_id)
+    if not target_permission:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy quyền hạn!",
+        )
+
+    if target_permission.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Quyền hạn này đang hoạt động, không cần khôi phục!",
+        )
+
+    return await permission_repo.set_permission_active(db, permission_id, True)

@@ -2,7 +2,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 
-from app.models import Permission
+from app.models import Permission, Role, RolePermission
 
 
 # lấy quyền hạn theo permission_id
@@ -113,6 +113,56 @@ async def update_permission(
         update(Permission)
         .where(Permission.permission_id == permission_id)
         .values(permission_name=permission_name, description=description)
+    )
+    await db.execute(stmt)
+    await db.commit()
+    return await get_permission_by_id(db, permission_id)
+
+
+# kiểm tra có vai trò đang hoạt động nào sử dụng quyền hạn này hay không
+async def has_roles_with_permission(db: AsyncSession, permission_id: int) -> bool:
+    """
+    Kiểm tra xem có vai trò đang hoạt động nào được gán quyền hạn này hay không.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        permission_id: Mã định danh của quyền hạn cần kiểm tra.
+
+    Returns:
+        True nếu có ít nhất một vai trò đang hoạt động sử dụng quyền hạn, ngược lại là False.
+    """
+    stmt = (
+        select(RolePermission.role_id)
+        .join(Role, Role.role_id == RolePermission.role_id)
+        .where(
+            RolePermission.permission_id == permission_id,
+            Role.is_active.is_(True),
+        )
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+# cập nhật trạng thái hoạt động của quyền hạn
+async def set_permission_active(
+    db: AsyncSession, permission_id: int, is_active: bool
+) -> Optional[Permission]:
+    """
+    Cập nhật trạng thái hoạt động của quyền hạn phục vụ xóa mềm hoặc khôi phục.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        permission_id: Mã định danh của quyền hạn cần cập nhật trạng thái.
+        is_active: Trạng thái hoạt động mới của quyền hạn.
+
+    Returns:
+        Đối tượng quyền hạn sau khi cập nhật hoặc None nếu không tìm thấy.
+    """
+    stmt = (
+        update(Permission)
+        .where(Permission.permission_id == permission_id)
+        .values(is_active=is_active)
     )
     await db.execute(stmt)
     await db.commit()
