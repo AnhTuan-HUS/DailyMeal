@@ -110,7 +110,7 @@ async def register_user(db: AsyncSession, user_in: UserRegisterRequest) -> UserB
 
     # 4. Tao nguoi dung moi trong database
     new_user = await user_repo.create_user(
-        db, user_in.user_name, user_in.email, password_hash, role_id
+        db, user_in.user_name, user_in.email.lower(), password_hash, role_id
     )
 
     # 5. Lay role va danh sach permissions de dong goi UserBasicOut
