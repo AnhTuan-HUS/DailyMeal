@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, Depends
+﻿from fastapi import APIRouter, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
@@ -24,8 +24,8 @@ security = HTTPBearer()
 @router.get(
     "",
     response_model=ResponseEnvelope[List[RoleOut]],
-    summary="Xem danh sách vai trò",
-    description="Lấy danh sách các vai trò trong hệ thống dành cho quản trị viên",
+    summary="Xem danh sÃ¡ch vai trÃ²",
+    description="Láº¥y danh sÃ¡ch cÃ¡c vai trÃ² trong há»‡ thá»‘ng dÃ nh cho quáº£n trá»‹ viÃªn",
 )
 async def list_role(
     include_inactive: bool = False,
@@ -38,7 +38,7 @@ async def list_role(
 
     return ResponseEnvelope(
         success=True,
-        message="Lấy danh sách vai trò thành công",
+        message="Láº¥y danh sÃ¡ch vai trÃ² thÃ nh cÃ´ng",
         data=list_role,
     )
 
@@ -47,8 +47,8 @@ async def list_role(
     "",
     response_model=ResponseEnvelope[RoleOut],
     status_code=status.HTTP_201_CREATED,
-    summary="Tạo vai trò mới",
-    description="Tạo một vai trò mới trong hệ thống (ADMIN)",
+    summary="Táº¡o vai trÃ² má»›i",
+    description="Táº¡o má»™t vai trÃ² má»›i trong há»‡ thá»‘ng (ADMIN)",
 )
 async def create_role(
     payload: RoleCreate,
@@ -58,7 +58,7 @@ async def create_role(
     new_role = await role_service.create_role(db, credentials.credentials, payload)
     return ResponseEnvelope(
         success=True,
-        message="Tạo vai trò mới thành công",
+        message="Táº¡o vai trÃ² má»›i thÃ nh cÃ´ng",
         data=new_role,
     )
 
@@ -66,16 +66,16 @@ async def create_role(
 @router.get(
     "/{role_id}",
     response_model=ResponseEnvelope[RoleOut],
-    summary="Xem chi tiết vai trò",
-    description="Lấy thông tin chi tiết của một vai trò theo ID",
+    summary="Xem chi tiáº¿t vai trÃ²",
+    description="Láº¥y thÃ´ng tin chi tiáº¿t cá»§a má»™t vai trÃ² theo ID",
 )
 async def get_role(role_id: int):
-    # TODO: Truy vấn role theo ID từ DB
+    # TODO: Truy váº¥n role theo ID tá»« DB
     return ResponseEnvelope(
         success=True,
-        message="Lấy thông tin vai trò thành công",
+        message="Láº¥y thÃ´ng tin vai trÃ² thÃ nh cÃ´ng",
         data=RoleOut(
-            role_id=role_id, role_name="ROLE_SAMPLE", description="Mô tả vai trò mẫu"
+            role_id=role_id, role_name="ROLE_SAMPLE", description="MÃ´ táº£ vai trÃ² máº«u"
         ),
     )
 
@@ -83,8 +83,8 @@ async def get_role(role_id: int):
 @router.put(
     "/{role_id}",
     response_model=ResponseEnvelope[RoleOut],
-    summary="Cập nhật vai trò",
-    description="Cập nhật tên và mô tả vai trò trong hệ thống dành cho quản trị viên",
+    summary="Cáº­p nháº­t vai trÃ²",
+    description="Cáº­p nháº­t tÃªn vÃ  mÃ´ táº£ vai trÃ² trong há»‡ thá»‘ng dÃ nh cho quáº£n trá»‹ viÃªn",
 )
 async def update_role(
     role_id: int,
@@ -97,7 +97,7 @@ async def update_role(
     )
     return ResponseEnvelope(
         success=True,
-        message="Cập nhật vai trò thành công",
+        message="Cáº­p nháº­t vai trÃ² thÃ nh cÃ´ng",
         data=updated_role,
     )
 
@@ -105,8 +105,8 @@ async def update_role(
 @router.delete(
     "/{role_id}",
     response_model=ResponseEnvelope[None],
-    summary="Xóa vai trò",
-    description="Vô hiệu hóa một vai trò trong hệ thống dành cho quản trị viên",
+    summary="XÃ³a vai trÃ²",
+    description="VÃ´ hiá»‡u hÃ³a má»™t vai trÃ² trong há»‡ thá»‘ng dÃ nh cho quáº£n trá»‹ viÃªn",
 )
 async def delete_role(
     role_id: int,
@@ -116,7 +116,7 @@ async def delete_role(
     await role_service.delete_role(db, credentials.credentials, role_id)
     return ResponseEnvelope(
         success=True,
-        message=f"Đã xóa vai trò ID {role_id}",
+        message=f"ÄÃ£ xÃ³a vai trÃ² ID {role_id}",
         data=None,
     )
 
@@ -124,8 +124,8 @@ async def delete_role(
 @router.patch(
     "/{role_id}/rollback",
     response_model=ResponseEnvelope[RoleOut],
-    summary="Khôi phục vai trò",
-    description="Khôi phục lại vai trò đã bị xóa mềm trong hệ thống dành cho quản trị viên",
+    summary="KhÃ´i phá»¥c vai trÃ²",
+    description="KhÃ´i phá»¥c láº¡i vai trÃ² Ä‘Ã£ bá»‹ xÃ³a má»m trong há»‡ thá»‘ng dÃ nh cho quáº£n trá»‹ viÃªn",
 )
 async def rollback_role(
     role_id: int,
@@ -137,7 +137,7 @@ async def rollback_role(
     )
     return ResponseEnvelope(
         success=True,
-        message="Khôi phục vai trò thành công",
+        message="KhÃ´i phá»¥c vai trÃ² thÃ nh cÃ´ng",
         data=restored_role,
     )
 
@@ -145,8 +145,8 @@ async def rollback_role(
 @router.get(
     "/{role_id}/permissions",
     response_model=ResponseEnvelope[RoleWithPermissionsOut],
-    summary="Xem quyền hạn của vai trò",
-    description="Lấy danh sách các quyền hạn được gán cho một vai trò",
+    summary="Xem quyá»n háº¡n cá»§a vai trÃ²",
+    description="Láº¥y danh sÃ¡ch cÃ¡c quyá»n háº¡n Ä‘Æ°á»£c gÃ¡n cho má»™t vai trÃ²",
 )
 async def get_role_permissions(
     role_id: int,
@@ -158,7 +158,7 @@ async def get_role_permissions(
     )
     return ResponseEnvelope(
         success=True,
-        message="Lấy danh sách quyền hạn của vai trò thành công",
+        message="Láº¥y danh sÃ¡ch quyá»n háº¡n cá»§a vai trÃ² thÃ nh cÃ´ng",
         data=role_with_permissions,
     )
 
@@ -166,26 +166,20 @@ async def get_role_permissions(
 @router.put(
     "/{role_id}/permissions",
     response_model=ResponseEnvelope[RoleWithPermissionsOut],
-    summary="Gán quyền hạn cho vai trò",
-    description="Cập nhật danh sách quyền hạn cho một vai trò",
+    summary="GÃ¡n quyá»n háº¡n cho vai trÃ²",
+    description="Cáº­p nháº­t danh sÃ¡ch quyá»n háº¡n cho má»™t vai trÃ²",
 )
-async def assign_role_permissions(role_id: int, payload: RolePermissionsAssignRequest):
-    # TODO: Cập nhật các bản ghi trong ROLE_PERMISSION
+async def assign_role_permissions(
+    role_id: int,
+    payload: RolePermissionsAssignRequest,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    role_with_permissions = await role_service.assign_role_permissions(
+        db, token=credentials.credentials, role_id=role_id, payload=payload
+    )
     return ResponseEnvelope(
         success=True,
-        message="Cập nhật danh sách quyền hạn cho vai trò thành công",
-        data=RoleWithPermissionsOut(
-            role_id=role_id,
-            role_name="ROLE_UPDATED",
-            description=None,
-            permissions=[
-                PermissionOut(
-                    permission_id=pid, permission_name=f"PERM_{pid}", description=None
-                )
-                for pid in payload.permission_ids
-            ],
-        ),
+        message="Cáº­p nháº­t danh sÃ¡ch quyá»n háº¡n cho vai trÃ² thÃ nh cÃ´ng",
+        data=role_with_permissions,
     )
-
-# nhóm phân cho role permission
-# @rou
