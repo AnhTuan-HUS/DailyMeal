@@ -7,7 +7,7 @@ from app.api.v1.endpoints import (
     users,
     roles,
     # permissions,
-    # eating_profiles,
+    eating_profiles,
     ingredients,
     dish_types,
     recipes,
@@ -28,6 +28,12 @@ api_router.include_router(
 
 api_router.include_router(
     roles.router, prefix="/roles", tags=["1.3 Phân quyền (Roles)"]
+)
+
+api_router.include_router(
+    eating_profiles.router,
+    prefix="/eating-profiles",
+    tags=["1.4 Hồ sơ ăn uống (Eating Profiles)"],
 )
 
 # -------------------------------------------------------------
