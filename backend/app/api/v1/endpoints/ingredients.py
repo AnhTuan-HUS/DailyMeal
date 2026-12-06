@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_roles
 from app.core.database import get_db
 from app.schemas.common import ResponseEnvelope
 from app.schemas.ingredient import (
@@ -18,6 +19,7 @@ router = APIRouter()
     "",
     response_model=ResponseEnvelope[IngredientOut],
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Thêm nguyên liệu mới vào danh mục",
     description="Thêm nguyên liệu mới kèm chỉ số dinh dưỡng (ADMIN, CONTENT_EDITOR)",
 )
@@ -112,8 +114,9 @@ async def get_ingredient(
 @router.put(
     "/{ingredient_id}",
     response_model=ResponseEnvelope[IngredientOut],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Cập nhật thông tin nguyên liệu",
-    description="Chỉnh sửa thông tin và chỉ số dinh dưỡng của nguyên liệu",
+    description="Chỉnh sửa thông tin và chỉ số dinh dưỡng của nguyên liệu (ADMIN, CONTENT_EDITOR)",
 )
 async def update_ingredient(
     ingredient_id: int,
@@ -143,6 +146,7 @@ async def update_ingredient(
 @router.delete(
     "/{ingredient_id}",
     response_model=ResponseEnvelope[None],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Xóa nguyên liệu khỏi danh mục",
     description="Xóa nguyên liệu (ADMIN, CONTENT_EDITOR)",
 )

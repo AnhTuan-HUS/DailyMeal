@@ -44,6 +44,7 @@ pnpm-debug.log*
 *.sql.gz
 *.dump
 database/backups/*.sql
+database/seeds/
 postgres_data/
 
 # OS & IDE

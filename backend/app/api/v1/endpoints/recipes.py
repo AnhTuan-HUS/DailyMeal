@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_roles
 from app.core.database import get_db
 from app.schemas.common import ResponseEnvelope
 from app.schemas.recipe import RecipeCreate, RecipeOut, RecipeUpdate
@@ -14,6 +15,7 @@ router = APIRouter()
     "",
     response_model=ResponseEnvelope[RecipeOut],
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Thêm công thức món ăn mới",
     description="Tạo công thức món ăn kèm danh sách nguyên liệu và các bước làm (ADMIN, CONTENT_EDITOR)",
 )
@@ -120,6 +122,7 @@ async def get_recipe(
 @router.put(
     "/{recipe_id}",
     response_model=ResponseEnvelope[RecipeOut],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Cập nhật công thức món ăn",
     description="Cập nhật thông tin công thức, định lượng nguyên liệu và các bước (ADMIN, CONTENT_EDITOR)",
 )
@@ -149,6 +152,7 @@ async def update_recipe(
 @router.delete(
     "/{recipe_id}",
     response_model=ResponseEnvelope[None],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Xóa công thức món ăn",
     description="Gỡ bỏ công thức món ăn khỏi hệ thống (ADMIN, CONTENT_EDITOR)",
 )
