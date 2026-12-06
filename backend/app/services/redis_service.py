@@ -52,5 +52,39 @@ class RedisService:
         exists = await client.exists(key)
         return exists > 0
 
+    @staticmethod
+    async def incr_with_ttl(key: str, expire_seconds: int) -> int:
+        """
+        Tăng bộ đếm trong Redis và gán TTL nếu key mới tạo hoặc chưa có TTL.
+        """
+        client = await get_redis()
+        count = await client.incr(key)
+        if count == 1 or await client.ttl(key) == -1:
+            await client.expire(key, expire_seconds)
+        return int(count)
+
+    @staticmethod
+    async def set_user_password_changed_at(
+        user_id: int, timestamp_ns: int, ttl_seconds: int
+    ) -> bool:
+        """
+        Lưu mốc thời gian đổi/đặt lại mật khẩu (ns) để vô hiệu hóa các token cũ hơn mốc này.
+        """
+        if ttl_seconds <= 0:
+            return True
+        key = f"pw_changed_at:{user_id}"
+        client = await get_redis()
+        return await client.set(name=key, value=str(timestamp_ns), ex=ttl_seconds)
+
+    @staticmethod
+    async def get_user_password_changed_at(user_id: int) -> Optional[int]:
+        """
+        Lấy mốc thời gian đổi/đặt lại mật khẩu gần nhất (ns) của người dùng.
+        """
+        key = f"pw_changed_at:{user_id}"
+        client = await get_redis()
+        value = await client.get(name=key)
+        return int(value) if value is not None else None
+
 
 redis_service = RedisService()

@@ -98,8 +98,8 @@ async def test_api_change_password_same_as_old(api_client, temp_user_with_passwo
 @pytest.mark.parametrize(
     "short_pw,expected_status",
     [
-        ("Aa1@", 422),      # < 6 ký tự: bị schema ChangePasswordRequest chặn
-        ("Aa1@567", 400),   # 6-7 ký tự: bị validate_password (< 8) chặn
+        ("Aa1@", 422),      # < 8 ký tự: bị schema ChangePasswordRequest chặn
+        ("Aa1@567", 422),   # < 8 ký tự: bị schema ChangePasswordRequest chặn
     ],
 )
 @pytest.mark.asyncio
