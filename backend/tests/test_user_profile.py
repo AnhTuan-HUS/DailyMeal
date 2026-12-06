@@ -65,6 +65,8 @@ async def test_api_update_profile_both_fields_success(api_client, db_session, te
     assert body["success"] is True
     assert body["data"]["user_name"] == "Ten Moi"
     assert body["data"]["avatar_url"] == "https://example.com/new-avatar.png"
+    assert body["data"]["role"] is not None
+    assert body["data"]["role"]["role_id"] == temp_user.role_id
 
     await db_session.refresh(temp_user)
     assert temp_user.user_name == "Ten Moi"

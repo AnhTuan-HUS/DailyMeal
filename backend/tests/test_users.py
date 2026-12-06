@@ -1,5 +1,9 @@
+import uuid
 import pytest
+import pytest_asyncio
 from fastapi import HTTPException
+from sqlalchemy import delete
+from app.models import Role, User
 from app.repositories import user_repo
 from app.services import user_service
 from app.core.security import create_access_token
@@ -89,4 +93,186 @@ async def test_api_get_current_user_me_unauthorized(api_client):
     res = await api_client.get("/api/v1/users/me")
 
     assert res.status_code in (401, 403)
+
+
+# ==============================================================
+# 4. TEST API PATCH /api/v1/users/{user_id}/role
+# ==============================================================
+@pytest_asyncio.fixture
+async def role_update_fixtures(db_session):
+    """Tạo các role và user tạm phục vụ kiểm thử PATCH /api/v1/users/{user_id}/role."""
+    admin = await user_repo.get_user_by_id(db_session, user_id=1)
+    assert admin is not None
+
+    suffix = uuid.uuid4().hex[:8].upper()
+    initial_role = Role(
+        role_name=f"TEMP_INIT_{suffix}",
+        description="Initial temp role",
+        is_active=True,
+    )
+    target_role = Role(
+        role_name=f"TEMP_TARGET_{suffix}",
+        description="Active target temp role",
+        is_active=True,
+    )
+    inactive_role = Role(
+        role_name=f"TEMP_INACTIVE_{suffix}",
+        description="Inactive temp role",
+        is_active=False,
+    )
+    db_session.add_all([initial_role, target_role, inactive_role])
+    await db_session.flush()
+
+    member_user = User(
+        email=f"role_member_{suffix.lower()}@dailymeal.vn",
+        password_hash="hashed_pw",
+        user_name="Role Test Member",
+        avatar_url=None,
+        role_id=initial_role.role_id,
+    )
+    db_session.add(member_user)
+    await db_session.commit()
+    await db_session.refresh(member_user)
+
+    role_ids = [initial_role.role_id, target_role.role_id, inactive_role.role_id]
+    member_id = member_user.user_id
+
+    try:
+        yield {
+            "admin": admin,
+            "member": member_user,
+            "initial_role": initial_role,
+            "target_role": target_role,
+            "inactive_role": inactive_role,
+        }
+    finally:
+        await db_session.rollback()
+        await db_session.execute(delete(User).where(User.user_id == member_id))
+        await db_session.execute(delete(Role).where(Role.role_id.in_(role_ids)))
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_success(api_client, db_session, role_update_fixtures):
+    """Admin gán role active cho user khác -> 200, không crash MissingGreenlet và trả về role mới."""
+    admin = role_update_fixtures["admin"]
+    member = role_update_fixtures["member"]
+    target_role = role_update_fixtures["target_role"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{member.user_id}/role",
+        json={"role_id": target_role.role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert body["data"]["user_id"] == member.user_id
+    assert body["data"]["role_id"] == target_role.role_id
+    assert body["data"]["role"]["role_name"] == target_role.role_name
+
+    await db_session.refresh(member)
+    assert member.role_id == target_role.role_id
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_forbidden_non_admin(api_client, role_update_fixtures):
+    """Người dùng không phải ADMIN gọi endpoint -> 403."""
+    member = role_update_fixtures["member"]
+    target_role = role_update_fixtures["target_role"]
+    token = create_access_token({"sub": str(member.user_id), "email": member.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{member.user_id}/role",
+        json={"role_id": target_role.role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_self_change_blocked(api_client, role_update_fixtures):
+    """ADMIN tự đổi vai trò của chính mình -> bị chặn 400."""
+    admin = role_update_fixtures["admin"]
+    target_role = role_update_fixtures["target_role"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{admin.user_id}/role",
+        json={"role_id": target_role.role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_inactive_role_blocked(api_client, role_update_fixtures):
+    """ADMIN gán vai trò đã bị vô hiệu hóa (is_active=False) -> bị chặn 400."""
+    admin = role_update_fixtures["admin"]
+    member = role_update_fixtures["member"]
+    inactive_role = role_update_fixtures["inactive_role"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{member.user_id}/role",
+        json={"role_id": inactive_role.role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_user_not_found(api_client, role_update_fixtures):
+    """User mục tiêu không tồn tại -> 404."""
+    admin = role_update_fixtures["admin"]
+    target_role = role_update_fixtures["target_role"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        "/api/v1/users/999999/role",
+        json={"role_id": target_role.role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_api_update_user_role_not_found(api_client, role_update_fixtures):
+    """Role mục tiêu không tồn tại -> 404."""
+    admin = role_update_fixtures["admin"]
+    member = role_update_fixtures["member"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{member.user_id}/role",
+        json={"role_id": 999999},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 404
+
+
+@pytest.mark.parametrize("bad_role_id", [0, -1])
+@pytest.mark.asyncio
+async def test_api_update_user_role_invalid_role_id(
+    api_client, role_update_fixtures, bad_role_id
+):
+    """role_id <= 0 -> 422."""
+    admin = role_update_fixtures["admin"]
+    member = role_update_fixtures["member"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+
+    res = await api_client.patch(
+        f"/api/v1/users/{member.user_id}/role",
+        json={"role_id": bad_role_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 422
 

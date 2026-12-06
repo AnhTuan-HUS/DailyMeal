@@ -323,6 +323,30 @@ async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
     )
 
 
+async def update_current_user_profile(
+    db: AsyncSession, token: str, payload: UserProfileUpdate
+) -> UserOut:
+    """
+    Cập nhật thông tin cá nhân của người dùng hiện tại và trả về đầy đủ UserOut kèm role.
+    """
+    current_user = await get_current_user(db, token=token)
+    await user_repo.update_profile_user(
+        db, user_id=current_user.user_id, payload=payload
+    )
+    await db.refresh(current_user)
+    role_obj = await user_repo.get_role_by_id(db, current_user.role_id)
+
+    return UserOut(
+        user_id=current_user.user_id,
+        email=current_user.email,
+        user_name=current_user.user_name,
+        avatar_url=current_user.avatar_url,
+        created_at=current_user.created_at,
+        role_id=current_user.role_id,
+        role=RoleOut.model_validate(role_obj) if role_obj else None,
+    )
+
+
 async def change_password(
     db: AsyncSession,
     user_id: int,
@@ -565,9 +589,11 @@ async def verify_otp(
     return True
 
 # thay đổi quyền của người dùng khác
-async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: str):
+async def update_user_role(
+    user_id: int, role_id: int, db: AsyncSession, token: str
+) -> UserOut:
     """
-    Thay đổi quyền của người dùng(ADMIN)
+    Thay đổi quyền của người dùng (ADMIN)
 
     Args:
         user_id (int): user_id của người cần được thay đổi
@@ -579,10 +605,16 @@ async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: 
     current_user = await get_current_user(db, token)
     role = await user_repo.get_role_by_id(db, current_user.role_id)
 
-    if not role or role.role_name != "ADMIN":
+    if not role or not role.is_active or role.role_name.upper() != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ ADMIN mới có quyền thay đổi vai trò của người dùng khác.",
+        )
+
+    if user_id == current_user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể tự thay đổi vai trò của chính mình!",
         )
 
     # kiểm tra user có tồn tại hay không
@@ -601,8 +633,22 @@ async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: 
             detail="Vai trò không tồn tại!",
         )
 
+    if not target_role.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể gán vai trò đã bị vô hiệu hóa!",
+        )
+
     # gán lại role id cho người dùng đó
     await user_repo.update_role_user(db, user_id, role_id)
     await db.refresh(user)
-    
-    return user
+
+    return UserOut(
+        user_id=user.user_id,
+        email=user.email,
+        user_name=user.user_name,
+        avatar_url=user.avatar_url,
+        created_at=user.created_at,
+        role_id=user.role_id,
+        role=RoleOut.model_validate(target_role),
+    )
