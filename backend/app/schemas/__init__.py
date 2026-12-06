@@ -22,11 +22,19 @@ from app.schemas.recipe import (
     RecipeUpdate,
     RecipeOut,
 )
+from app.schemas.eating_profile import (
+    RestrictionType,
+    RestrictionItemIn,
+    RestrictionItemOut,
+    EatingProfileCreate,
+    EatingProfileUpdate,
+    EatingProfileOut,
+)
 
 # Các schema thuộc phân hệ chưa hoàn thiện sẽ được mở lại khi tạo xong tệp tương ứng:
 # - role_permission (RoleOut, PermissionOut, ...)
 # - auth, user (đang phụ thuộc RoleOut từ role_permission)
-# - eating_profile, available_ingredient, shopping_list, recommendation
+# - available_ingredient, shopping_list, recommendation
 
 # -----------------------------
 # Legacy / AI Schemas for compatibility
