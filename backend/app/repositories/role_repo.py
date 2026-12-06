@@ -1,9 +1,9 @@
 from fastapi import HTTPException
-from sqlalchemy import func, insert, text, update, select
+from sqlalchemy import delete, func, insert, text, update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 
-from app.models import Role, User
+from app.models import Permission, Role, RolePermission, User, Permission
 
 
 # lay role tuwf role_id
@@ -143,13 +143,25 @@ async def set_role_active(
     return await get_role_by_id(db, role_id)
 
 # lay permission qua role id
-async def get_permission_by_role_id(db: AsyncSession, role_id: int):
+async def get_permission_by_role_id(db: AsyncSession, role_id: int) -> List[Permission]:
     """
-    Lay cac permission tu role id
+    Lấy danh sách các quyền hạn đang hoạt động được gán cho một vai trò.
 
     Args:
-        db (AsyncSession): _description_
-        role_id (int): _description_
-    """
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần lấy quyền hạn.
 
-    # stmt =
+    Returns:
+        Danh sách các đối tượng Permission đang hoạt động của vai trò.
+    """
+    stmt = (
+        select(Permission)
+        .join(RolePermission, RolePermission.permission_id == Permission.permission_id)
+        .where(
+            RolePermission.role_id == role_id,
+            Permission.is_active.is_(True),
+        )
+        .order_by(Permission.permission_id.asc())
+    )
+    result = await db.execute(stmt)
+    return list(result.scalars().all())

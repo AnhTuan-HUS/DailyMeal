@@ -11,7 +11,7 @@ from sqlalchemy import delete, select
 
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token
-from app.models import Role, User
+from app.models import Permission, Role, RolePermission, User
 from app.repositories import role_repo
 from app.schemas.role_permission import RoleCreate, RoleUpdate
 from app.services import role_service
@@ -1447,3 +1447,136 @@ async def test_repo_check_role_exits_case_insensitive_db_value(db_session):
         await db_session.rollback()
         await db_session.execute(delete(Role).where(Role.role_id == role_id))
         await db_session.commit()
+
+
+# ==============================================================
+# 11. TEST API GET /api/v1/roles/{role_id}/permissions
+# ==============================================================
+@pytest.mark.asyncio
+async def test_api_get_role_permissions_success_filters_inactive_permissions(
+    api_client, db_session
+):
+    """ADMIN xem quyền của role active -> 200 và chỉ trả về các permission đang hoạt động"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    suffix = uuid.uuid4().hex[:8].lower()
+
+    role = Role(
+        role_name=f"TEMP_PERM_ROLE_{suffix.upper()}",
+        description="Role test permissions",
+        is_active=True,
+    )
+    active_perm = Permission(
+        permission_name=f"temp_active_perm_{suffix}",
+        description="Active perm",
+        is_active=True,
+    )
+    inactive_perm = Permission(
+        permission_name=f"temp_inactive_perm_{suffix}",
+        description="Inactive perm",
+        is_active=False,
+    )
+    db_session.add_all([role, active_perm, inactive_perm])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            RolePermission(role_id=role.role_id, permission_id=active_perm.permission_id),
+            RolePermission(role_id=role.role_id, permission_id=inactive_perm.permission_id),
+        ]
+    )
+    await db_session.commit()
+
+    role_id = role.role_id
+    active_perm_id = active_perm.permission_id
+    inactive_perm_id = inactive_perm.permission_id
+
+    try:
+        res = await api_client.get(
+            f"/api/v1/roles/{role_id}/permissions",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["success"] is True
+        assert body["data"]["role_id"] == role_id
+        assert body["data"]["role_name"] == role.role_name
+        returned_ids = [p["permission_id"] for p in body["data"]["permissions"]]
+        assert returned_ids == [active_perm_id]
+    finally:
+        await db_session.rollback()
+        await db_session.execute(
+            delete(RolePermission).where(RolePermission.role_id == role_id)
+        )
+        await db_session.execute(delete(Role).where(Role.role_id == role_id))
+        await db_session.execute(
+            delete(Permission).where(
+                Permission.permission_id.in_([active_perm_id, inactive_perm_id])
+            )
+        )
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_api_get_role_permissions_empty_list(api_client, temp_role):
+    """Role active chưa gán quyền nào -> 200 với permissions=[]"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res = await api_client.get(
+        f"/api/v1/roles/{temp_role.role_id}/permissions",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["data"]["role_id"] == temp_role.role_id
+    assert body["data"]["permissions"] == []
+
+
+@pytest.mark.asyncio
+async def test_api_get_role_permissions_not_found_and_inactive_role(
+    api_client, db_session
+):
+    """Role không tồn tại hoặc đã bị vô hiệu hóa (is_active=False) -> đều trả 404"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res_missing = await api_client.get(
+        "/api/v1/roles/999999/permissions",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_missing.status_code == 404
+    assert res_missing.json()["detail"] == "Không tìm thấy vai trò!"
+
+    inactive_role = Role(
+        role_name=_unique_role_name("INACTIVE_PERM"),
+        description="Inactive role",
+        is_active=False,
+    )
+    db_session.add(inactive_role)
+    await db_session.commit()
+    await db_session.refresh(inactive_role)
+    inactive_role_id = inactive_role.role_id
+
+    try:
+        res_inactive = await api_client.get(
+            f"/api/v1/roles/{inactive_role_id}/permissions",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res_inactive.status_code == 404
+        assert res_inactive.json()["detail"] == "Không tìm thấy vai trò!"
+    finally:
+        await db_session.rollback()
+        await db_session.execute(delete(Role).where(Role.role_id == inactive_role_id))
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_api_get_role_permissions_auth_and_forbidden(api_client):
+    """Thiếu token -> 401/403; user thường gọi -> 403"""
+    res_no_auth = await api_client.get("/api/v1/roles/1/permissions")
+    assert res_no_auth.status_code in (401, 403)
+
+    user_token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
+    res_forbidden = await api_client.get(
+        "/api/v1/roles/1/permissions",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert res_forbidden.status_code == 403

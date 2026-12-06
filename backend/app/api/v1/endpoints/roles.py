@@ -148,23 +148,18 @@ async def rollback_role(
     summary="Xem quyền hạn của vai trò",
     description="Lấy danh sách các quyền hạn được gán cho một vai trò",
 )
-async def get_role_permissions(role_id: int):
-    # TODO: Truy vấn quan hệ ROLE_PERMISSION từ DB
+async def get_role_permissions(
+    role_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    role_with_permissions = await role_service.get_role_permission(
+        db, token=credentials.credentials, role_id=role_id
+    )
     return ResponseEnvelope(
         success=True,
         message="Lấy danh sách quyền hạn của vai trò thành công",
-        data=RoleWithPermissionsOut(
-            role_id=role_id,
-            role_name="ADMIN",
-            description="Quản trị viên",
-            permissions=[
-                PermissionOut(
-                    permission_id=1,
-                    permission_name="MANAGE_ALL",
-                    description="Toàn quyền hệ thống",
-                )
-            ],
-        ),
+        data=role_with_permissions,
     )
 
 
@@ -191,3 +186,6 @@ async def assign_role_permissions(role_id: int, payload: RolePermissionsAssignRe
             ],
         ),
     )
+
+# nhóm phân cho role permission
+# @rou
