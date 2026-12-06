@@ -5,7 +5,7 @@
  * danh sách đi chợ với ngân sách động (`calculateGroceryBudget`) và hồ sơ khẩu vị gia đình.
  */
 import { useState, useMemo } from 'react'
-import { dishes } from '@/data/dishes'
+import { dishes as fallbackDishes } from '@/data/dishes'
 import { roleOf, prefLabel } from '../utils/family'
 import { getCurrentWeekDates } from '@/utils/date'
 import { useApp } from '@/context/AppContext'
@@ -15,19 +15,18 @@ import dishFallback from '@/assets/dish-fallback.svg'
 
 const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-const findDish = id => dishes.find(d => d.id === id) || dishes[0]
-
-/**
- * Hiển thị Trang chủ tổng quan kết nối tới các phân hệ Khám phá, Thực đơn, Đi chợ, Vào bếp và Gia đình.
- *
- * Đầu vào:
- *   props ({ onNavigate: (page: string, query?: string) => void, onShowRecipe: (dishId: number) => void })
- * Đầu ra:
- *   JSX.Element
- */
 export default function HomePage({ onNavigate, onShowRecipe }) {
   const toast = useToast()
-  const { ingredients, checked, checkIngredient, members, weekPlan } = useApp()
+  const {
+    catalogDishes,
+    totalRecipesCount,
+    dishCache,
+    ingredients,
+    checked,
+    checkIngredient,
+    members,
+    weekPlan,
+  } = useApp()
   const dates = useMemo(() => getCurrentWeekDates(), [])
   const [activeDay, setActiveDay] = useState(() => {
     const dow = new Date().getDay()
@@ -35,11 +34,14 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   })
   const [heroQuery, setHeroQuery] = useState('')
 
+  const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
+  const findDish = id => dishCache[id] || activeCatalog.find(d => d.id === id) || activeCatalog[0]
+
   const safeWeekPlan = Array.isArray(weekPlan) ? weekPlan : []
   const selectedDayPlan = safeWeekPlan[activeDay] || safeWeekPlan[0] || {
-    breakfast: dishes[0]?.id,
-    lunch: dishes[1]?.id || dishes[0]?.id,
-    dinner: dishes[2]?.id || dishes[0]?.id,
+    breakfast: activeCatalog[0]?.id,
+    lunch: activeCatalog[1]?.id || activeCatalog[0]?.id,
+    dinner: activeCatalog[2]?.id || activeCatalog[0]?.id,
   }
   const dayMeals = [
     { label: 'Bữa sáng', dish: findDish(selectedDayPlan?.breakfast) },
@@ -114,12 +116,12 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <div className="section-head">
             <div>
               <h3>Gợi ý cho bữa ăn hôm nay</h3>
-              <p>Món ngon được chọn riêng cho căn bếp của bạn</p>
+              <p>Món ngon được chọn từ kho {totalRecipesCount.toLocaleString('vi-VN')} công thức bếp Việt</p>
             </div>
             <button className="text-link" onClick={() => onNavigate('recipes')}>Xem tất cả →</button>
           </div>
           <div className="recipes">
-            {dishes.slice(0, 3).map(d => (
+            {activeCatalog.slice(0, 3).map(d => (
               <RecipeCard key={d.id} dish={d} onShowRecipe={onShowRecipe} />
             ))}
           </div>

@@ -30,8 +30,8 @@ export default function RecipeCard({ dish, onShowRecipe }) {
    */
   function handleSave(e) {
     e.stopPropagation()
-    toggleSave(dish.id)
-    toast(isSaved ? 'Đã bỏ món khỏi danh sách lưu' : 'Đã lưu món ăn yêu thích')
+    toggleSave(dish.id, dish)
+    toast(isSaved ? 'Đã bỏ món khỏi danh sách lưu' : `Đã lưu "${dish.name}" vào món yêu thích`)
   }
 
   return (

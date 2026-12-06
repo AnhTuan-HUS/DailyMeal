@@ -1,9 +1,15 @@
+/**
+ * @file pages/PlanPage.jsx
+ * @description Trang Lên thực đơn tuần (7 ngày × 3 bữa) đồng bộ thời gian thực với Trang chủ
+ * và kho công thức PostgreSQL từ `AppContext`, hỗ trợ đổi món, tạo lại thực đơn và đẩy nguyên liệu sang Đi chợ.
+ */
 import { useState, useMemo } from 'react'
-import { dishes } from '@/data/dishes'
+import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import { getCurrentWeekDates } from '@/utils/date'
+import dishFallback from '@/assets/dish-fallback.svg'
 
-/* ── Cấu hình các bữa ăn trong ngày ── */
 const MEAL_TYPES = [
   { key: 'breakfast', label: 'Bữa sáng', tag: 'SÁNG', dot: '#c45b3d' },
   { key: 'lunch',     label: 'Bữa trưa',  tag: 'TRƯA', dot: '#66835c' },
@@ -13,63 +19,30 @@ const MEAL_TYPES = [
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
 const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-// Lấy ngày trong tuần hiện tại (Thứ 2 → Chủ nhật)
-function getCurrentWeekDates() {
-  const now = new Date()
-  const dayOfWeek = now.getDay() // 0=CN, 1=T2, ..., 6=T7
-  const monday = new Date(now)
-  monday.setDate(now.getDate() - ((dayOfWeek + 6) % 7))
-  return WEEKDAYS.map((_, i) => {
-    const d = new Date(monday)
-    d.setDate(monday.getDate() + i)
-    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
-  })
-}
-
-// Tạo thực đơn tuần ngẫu nhiên, cân bằng các món
-function generateWeekPlan() {
-  const plan = []
-  const used = new Set()
-  for (let day = 0; day < 7; day++) {
-    const meals = {}
-    for (const mt of MEAL_TYPES) {
-      let available = dishes.filter(d => !used.has(d.id))
-      if (available.length === 0) {
-        used.clear()
-        available = [...dishes]
-      }
-      const pick = available[Math.floor(Math.random() * available.length)]
-      meals[mt.key] = pick
-      used.add(pick.id)
-    }
-    plan.push(meals)
-  }
-  return plan
-}
-
-// Gom danh sách nguyên liệu của 1 ngày (lọc trùng)
 function getDayIngredients(dayMeals) {
   const all = []
   MEAL_TYPES.forEach(mt => {
     const dish = dayMeals[mt.key]
-    if (dish) dish.ingredients.forEach(ing => all.push(ing))
+    if (dish && Array.isArray(dish.ingredients)) {
+      dish.ingredients.forEach(ing => all.push(ing))
+    }
   })
   const seen = new Set()
   return all.filter(x => {
-    const key = x.toLowerCase().trim()
+    const key = String(x).toLowerCase().trim()
     if (seen.has(key)) return false
     seen.add(key)
     return true
   })
 }
 
-// Thống kê thời gian nấu và calo
 function getDayStats(dayMeals) {
-  let time = 0, cal = 0
+  let time = 0
+  let cal = 0
   MEAL_TYPES.forEach(mt => {
     const d = dayMeals[mt.key]
     if (d) {
-      time += d.time
+      time += d.time || 0
       cal += parseInt(d.cal) || 0
     }
   })
@@ -78,65 +51,73 @@ function getDayStats(dayMeals) {
 
 export default function PlanPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
-  const { addIngredient } = useApp()
+  const {
+    catalogDishes,
+    dishCache,
+    weekPlan,
+    swapWeekMeal,
+    regenerateWeekPlan,
+    addBulkIngredients,
+  } = useApp()
   const dates = useMemo(() => getCurrentWeekDates(), [])
 
-  const [plan, setPlan] = useState(() => generateWeekPlan())
   const [activeDay, setActiveDay] = useState(() => {
     const dow = new Date().getDay()
-    return dow === 0 ? 6 : dow - 1 // 0=T2 ... 6=CN
+    return dow === 0 ? 6 : dow - 1
   })
   const [showIngredients, setShowIngredients] = useState(false)
 
-  // Đổi món cho một bữa
-  function swapMeal(dayIdx, mealKey) {
-    setPlan(prev => {
-      const next = prev.map(d => ({ ...d }))
-      const current = next[dayIdx][mealKey]
-      const others = dishes.filter(d => d.id !== current.id)
-      next[dayIdx][mealKey] = others[Math.floor(Math.random() * others.length)]
-      return next
+  const activePool = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
+  const resolveDish = id => dishCache[id] || activePool.find(d => d.id === id) || activePool[0]
+
+  // Ánh xạ kế hoạch ID trong AppContext sang đối tượng món ăn đầy đủ cho 7 ngày
+  const resolvedPlan = useMemo(() => {
+    return WEEKDAYS.map((_, idx) => {
+      const entry = weekPlan?.[idx] || {}
+      return {
+        breakfast: resolveDish(entry.breakfast),
+        lunch: resolveDish(entry.lunch || activePool[1]?.id),
+        dinner: resolveDish(entry.dinner || activePool[2]?.id),
+      }
     })
-    toast('Đã đổi món ăn mới')
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [weekPlan, dishCache, activePool])
+
+  function handleSwapMeal(dayIdx, mealKey) {
+    swapWeekMeal(dayIdx, mealKey)
+    toast('Đã đổi sang món ăn mới từ kho công thức')
   }
 
-  // Tạo lại thực đơn cho cả tuần
-  function regenerate() {
-    setPlan(generateWeekPlan())
-    toast('Đã tạo thực đơn tuần mới')
+  function handleRegenerate() {
+    regenerateWeekPlan()
+    toast('Đã tạo thực đơn tuần mới cân bằng từ CSDL')
   }
 
-  // Đẩy nguyên liệu 1 ngày sang trang Đi chợ
   function pushToShopping(dayIdx) {
-    const ings = getDayIngredients(plan[dayIdx])
-    ings.forEach(ing => addIngredient(ing))
-    toast(`Đã thêm ${ings.length} nguyên liệu của ${WEEKDAYS[dayIdx]} vào danh sách đi chợ!`)
+    const ings = getDayIngredients(resolvedPlan[dayIdx])
+    const { addedCount } = addBulkIngredients(ings)
+    toast(
+      addedCount > 0
+        ? `Đã thêm ${addedCount} nguyên liệu của ${WEEKDAYS[dayIdx]} vào danh sách đi chợ!`
+        : `Nguyên liệu của ${WEEKDAYS[dayIdx]} đã có đủ trong giỏ đi chợ.`
+    )
   }
 
-  // Đẩy nguyên liệu cả tuần sang trang Đi chợ
   function pushWeekToShopping() {
-    let count = 0
-    const allIngs = new Set()
-    plan.forEach(dayMeals => {
-      const ings = getDayIngredients(dayMeals)
-      ings.forEach(ing => {
-        const key = ing.toLowerCase().trim()
-        if (!allIngs.has(key)) {
-          allIngs.add(key)
-          addIngredient(ing)
-          count++
-        }
-      })
-    })
-    toast(`Đã thêm ${count} nguyên liệu của tuần vào danh sách đi chợ!`)
+    const allIngs = resolvedPlan.flatMap(dayMeals => getDayIngredients(dayMeals))
+    const { addedCount } = addBulkIngredients(allIngs)
+    toast(
+      addedCount > 0
+        ? `Đã thêm ${addedCount} nguyên liệu của cả tuần vào danh sách đi chợ!`
+        : 'Toàn bộ nguyên liệu tuần này đã nằm trong giỏ đi chợ.'
+    )
   }
 
-  const todayStats = getDayStats(plan[activeDay])
-  const dayIngredients = getDayIngredients(plan[activeDay])
+  const todayStats = getDayStats(resolvedPlan[activeDay])
+  const dayIngredients = getDayIngredients(resolvedPlan[activeDay])
 
   return (
     <section id="page-plan" className="plan-page">
-      {/* ── Thanh công cụ trên cùng (thay cho tiêu đề trùng lặp) ── */}
       <div className="plan-toolbar">
         <div className="plan-week-tag">
           <span className="week-range">Tuần {dates[0]} – {dates[6]}</span>
@@ -153,20 +134,19 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           <button className="btn-plan-outline" onClick={pushWeekToShopping}>
             Đẩy cả tuần sang Đi chợ
           </button>
-          <button className="btn-plan-primary" onClick={regenerate}>
+          <button className="btn-plan-primary" onClick={handleRegenerate}>
             Tạo lại thực đơn
           </button>
         </div>
       </div>
 
-      {/* ── Thanh chọn ngày trong tuần (Day Navigation Strip) ── */}
       <div className="plan-day-strip" role="tablist">
         {WEEKDAYS.map((day, i) => {
           const isActive = i === activeDay
-          const stats = getDayStats(plan[i])
+          const stats = getDayStats(resolvedPlan[i])
           return (
             <button
-              key={i}
+              key={day}
               role="tab"
               aria-selected={isActive}
               className={`plan-day-tab${isActive ? ' active' : ''}`}
@@ -180,7 +160,6 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         })}
       </div>
 
-      {/* ── Chi tiết thực đơn ngày đang chọn ── */}
       <div className="plan-detail">
         <div className="plan-detail-head">
           <div>
@@ -203,15 +182,19 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           </button>
         </div>
 
-        {/* Danh sách 3 bữa (Sáng / Trưa / Tối) */}
         <div className="plan-meals">
           {MEAL_TYPES.map(mt => {
-            const dish = plan[activeDay][mt.key]
+            const dish = resolvedPlan[activeDay][mt.key]
             if (!dish) return null
             return (
               <div key={mt.key} className="plan-meal-card">
                 <div className="plan-meal-img-wrap">
-                  <img src={dish.img} alt={dish.name} className="plan-meal-img" />
+                  <img
+                    src={dish.img}
+                    alt={dish.name}
+                    className="plan-meal-img"
+                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                  />
                   <span className="plan-meal-badge">{mt.label}</span>
                 </div>
                 <div className="plan-meal-body">
@@ -227,7 +210,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                   <div className="plan-meal-actions">
                     <button
                       className="btn-plan-swap"
-                      onClick={() => swapMeal(activeDay, mt.key)}
+                      onClick={() => handleSwapMeal(activeDay, mt.key)}
                       title="Đổi món ngẫu nhiên khác"
                     >
                       Đổi món
@@ -245,7 +228,6 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           })}
         </div>
 
-        {/* Tổng hợp nguyên liệu cần chuẩn bị */}
         <div className="plan-ingredients-section">
           <button
             className="plan-ingredients-toggle"
@@ -264,14 +246,13 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         </div>
       </div>
 
-      {/* ── Bảng tóm tắt toàn bộ tuần ── */}
       <div className="plan-week-overview">
         <div className="overview-header">
           <h4 className="plan-section-title">Tổng quan 7 ngày trong tuần</h4>
           <span className="overview-hint">Bấm vào từng ngày để xem chi tiết mâm cơm</span>
         </div>
         <div className="plan-week-grid">
-          {plan.map((dayMeals, i) => {
+          {resolvedPlan.map((dayMeals, i) => {
             const stats = getDayStats(dayMeals)
             const isActive = i === activeDay
             return (
