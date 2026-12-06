@@ -162,7 +162,7 @@ function Shell() {
           {current === 'profile' && <ProfilePage onNavigate={navigate} />}
           {current === 'settings' && <SettingsPage />}
           {current === 'guide' && <GuidePage />}
-          {current === 'admin' && <AdminPage />}
+          {current === 'admin' && <AdminPage onShowRecipe={showRecipe} />}
         </main>
       </div>
 
