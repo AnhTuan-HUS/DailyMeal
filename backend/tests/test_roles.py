@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 import uuid
 
@@ -19,13 +19,13 @@ from app.services.redis_service import redis_service
 
 
 def _unique_role_name(prefix: str = "TEST_ROLE") -> str:
-    """Táº¡o tÃªn role duy nháº¥t há»£p lá»‡ theo quy chuáº©n [A-Z][A-Z0-9_]*."""
+    """Tạo tên role duy nhất hợp lệ theo quy chuẩn [A-Z][A-Z0-9_]*."""
     return f"{prefix}_{uuid.uuid4().hex[:8].upper()}"
 
 
 @pytest_asyncio.fixture
 async def cleanup_roles(db_session):
-    """Theo dÃµi vÃ  xÃ³a cÃ¡c role táº¡m Ä‘Æ°á»£c táº¡o trong quÃ¡ trÃ¬nh test."""
+    """Theo dõi và xóa các role tạm được tạo trong quá trình test."""
     role_names: list[str] = []
     try:
         yield role_names
@@ -40,7 +40,7 @@ async def cleanup_roles(db_session):
 
 @pytest_asyncio.fixture
 async def temp_editor_user(db_session):
-    """Táº¡o user táº¡m cÃ³ role CONTENT_EDITOR (role_id=2) vÃ  dá»n dáº¹p sau khi test."""
+    """Tạo user tạm có role CONTENT_EDITOR (role_id=2) và dọn dẹp sau khi test."""
     user = User(
         email=f"test_role_editor_{uuid.uuid4().hex[:8]}@dailymeal.vn",
         password_hash="hashed_pw",
@@ -66,7 +66,7 @@ async def temp_editor_user(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_repo_get_role_by_id_success(db_session):
-    """Test tÃ¬m tháº¥y role há»£p lá»‡ theo role_id trong DB"""
+    """Test tìm thấy role hợp lệ theo role_id trong DB"""
     role = await role_repo.get_role_by_id(db_session, role_id=1)
 
     assert role is not None
@@ -76,7 +76,7 @@ async def test_repo_get_role_by_id_success(db_session):
 
 @pytest.mark.asyncio
 async def test_repo_get_role_by_id_not_found(db_session):
-    """Test tÃ¬m role vá»›i id khÃ´ng tá»“n táº¡i -> tráº£ vá» None"""
+    """Test tìm role với id không tồn tại -> trả về None"""
     role = await role_repo.get_role_by_id(db_session, role_id=999999)
 
     assert role is None
@@ -84,7 +84,7 @@ async def test_repo_get_role_by_id_not_found(db_session):
 
 @pytest.mark.asyncio
 async def test_repo_get_list_role_success(db_session):
-    """Test láº¥y danh sÃ¡ch táº¥t cáº£ role tá»« DB"""
+    """Test lấy danh sách tất cả role từ DB"""
     roles = await role_repo.get_list_role(db_session)
 
     assert isinstance(roles, list)
@@ -97,7 +97,7 @@ async def test_repo_get_list_role_success(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_service_list_role_admin_success(db_session):
-    """Test service cho phÃ©p ADMIN láº¥y danh sÃ¡ch vai trÃ²"""
+    """Test service cho phép ADMIN lấy danh sách vai trò"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     roles = await role_service.list_role(db_session, token)
@@ -108,19 +108,19 @@ async def test_service_list_role_admin_success(db_session):
 
 @pytest.mark.asyncio
 async def test_service_list_role_general_user_forbidden(db_session):
-    """Test user thÆ°á»ng (GENERAL_USER) gá»i service -> nÃ©m lá»—i 403 Forbidden"""
+    """Test user thường (GENERAL_USER) gọi service -> ném lỗi 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
 
     with pytest.raises(HTTPException) as exc_info:
         await role_service.list_role(db_session, token)
 
     assert exc_info.value.status_code == 403
-    assert "khÃ´ng cÃ³ quyá»n admin" in exc_info.value.detail.lower()
+    assert "không có quyền admin" in exc_info.value.detail.lower()
 
 
 @pytest.mark.asyncio
 async def test_service_list_role_editor_forbidden(db_session, temp_editor_user):
-    """Test CONTENT_EDITOR gá»i service -> nÃ©m lá»—i 403 Forbidden"""
+    """Test CONTENT_EDITOR gọi service -> ném lỗi 403 Forbidden"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
@@ -129,12 +129,12 @@ async def test_service_list_role_editor_forbidden(db_session, temp_editor_user):
         await role_service.list_role(db_session, token)
 
     assert exc_info.value.status_code == 403
-    assert "khÃ´ng cÃ³ quyá»n admin" in exc_info.value.detail.lower()
+    assert "không có quyền admin" in exc_info.value.detail.lower()
 
 
 @pytest.mark.asyncio
 async def test_service_list_role_missing_role_not_found(db_session):
-    """Test khÃ´ng tÃ¬m tháº¥y role cá»§a user -> nÃ©m lá»—i 404 Not Found"""
+    """Test không tìm thấy role của user -> ném lỗi 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -145,12 +145,12 @@ async def test_service_list_role_missing_role_not_found(db_session):
             await role_service.list_role(db_session, token)
 
     assert exc_info.value.status_code == 404
-    assert "KhÃ´ng tÃ¬m tháº¥y quyá»n cá»§a ngÆ°á»i dÃ¹ng" in exc_info.value.detail
+    assert "Không tìm thấy quyền của người dùng" in exc_info.value.detail
 
 
 @pytest.mark.asyncio
 async def test_service_list_role_invalid_token(db_session):
-    """Test token khÃ´ng há»£p lá»‡ -> nÃ©m lá»—i 401 Unauthorized"""
+    """Test token không hợp lệ -> ném lỗi 401 Unauthorized"""
     with pytest.raises(HTTPException) as exc_info:
         await role_service.list_role(db_session, "invalid_token_string")
 
@@ -162,7 +162,7 @@ async def test_service_list_role_invalid_token(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_api_list_roles_admin_success(api_client):
-    """Test ADMIN gá»i GET /api/v1/roles -> 200 vÃ  tráº£ vá» Ä‘á»§ danh sÃ¡ch role"""
+    """Test ADMIN gọi GET /api/v1/roles -> 200 và trả về đủ danh sách role"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.get(
@@ -173,7 +173,7 @@ async def test_api_list_roles_admin_success(api_client):
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
-    assert body["message"] == "Láº¥y danh sÃ¡ch vai trÃ² thÃ nh cÃ´ng"
+    assert body["message"] == "Lấy danh sách vai trò thành công"
     assert isinstance(body["data"], list)
     for item in body["data"]:
         assert "role_id" in item
@@ -186,7 +186,7 @@ async def test_api_list_roles_admin_success(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_general_user_forbidden(api_client):
-    """Test user thÆ°á»ng gá»i GET /api/v1/roles -> 403 Forbidden"""
+    """Test user thường gọi GET /api/v1/roles -> 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
 
     res = await api_client.get(
@@ -195,12 +195,12 @@ async def test_api_list_roles_general_user_forbidden(api_client):
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_api_list_roles_editor_forbidden(api_client, temp_editor_user):
-    """Test CONTENT_EDITOR gá»i GET /api/v1/roles -> 403 Forbidden"""
+    """Test CONTENT_EDITOR gọi GET /api/v1/roles -> 403 Forbidden"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
@@ -211,12 +211,12 @@ async def test_api_list_roles_editor_forbidden(api_client, temp_editor_user):
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_api_list_roles_missing_token(api_client):
-    """Test gá»i GET /api/v1/roles khÃ´ng gá»­i token -> 401/403"""
+    """Test gọi GET /api/v1/roles không gửi token -> 401/403"""
     res = await api_client.get("/api/v1/roles")
 
     assert res.status_code in (401, 403)
@@ -224,7 +224,7 @@ async def test_api_list_roles_missing_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_invalid_token(api_client):
-    """Test gá»i GET /api/v1/roles vá»›i token rÃ¡c -> 401 Unauthorized"""
+    """Test gọi GET /api/v1/roles với token rác -> 401 Unauthorized"""
     res = await api_client.get(
         "/api/v1/roles",
         headers={"Authorization": "Bearer token_khong_hop_le"},
@@ -235,7 +235,7 @@ async def test_api_list_roles_invalid_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_expired_token(api_client):
-    """Test gá»i GET /api/v1/roles vá»›i token Ä‘Ã£ háº¿t háº¡n -> 401 Unauthorized"""
+    """Test gọi GET /api/v1/roles với token đã hết hạn -> 401 Unauthorized"""
     expired_token = jwt.encode(
         {
             "sub": "1",
@@ -257,7 +257,7 @@ async def test_api_list_roles_expired_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_blacklisted_token(api_client):
-    """Test gá»i GET /api/v1/roles vá»›i token Ä‘Ã£ bá»‹ Ä‘Æ°a vÃ o blacklist -> 401 Unauthorized"""
+    """Test gọi GET /api/v1/roles với token đã bị đưa vào blacklist -> 401 Unauthorized"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = decode_access_token(token)
     assert payload is not None
@@ -273,7 +273,7 @@ async def test_api_list_roles_blacklisted_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_user_not_found(api_client):
-    """Test token há»£p lá»‡ nhÆ°ng user_id khÃ´ng tá»“n táº¡i trong DB -> 404 Not Found"""
+    """Test token hợp lệ nhưng user_id không tồn tại trong DB -> 404 Not Found"""
     token = create_access_token({"sub": "999999", "email": "ghost@dailymeal.vn"})
 
     res = await api_client.get(
@@ -286,7 +286,7 @@ async def test_api_list_roles_user_not_found(api_client):
 
 @pytest.mark.asyncio
 async def test_api_list_roles_missing_role_not_found(api_client):
-    """Test role cá»§a user khÃ´ng tá»“n táº¡i -> 404 Not Found"""
+    """Test role của user không tồn tại -> 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -299,12 +299,12 @@ async def test_api_list_roles_missing_role_not_found(api_client):
         )
 
     assert res.status_code == 404
-    assert res.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y quyá»n cá»§a ngÆ°á»i dÃ¹ng!"
+    assert res.json()["detail"] == "Không tìm thấy quyền của người dùng!"
 
 
 @pytest.mark.asyncio
 async def test_api_list_roles_redis_unavailable(api_client):
-    """Test Redis gáº·p sá»± cá»‘ khi kiá»ƒm tra blacklist -> 503 Service Unavailable"""
+    """Test Redis gặp sự cố khi kiểm tra blacklist -> 503 Service Unavailable"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -324,14 +324,14 @@ async def test_api_list_roles_redis_unavailable(api_client):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_repo_check_role_exits_true(db_session):
-    """Test kiá»ƒm tra role Ä‘Ã£ tá»“n táº¡i (khÃ´ng phÃ¢n biá»‡t hoa/thÆ°á»ng) -> True"""
+    """Test kiểm tra role đã tồn tại (không phân biệt hoa/thường) -> True"""
     assert await role_repo.check_role_exits(db_session, "ADMIN") is True
     assert await role_repo.check_role_exits(db_session, "admin") is True
 
 
 @pytest.mark.asyncio
 async def test_repo_check_role_exits_false(db_session):
-    """Test kiá»ƒm tra role chÆ°a tá»“n táº¡i -> False"""
+    """Test kiểm tra role chưa tồn tại -> False"""
     assert (
         await role_repo.check_role_exits(db_session, _unique_role_name("MISSING"))
         is False
@@ -340,15 +340,15 @@ async def test_repo_check_role_exits_false(db_session):
 
 @pytest.mark.asyncio
 async def test_repo_create_new_role_success(db_session, cleanup_roles):
-    """Test táº¡o role má»›i trá»±c tiáº¿p qua repository vÃ  lÆ°u vÃ o DB"""
+    """Test tạo role mới trực tiếp qua repository và lưu vào DB"""
     role_name = _unique_role_name()
     cleanup_roles.append(role_name)
 
-    created = await role_repo.create_new_role(db_session, role_name, "MÃ´ táº£ test")
+    created = await role_repo.create_new_role(db_session, role_name, "Mô tả test")
 
     assert isinstance(created.role_id, int)
     assert created.role_name == role_name
-    assert created.description == "MÃ´ táº£ test"
+    assert created.description == "Mô tả test"
     assert await role_repo.get_role_by_id(db_session, created.role_id) is not None
 
 
@@ -357,7 +357,7 @@ async def test_repo_create_new_role_success(db_session, cleanup_roles):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_service_create_role_admin_success(db_session, cleanup_roles):
-    """Test ADMIN táº¡o role má»›i qua service (tá»± chuáº©n hÃ³a tÃªn in hoa)"""
+    """Test ADMIN tạo role mới qua service (tự chuẩn hóa tên in hoa)"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     role_name = _unique_role_name()
     cleanup_roles.append(role_name)
@@ -372,7 +372,7 @@ async def test_service_create_role_admin_success(db_session, cleanup_roles):
 
 @pytest.mark.asyncio
 async def test_service_create_role_duplicate_conflict(db_session):
-    """Test ADMIN táº¡o role trÃ¹ng tÃªn -> nÃ©m lá»—i 409 Conflict"""
+    """Test ADMIN tạo role trùng tên -> ném lỗi 409 Conflict"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = RoleCreate(role_name="admin", description="Dup")
 
@@ -380,12 +380,12 @@ async def test_service_create_role_duplicate_conflict(db_session):
         await role_service.create_role(db_session, token, payload)
 
     assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == "Role Ä‘Ã£ tá»“n táº¡i!"
+    assert exc_info.value.detail == "Role đã tồn tại!"
 
 
 @pytest.mark.asyncio
 async def test_service_create_role_general_user_forbidden(db_session):
-    """Test GENERAL_USER táº¡o role -> nÃ©m lá»—i 403 Forbidden"""
+    """Test GENERAL_USER tạo role -> ném lỗi 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
     payload = RoleCreate(role_name=_unique_role_name(), description="Test")
 
@@ -393,12 +393,12 @@ async def test_service_create_role_general_user_forbidden(db_session):
         await role_service.create_role(db_session, token, payload)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert exc_info.value.detail == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_service_create_role_editor_forbidden(db_session, temp_editor_user):
-    """Test CONTENT_EDITOR táº¡o role -> nÃ©m lá»—i 403 Forbidden"""
+    """Test CONTENT_EDITOR tạo role -> ném lỗi 403 Forbidden"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
@@ -408,12 +408,12 @@ async def test_service_create_role_editor_forbidden(db_session, temp_editor_user
         await role_service.create_role(db_session, token, payload)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert exc_info.value.detail == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_service_create_role_missing_role_not_found(db_session):
-    """Test khÃ´ng tÃ¬m tháº¥y role cá»§a user hiá»‡n táº¡i -> nÃ©m lá»—i 404 Not Found"""
+    """Test không tìm thấy role của user hiện tại -> ném lỗi 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = RoleCreate(role_name=_unique_role_name(), description="Test")
 
@@ -425,12 +425,12 @@ async def test_service_create_role_missing_role_not_found(db_session):
             await role_service.create_role(db_session, token, payload)
 
     assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == "KhÃ´ng tÃ¬m tháº¥y quyá»n cá»§a ngÆ°á»i dÃ¹ng!"
+    assert exc_info.value.detail == "Không tìm thấy quyền của người dùng!"
 
 
 @pytest.mark.asyncio
 async def test_service_create_role_invalid_token(db_session):
-    """Test token khÃ´ng há»£p lá»‡ khi táº¡o role -> nÃ©m lá»—i 401 Unauthorized"""
+    """Test token không hợp lệ khi tạo role -> ném lỗi 401 Unauthorized"""
     payload = RoleCreate(role_name=_unique_role_name(), description="Test")
 
     with pytest.raises(HTTPException) as exc_info:
@@ -444,24 +444,24 @@ async def test_service_create_role_invalid_token(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_api_create_role_admin_success(api_client, db_session, cleanup_roles):
-    """Test ADMIN gá»i POST /api/v1/roles -> 201 vÃ  lÆ°u role vÃ o DB"""
+    """Test ADMIN gọi POST /api/v1/roles -> 201 và lưu role vào DB"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     role_name = _unique_role_name()
     cleanup_roles.append(role_name)
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": role_name, "description": "Vai trÃ² kiá»ƒm thá»­"},
+        json={"role_name": role_name, "description": "Vai trò kiểm thử"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 201
     body = res.json()
     assert body["success"] is True
-    assert body["message"] == "Táº¡o vai trÃ² má»›i thÃ nh cÃ´ng"
+    assert body["message"] == "Tạo vai trò mới thành công"
     assert isinstance(body["data"]["role_id"], int)
     assert body["data"]["role_name"] == role_name
-    assert body["data"]["description"] == "Vai trÃ² kiá»ƒm thá»­"
+    assert body["data"]["description"] == "Vai trò kiểm thử"
     assert await role_repo.check_role_exits(db_session, role_name) is True
 
 
@@ -469,7 +469,7 @@ async def test_api_create_role_admin_success(api_client, db_session, cleanup_rol
 async def test_api_create_role_normalizes_name_and_optional_description(
     api_client, db_session, cleanup_roles
 ):
-    """Test tá»± chuáº©n hÃ³a role_name vÃ  cho phÃ©p bá» trá»‘ng description -> 201"""
+    """Test tự chuẩn hóa role_name và cho phép bỏ trống description -> 201"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     role_name = _unique_role_name()
     cleanup_roles.append(role_name)
@@ -490,17 +490,17 @@ async def test_api_create_role_normalizes_name_and_optional_description(
 @pytest.mark.parametrize("role_name", ["ADMIN", "general_user"])
 @pytest.mark.asyncio
 async def test_api_create_role_duplicate_conflict(api_client, role_name):
-    """Test táº¡o role trÃ¹ng vá»›i role Ä‘Ã£ cÃ³ -> 409 Conflict"""
+    """Test tạo role trùng với role đã có -> 409 Conflict"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": role_name, "description": "TrÃ¹ng tÃªn"},
+        json={"role_name": role_name, "description": "Trùng tên"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 409
-    assert res.json()["detail"] == "Role Ä‘Ã£ tá»“n táº¡i!"
+    assert res.json()["detail"] == "Role đã tồn tại!"
 
 
 @pytest.mark.parametrize(
@@ -509,12 +509,12 @@ async def test_api_create_role_duplicate_conflict(api_client, role_name):
 )
 @pytest.mark.asyncio
 async def test_api_create_role_invalid_role_name(api_client, bad_name):
-    """Test role_name khÃ´ng há»£p lá»‡ -> 422 Unprocessable Entity"""
+    """Test role_name không hợp lệ -> 422 Unprocessable Entity"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": bad_name, "description": "Sai Ä‘á»‹nh dáº¡ng"},
+        json={"role_name": bad_name, "description": "Sai định dạng"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -523,12 +523,12 @@ async def test_api_create_role_invalid_role_name(api_client, bad_name):
 
 @pytest.mark.asyncio
 async def test_api_create_role_missing_role_name_field(api_client):
-    """Test thiáº¿u trÆ°á»ng role_name -> 422 Unprocessable Entity"""
+    """Test thiếu trường role_name -> 422 Unprocessable Entity"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"description": "Thiáº¿u tÃªn"},
+        json={"description": "Thiếu tên"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -537,18 +537,18 @@ async def test_api_create_role_missing_role_name_field(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_general_user_forbidden(api_client, db_session):
-    """Test user thÆ°á»ng gá»i POST /api/v1/roles -> 403 vÃ  khÃ´ng táº¡o trong DB"""
+    """Test user thường gọi POST /api/v1/roles -> 403 và không tạo trong DB"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
     role_name = _unique_role_name()
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": role_name, "description": "KhÃ´ng cÃ³ quyá»n"},
+        json={"role_name": role_name, "description": "Không có quyền"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
     assert await role_repo.check_role_exits(db_session, role_name) is False
 
 
@@ -556,7 +556,7 @@ async def test_api_create_role_general_user_forbidden(api_client, db_session):
 async def test_api_create_role_editor_forbidden(
     api_client, db_session, temp_editor_user
 ):
-    """Test CONTENT_EDITOR gá»i POST /api/v1/roles -> 403 vÃ  khÃ´ng táº¡o trong DB"""
+    """Test CONTENT_EDITOR gọi POST /api/v1/roles -> 403 và không tạo trong DB"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
@@ -564,21 +564,21 @@ async def test_api_create_role_editor_forbidden(
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": role_name, "description": "KhÃ´ng cÃ³ quyá»n"},
+        json={"role_name": role_name, "description": "Không có quyền"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
     assert await role_repo.check_role_exits(db_session, role_name) is False
 
 
 @pytest.mark.asyncio
 async def test_api_create_role_missing_token(api_client):
-    """Test gá»i POST /api/v1/roles khÃ´ng gá»­i token -> 401/403"""
+    """Test gọi POST /api/v1/roles không gửi token -> 401/403"""
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": _unique_role_name(), "description": "Thiáº¿u token"},
+        json={"role_name": _unique_role_name(), "description": "Thiếu token"},
     )
 
     assert res.status_code in (401, 403)
@@ -586,10 +586,10 @@ async def test_api_create_role_missing_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_invalid_token(api_client):
-    """Test gá»i POST /api/v1/roles vá»›i token rÃ¡c -> 401 Unauthorized"""
+    """Test gọi POST /api/v1/roles với token rác -> 401 Unauthorized"""
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": _unique_role_name(), "description": "Token rÃ¡c"},
+        json={"role_name": _unique_role_name(), "description": "Token rác"},
         headers={"Authorization": "Bearer token_khong_hop_le"},
     )
 
@@ -598,7 +598,7 @@ async def test_api_create_role_invalid_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_expired_token(api_client):
-    """Test gá»i POST /api/v1/roles vá»›i token Ä‘Ã£ háº¿t háº¡n -> 401 Unauthorized"""
+    """Test gọi POST /api/v1/roles với token đã hết hạn -> 401 Unauthorized"""
     expired_token = jwt.encode(
         {
             "sub": "1",
@@ -612,7 +612,7 @@ async def test_api_create_role_expired_token(api_client):
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": _unique_role_name(), "description": "Token háº¿t háº¡n"},
+        json={"role_name": _unique_role_name(), "description": "Token hết hạn"},
         headers={"Authorization": f"Bearer {expired_token}"},
     )
 
@@ -621,7 +621,7 @@ async def test_api_create_role_expired_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_blacklisted_token(api_client):
-    """Test gá»i POST /api/v1/roles vá»›i token Ä‘Ã£ bá»‹ blacklist -> 401 Unauthorized"""
+    """Test gọi POST /api/v1/roles với token đã bị blacklist -> 401 Unauthorized"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = decode_access_token(token)
     assert payload is not None
@@ -638,12 +638,12 @@ async def test_api_create_role_blacklisted_token(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_user_not_found(api_client):
-    """Test token há»£p lá»‡ nhÆ°ng user khÃ´ng tá»“n táº¡i trong DB -> 404 Not Found"""
+    """Test token hợp lệ nhưng user không tồn tại trong DB -> 404 Not Found"""
     token = create_access_token({"sub": "999999", "email": "ghost@dailymeal.vn"})
 
     res = await api_client.post(
         "/api/v1/roles",
-        json={"role_name": _unique_role_name(), "description": "User khÃ´ng tá»“n táº¡i"},
+        json={"role_name": _unique_role_name(), "description": "User không tồn tại"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -652,7 +652,7 @@ async def test_api_create_role_user_not_found(api_client):
 
 @pytest.mark.asyncio
 async def test_api_create_role_missing_role_not_found(api_client):
-    """Test role cá»§a user hiá»‡n táº¡i khÃ´ng tá»“n táº¡i -> 404 Not Found"""
+    """Test role của user hiện tại không tồn tại -> 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -666,12 +666,12 @@ async def test_api_create_role_missing_role_not_found(api_client):
         )
 
     assert res.status_code == 404
-    assert res.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y quyá»n cá»§a ngÆ°á»i dÃ¹ng!"
+    assert res.json()["detail"] == "Không tìm thấy quyền của người dùng!"
 
 
 @pytest.mark.asyncio
 async def test_api_create_role_redis_unavailable(api_client):
-    """Test Redis gáº·p sá»± cá»‘ khi kiá»ƒm tra blacklist -> 503 Service Unavailable"""
+    """Test Redis gặp sự cố khi kiểm tra blacklist -> 503 Service Unavailable"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -689,10 +689,10 @@ async def test_api_create_role_redis_unavailable(api_client):
 
 @pytest_asyncio.fixture
 async def temp_role(db_session):
-    """Táº¡o role táº¡m phá»¥c vá»¥ test update vÃ  tá»± Ä‘á»™ng xÃ³a sau khi test xong."""
+    """Tạo role tạm phục vụ test update và tự động xóa sau khi test xong."""
     role = Role(
         role_name=_unique_role_name("TEMP_UPDATE"),
-        description="MÃ´ táº£ ban Ä‘áº§u",
+        description="Mô tả ban đầu",
     )
     db_session.add(role)
     await db_session.commit()
@@ -712,25 +712,25 @@ async def temp_role(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_repo_update_role_success(db_session, temp_role, cleanup_roles):
-    """Test cáº­p nháº­t tÃªn vÃ  mÃ´ táº£ role trá»±c tiáº¿p qua repository"""
+    """Test cập nhật tên và mô tả role trực tiếp qua repository"""
     new_name = _unique_role_name("UPDATED_REPO")
     cleanup_roles.append(new_name)
 
     updated = await role_repo.update_role(
-        db_session, temp_role.role_id, new_name, "MÃ´ táº£ má»›i tá»« repo"
+        db_session, temp_role.role_id, new_name, "Mô tả mới từ repo"
     )
 
     assert updated is not None
     assert updated.role_id == temp_role.role_id
     assert updated.role_name == new_name
-    assert updated.description == "MÃ´ táº£ má»›i tá»« repo"
+    assert updated.description == "Mô tả mới từ repo"
 
 
 @pytest.mark.asyncio
 async def test_repo_update_role_not_found(db_session):
-    """Test cáº­p nháº­t role vá»›i role_id khÃ´ng tá»“n táº¡i -> tráº£ vá» None"""
+    """Test cập nhật role với role_id không tồn tại -> trả về None"""
     updated = await role_repo.update_role(
-        db_session, 999999, _unique_role_name("MISSING"), "MÃ´ táº£"
+        db_session, 999999, _unique_role_name("MISSING"), "Mô tả"
     )
 
     assert updated is None
@@ -741,13 +741,13 @@ async def test_repo_update_role_not_found(db_session):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_service_update_role_admin_success(db_session, temp_role, cleanup_roles):
-    """Test ADMIN cáº­p nháº­t tÃªn vÃ  mÃ´ táº£ role qua service"""
+    """Test ADMIN cập nhật tên và mô tả role qua service"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     new_name = _unique_role_name("UPDATED_SVC")
     cleanup_roles.append(new_name)
     payload = RoleUpdate(
         role_name=f"  {new_name.lower()}  ",
-        description="MÃ´ táº£ má»›i qua service",
+        description="Mô tả mới qua service",
     )
 
     updated = await role_service.update_role(db_session, token, temp_role.role_id, payload)
@@ -755,38 +755,38 @@ async def test_service_update_role_admin_success(db_session, temp_role, cleanup_
     assert updated is not None
     assert updated.role_id == temp_role.role_id
     assert updated.role_name == new_name
-    assert updated.description == "MÃ´ táº£ má»›i qua service"
+    assert updated.description == "Mô tả mới qua service"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_only_description_success(db_session, temp_role):
-    """Test chá»‰ cáº­p nháº­t mÃ´ táº£ -> giá»¯ nguyÃªn role_name cÅ©"""
+    """Test chỉ cập nhật mô tả -> giữ nguyên role_name cũ"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
-    payload = RoleUpdate(description="Chá»‰ Ä‘á»•i mÃ´ táº£")
+    payload = RoleUpdate(description="Chỉ đổi mô tả")
 
     updated = await role_service.update_role(db_session, token, temp_role.role_id, payload)
 
     assert updated is not None
     assert updated.role_name == temp_role.role_name
-    assert updated.description == "Chá»‰ Ä‘á»•i mÃ´ táº£"
+    assert updated.description == "Chỉ đổi mô tả"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_not_found(db_session):
-    """Test cáº­p nháº­t role_id khÃ´ng tá»“n táº¡i -> nÃ©m lá»—i 404 Not Found"""
+    """Test cập nhật role_id không tồn tại -> ném lỗi 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
-    payload = RoleUpdate(description="MÃ´ táº£ má»›i")
+    payload = RoleUpdate(description="Mô tả mới")
 
     with pytest.raises(HTTPException) as exc_info:
         await role_service.update_role(db_session, token, 999999, payload)
 
     assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == "KhÃ´ng tÃ¬m tháº¥y vai trÃ²!"
+    assert exc_info.value.detail == "Không tìm thấy vai trò!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_no_changes_bad_request(db_session, temp_role):
-    """Test dá»¯ liá»‡u cáº­p nháº­t giá»‘ng há»‡t dá»¯ liá»‡u cÅ© -> nÃ©m lá»—i 400 Bad Request"""
+    """Test dữ liệu cập nhật giống hệt dữ liệu cũ -> ném lỗi 400 Bad Request"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = RoleUpdate(
         role_name=temp_role.role_name,
@@ -797,12 +797,12 @@ async def test_service_update_role_no_changes_bad_request(db_session, temp_role)
         await role_service.update_role(db_session, token, temp_role.role_id, payload)
 
     assert exc_info.value.status_code == 400
-    assert exc_info.value.detail == "ThÃ´ng tin cáº­p nháº­t khÃ´ng cÃ³ thay Ä‘á»•i nÃ o!"
+    assert exc_info.value.detail == "Thông tin cập nhật không có thay đổi nào!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_cannot_rename_admin(db_session):
-    """Test khÃ´ng cho phÃ©p Ä‘á»•i tÃªn vai trÃ² há»‡ thá»‘ng ADMIN -> nÃ©m lá»—i 400"""
+    """Test không cho phép đổi tên vai trò hệ thống ADMIN -> ném lỗi 400"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = RoleUpdate(role_name="SUPER_ADMIN")
 
@@ -810,12 +810,12 @@ async def test_service_update_role_cannot_rename_admin(db_session):
         await role_service.update_role(db_session, token, 1, payload)
 
     assert exc_info.value.status_code == 400
-    assert exc_info.value.detail == "KhÃ´ng thá»ƒ Ä‘á»•i tÃªn vai trÃ² ADMIN!"
+    assert exc_info.value.detail == "Không thể đổi tên vai trò ADMIN!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_duplicate_name_conflict(db_session, temp_role):
-    """Test Ä‘á»•i tÃªn role trÃ¹ng vá»›i role khÃ¡c Ä‘Ã£ tá»“n táº¡i -> nÃ©m lá»—i 409 Conflict"""
+    """Test đổi tên role trùng với role khác đã tồn tại -> ném lỗi 409 Conflict"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = RoleUpdate(role_name="general_user")
 
@@ -823,43 +823,43 @@ async def test_service_update_role_duplicate_name_conflict(db_session, temp_role
         await role_service.update_role(db_session, token, temp_role.role_id, payload)
 
     assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == "Role Ä‘Ã£ tá»“n táº¡i!"
+    assert exc_info.value.detail == "Role đã tồn tại!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_general_user_forbidden(db_session, temp_role):
-    """Test GENERAL_USER cáº­p nháº­t role -> nÃ©m lá»—i 403 Forbidden"""
+    """Test GENERAL_USER cập nhật role -> ném lỗi 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
-    payload = RoleUpdate(description="KhÃ´ng cÃ³ quyá»n")
+    payload = RoleUpdate(description="Không có quyền")
 
     with pytest.raises(HTTPException) as exc_info:
         await role_service.update_role(db_session, token, temp_role.role_id, payload)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert exc_info.value.detail == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_editor_forbidden(
     db_session, temp_role, temp_editor_user
 ):
-    """Test CONTENT_EDITOR cáº­p nháº­t role -> nÃ©m lá»—i 403 Forbidden"""
+    """Test CONTENT_EDITOR cập nhật role -> ném lỗi 403 Forbidden"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
-    payload = RoleUpdate(description="KhÃ´ng cÃ³ quyá»n")
+    payload = RoleUpdate(description="Không có quyền")
 
     with pytest.raises(HTTPException) as exc_info:
         await role_service.update_role(db_session, token, temp_role.role_id, payload)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert exc_info.value.detail == "Người dùng không có quyền admin!"
 
 
 @pytest.mark.asyncio
 async def test_service_update_role_invalid_token(db_session, temp_role):
-    """Test token khÃ´ng há»£p lá»‡ khi cáº­p nháº­t role -> nÃ©m lá»—i 401 Unauthorized"""
-    payload = RoleUpdate(description="Token rÃ¡c")
+    """Test token không hợp lệ khi cập nhật role -> ném lỗi 401 Unauthorized"""
+    payload = RoleUpdate(description="Token rác")
 
     with pytest.raises(HTTPException) as exc_info:
         await role_service.update_role(
@@ -876,7 +876,7 @@ async def test_service_update_role_invalid_token(db_session, temp_role):
 async def test_api_update_role_admin_success(
     api_client, db_session, temp_role, cleanup_roles
 ):
-    """Test ADMIN gá»i PUT /api/v1/roles/{role_id} Ä‘á»•i cáº£ tÃªn vÃ  mÃ´ táº£ -> 200"""
+    """Test ADMIN gọi PUT /api/v1/roles/{role_id} đổi cả tên và mô tả -> 200"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     new_name = _unique_role_name("UPDATED_API")
     cleanup_roles.append(new_name)
@@ -885,7 +885,7 @@ async def test_api_update_role_admin_success(
         f"/api/v1/roles/{temp_role.role_id}",
         json={
             "role_name": f"  {new_name.lower()}  ",
-            "description": "MÃ´ táº£ cáº­p nháº­t má»›i",
+            "description": "Mô tả cập nhật mới",
         },
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -893,45 +893,45 @@ async def test_api_update_role_admin_success(
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
-    assert body["message"] == "Cáº­p nháº­t vai trÃ² thÃ nh cÃ´ng"
+    assert body["message"] == "Cập nhật vai trò thành công"
     assert body["data"]["role_id"] == temp_role.role_id
     assert body["data"]["role_name"] == new_name
-    assert body["data"]["description"] == "MÃ´ táº£ cáº­p nháº­t má»›i"
+    assert body["data"]["description"] == "Mô tả cập nhật mới"
 
     await db_session.refresh(temp_role)
     assert temp_role.role_name == new_name
-    assert temp_role.description == "MÃ´ táº£ cáº­p nháº­t má»›i"
+    assert temp_role.description == "Mô tả cập nhật mới"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_only_description_success(
     api_client, db_session, temp_role
 ):
-    """Test chá»‰ gá»­i description -> giá»¯ nguyÃªn role_name cÅ© vÃ  lÆ°u mÃ´ táº£ má»›i"""
+    """Test chỉ gửi description -> giữ nguyên role_name cũ và lưu mô tả mới"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     original_name = temp_role.role_name
 
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "MÃ´ táº£ má»›i cho vai trÃ²"},
+        json={"description": "Mô tả mới cho vai trò"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 200
     body = res.json()
     assert body["data"]["role_name"] == original_name
-    assert body["data"]["description"] == "MÃ´ táº£ má»›i cho vai trÃ²"
+    assert body["data"]["description"] == "Mô tả mới cho vai trò"
 
     await db_session.refresh(temp_role)
     assert temp_role.role_name == original_name
-    assert temp_role.description == "MÃ´ táº£ má»›i cho vai trÃ²"
+    assert temp_role.description == "Mô tả mới cho vai trò"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_only_role_name_success(
     api_client, db_session, temp_role, cleanup_roles
 ):
-    """Test chá»‰ gá»­i role_name -> giá»¯ nguyÃªn description cÅ© vÃ  lÆ°u tÃªn má»›i"""
+    """Test chỉ gửi role_name -> giữ nguyên description cũ và lưu tên mới"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     new_name = _unique_role_name("RENAME_ONLY")
     cleanup_roles.append(new_name)
@@ -955,22 +955,22 @@ async def test_api_update_role_only_role_name_success(
 
 @pytest.mark.asyncio
 async def test_api_update_role_not_found(api_client):
-    """Test cáº­p nháº­t role_id khÃ´ng tá»“n táº¡i -> 404 Not Found"""
+    """Test cập nhật role_id không tồn tại -> 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
         "/api/v1/roles/999999",
-        json={"description": "KhÃ´ng tá»“n táº¡i"},
+        json={"description": "Không tồn tại"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 404
-    assert res.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y vai trÃ²!"
+    assert res.json()["detail"] == "Không tìm thấy vai trò!"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_no_changes_bad_request(api_client, temp_role):
-    """Test gá»­i dá»¯ liá»‡u trá»‘ng hoáº·c giá»‘ng há»‡t dá»¯ liá»‡u cÅ© -> 400 Bad Request"""
+    """Test gửi dữ liệu trống hoặc giống hệt dữ liệu cũ -> 400 Bad Request"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res_empty = await api_client.put(
@@ -989,12 +989,12 @@ async def test_api_update_role_no_changes_bad_request(api_client, temp_role):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res_same.status_code == 400
-    assert res_same.json()["detail"] == "ThÃ´ng tin cáº­p nháº­t khÃ´ng cÃ³ thay Ä‘á»•i nÃ o!"
+    assert res_same.json()["detail"] == "Thông tin cập nhật không có thay đổi nào!"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_cannot_rename_admin(api_client):
-    """Test Ä‘á»•i tÃªn vai trÃ² ADMIN -> 400 Bad Request"""
+    """Test đổi tên vai trò ADMIN -> 400 Bad Request"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
@@ -1004,13 +1004,13 @@ async def test_api_update_role_cannot_rename_admin(api_client):
     )
 
     assert res.status_code == 400
-    assert res.json()["detail"] == "KhÃ´ng thá»ƒ Ä‘á»•i tÃªn vai trÃ² ADMIN!"
+    assert res.json()["detail"] == "Không thể đổi tên vai trò ADMIN!"
 
 
 @pytest.mark.parametrize("dup_name", ["ADMIN", "general_user"])
 @pytest.mark.asyncio
 async def test_api_update_role_duplicate_name_conflict(api_client, temp_role, dup_name):
-    """Test Ä‘á»•i tÃªn role trÃ¹ng vá»›i role khÃ¡c -> 409 Conflict"""
+    """Test đổi tên role trùng với role khác -> 409 Conflict"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
@@ -1020,7 +1020,7 @@ async def test_api_update_role_duplicate_name_conflict(api_client, temp_role, du
     )
 
     assert res.status_code == 409
-    assert res.json()["detail"] == "Role Ä‘Ã£ tá»“n táº¡i!"
+    assert res.json()["detail"] == "Role đã tồn tại!"
 
 
 @pytest.mark.parametrize(
@@ -1029,7 +1029,7 @@ async def test_api_update_role_duplicate_name_conflict(api_client, temp_role, du
 )
 @pytest.mark.asyncio
 async def test_api_update_role_invalid_role_name(api_client, temp_role, bad_name):
-    """Test role_name má»›i sai Ä‘á»‹nh dáº¡ng -> 422 Unprocessable Entity"""
+    """Test role_name mới sai định dạng -> 422 Unprocessable Entity"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
@@ -1045,18 +1045,18 @@ async def test_api_update_role_invalid_role_name(api_client, temp_role, bad_name
 async def test_api_update_role_general_user_forbidden(
     api_client, db_session, temp_role
 ):
-    """Test user thÆ°á»ng gá»i PUT /api/v1/roles/{role_id} -> 403 vÃ  khÃ´ng Ä‘á»•i DB"""
+    """Test user thường gọi PUT /api/v1/roles/{role_id} -> 403 và không đổi DB"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
     original_description = temp_role.description
 
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Cá»‘ tÃ¬nh sá»­a"},
+        json={"description": "Cố tình sửa"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
     await db_session.refresh(temp_role)
     assert temp_role.description == original_description
 
@@ -1065,7 +1065,7 @@ async def test_api_update_role_general_user_forbidden(
 async def test_api_update_role_editor_forbidden(
     api_client, db_session, temp_role, temp_editor_user
 ):
-    """Test CONTENT_EDITOR gá»i PUT /api/v1/roles/{role_id} -> 403 vÃ  khÃ´ng Ä‘á»•i DB"""
+    """Test CONTENT_EDITOR gọi PUT /api/v1/roles/{role_id} -> 403 và không đổi DB"""
     token = create_access_token(
         {"sub": str(temp_editor_user.user_id), "email": temp_editor_user.email}
     )
@@ -1073,22 +1073,22 @@ async def test_api_update_role_editor_forbidden(
 
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Cá»‘ tÃ¬nh sá»­a"},
+        json={"description": "Cố tình sửa"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "NgÆ°á»i dÃ¹ng khÃ´ng cÃ³ quyá»n admin!"
+    assert res.json()["detail"] == "Người dùng không có quyền admin!"
     await db_session.refresh(temp_role)
     assert temp_role.description == original_description
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_missing_token(api_client, temp_role):
-    """Test gá»i PUT /api/v1/roles/{role_id} khÃ´ng gá»­i token -> 401/403"""
+    """Test gọi PUT /api/v1/roles/{role_id} không gửi token -> 401/403"""
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Thiáº¿u token"},
+        json={"description": "Thiếu token"},
     )
 
     assert res.status_code in (401, 403)
@@ -1096,10 +1096,10 @@ async def test_api_update_role_missing_token(api_client, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_update_role_invalid_token(api_client, temp_role):
-    """Test gá»i PUT /api/v1/roles/{role_id} vá»›i token rÃ¡c -> 401 Unauthorized"""
+    """Test gọi PUT /api/v1/roles/{role_id} với token rác -> 401 Unauthorized"""
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Token rÃ¡c"},
+        json={"description": "Token rác"},
         headers={"Authorization": "Bearer token_khong_hop_le"},
     )
 
@@ -1108,7 +1108,7 @@ async def test_api_update_role_invalid_token(api_client, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_update_role_expired_token(api_client, temp_role):
-    """Test gá»i PUT /api/v1/roles/{role_id} vá»›i token háº¿t háº¡n -> 401 Unauthorized"""
+    """Test gọi PUT /api/v1/roles/{role_id} với token hết hạn -> 401 Unauthorized"""
     expired_token = jwt.encode(
         {
             "sub": "1",
@@ -1122,7 +1122,7 @@ async def test_api_update_role_expired_token(api_client, temp_role):
 
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Token háº¿t háº¡n"},
+        json={"description": "Token hết hạn"},
         headers={"Authorization": f"Bearer {expired_token}"},
     )
 
@@ -1131,7 +1131,7 @@ async def test_api_update_role_expired_token(api_client, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_update_role_blacklisted_token(api_client, temp_role):
-    """Test gá»i PUT /api/v1/roles/{role_id} vá»›i token bá»‹ blacklist -> 401"""
+    """Test gọi PUT /api/v1/roles/{role_id} với token bị blacklist -> 401"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     payload = decode_access_token(token)
     assert payload is not None
@@ -1148,12 +1148,12 @@ async def test_api_update_role_blacklisted_token(api_client, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_update_role_user_not_found(api_client, temp_role):
-    """Test token há»£p lá»‡ nhÆ°ng user khÃ´ng tá»“n táº¡i trong DB -> 404 Not Found"""
+    """Test token hợp lệ nhưng user không tồn tại trong DB -> 404 Not Found"""
     token = create_access_token({"sub": "999999", "email": "ghost@dailymeal.vn"})
 
     res = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "User khÃ´ng tá»“n táº¡i"},
+        json={"description": "User không tồn tại"},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -1162,7 +1162,7 @@ async def test_api_update_role_user_not_found(api_client, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_update_role_missing_role_not_found(api_client, temp_role):
-    """Test role cá»§a user hiá»‡n táº¡i khÃ´ng tá»“n táº¡i -> 404 Not Found"""
+    """Test role của user hiện tại không tồn tại -> 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -1176,12 +1176,12 @@ async def test_api_update_role_missing_role_not_found(api_client, temp_role):
         )
 
     assert res.status_code == 404
-    assert res.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y quyá»n cá»§a ngÆ°á»i dÃ¹ng!"
+    assert res.json()["detail"] == "Không tìm thấy quyền của người dùng!"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_redis_unavailable(api_client, temp_role):
-    """Test Redis gáº·p sá»± cá»‘ khi kiá»ƒm tra blacklist -> 503 Service Unavailable"""
+    """Test Redis gặp sự cố khi kiểm tra blacklist -> 503 Service Unavailable"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     with patch(
@@ -1202,7 +1202,7 @@ async def test_api_update_role_redis_unavailable(api_client, temp_role):
 # ==============================================================
 @pytest.mark.asyncio
 async def test_repo_has_users_with_role_and_set_active(db_session, temp_role):
-    """Test kiá»ƒm tra user theo role vÃ  báº­t/táº¯t is_active qua repository"""
+    """Test kiểm tra user theo role và bật/tắt is_active qua repository"""
     assert await role_repo.has_users_with_role(db_session, 1) is True
     assert await role_repo.has_users_with_role(db_session, temp_role.role_id) is False
 
@@ -1217,10 +1217,10 @@ async def test_repo_has_users_with_role_and_set_active(db_session, temp_role):
 
 @pytest.mark.asyncio
 async def test_api_delete_role_and_rollback_success(api_client, db_session, temp_role):
-    """Test ADMIN xÃ³a má»m role (is_active=False) rá»“i rollback láº¡i (is_active=True)"""
+    """Test ADMIN xóa mềm role (is_active=False) rồi rollback lại (is_active=True)"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
-    # 1. XÃ³a má»m thÃ nh cÃ´ng
+    # 1. Xóa mềm thành công
     res_del = await api_client.delete(
         f"/api/v1/roles/{temp_role.role_id}",
         headers={"Authorization": f"Bearer {token}"},
@@ -1231,7 +1231,7 @@ async def test_api_delete_role_and_rollback_success(api_client, db_session, temp
     await db_session.refresh(temp_role)
     assert temp_role.is_active is False
 
-    # 2. Danh sÃ¡ch máº·c Ä‘á»‹nh khÃ´ng chá»©a role Ä‘Ã£ xÃ³a má»m; include_inactive=true thÃ¬ cÃ³
+    # 2. Danh sách mặc định không chứa role đã xóa mềm; include_inactive=true thì có
     res_list_default = await api_client.get(
         "/api/v1/roles",
         headers={"Authorization": f"Bearer {token}"},
@@ -1244,22 +1244,22 @@ async def test_api_delete_role_and_rollback_success(api_client, db_session, temp
     )
     assert temp_role.role_id in [r["role_id"] for r in res_list_all.json()["data"]]
 
-    # 3. KhÃ´ng cho cáº­p nháº­t role Ä‘ang bá»‹ vÃ´ hiá»‡u hÃ³a
+    # 3. Không cho cập nhật role đang bị vô hiệu hóa
     res_update_inactive = await api_client.put(
         f"/api/v1/roles/{temp_role.role_id}",
-        json={"description": "Thá»­ sá»­a khi Ä‘Ã£ xÃ³a"},
+        json={"description": "Thử sửa khi đã xóa"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res_update_inactive.status_code == 400
 
-    # 4. XÃ³a láº¡i láº§n ná»¯a khi Ä‘Ã£ is_active=False -> 400
+    # 4. Xóa lại lần nữa khi đã is_active=False -> 400
     res_del_again = await api_client.delete(
         f"/api/v1/roles/{temp_role.role_id}",
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res_del_again.status_code == 400
 
-    # 5. Rollback khÃ´i phá»¥c láº¡i role -> 200 & is_active=True
+    # 5. Rollback khôi phục lại role -> 200 & is_active=True
     res_rollback = await api_client.patch(
         f"/api/v1/roles/{temp_role.role_id}/rollback",
         headers={"Authorization": f"Bearer {token}"},
@@ -1270,7 +1270,7 @@ async def test_api_delete_role_and_rollback_success(api_client, db_session, temp
     await db_session.refresh(temp_role)
     assert temp_role.is_active is True
 
-    # 6. Rollback láº¡i khi Ä‘ang active -> 400
+    # 6. Rollback lại khi đang active -> 400
     res_rollback_again = await api_client.patch(
         f"/api/v1/roles/{temp_role.role_id}/rollback",
         headers={"Authorization": f"Bearer {token}"},
@@ -1281,7 +1281,7 @@ async def test_api_delete_role_and_rollback_success(api_client, db_session, temp
 @pytest.mark.parametrize("system_role_id", [1, 3])
 @pytest.mark.asyncio
 async def test_api_delete_system_roles_blocked(api_client, system_role_id):
-    """Test khÃ´ng cho xÃ³a vai trÃ² há»‡ thá»‘ng ADMIN (1) vÃ  GENERAL_USER (3) -> 400"""
+    """Test không cho xóa vai trò hệ thống ADMIN (1) và GENERAL_USER (3) -> 400"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.delete(
@@ -1290,12 +1290,12 @@ async def test_api_delete_system_roles_blocked(api_client, system_role_id):
     )
 
     assert res.status_code == 400
-    assert res.json()["detail"] == "KhÃ´ng thá»ƒ xÃ³a vai trÃ² máº·c Ä‘á»‹nh cá»§a há»‡ thá»‘ng!"
+    assert res.json()["detail"] == "Không thể xóa vai trò mặc định của hệ thống!"
 
 
 @pytest.mark.asyncio
 async def test_api_delete_role_in_use_conflict(api_client, db_session, temp_role):
-    """Test cháº·n xÃ³a role Ä‘ang cÃ³ user sá»­ dá»¥ng -> 409 Conflict"""
+    """Test chặn xóa role đang có user sử dụng -> 409 Conflict"""
     user = User(
         email=f"test_role_user_{uuid.uuid4().hex[:8]}@dailymeal.vn",
         password_hash="hashed_pw",
@@ -1316,7 +1316,7 @@ async def test_api_delete_role_in_use_conflict(api_client, db_session, temp_role
         )
 
         assert res.status_code == 409
-        assert res.json()["detail"] == "KhÃ´ng thá»ƒ xÃ³a vai trÃ² Ä‘ang Ä‘Æ°á»£c sá»­ dá»¥ng bá»Ÿi ngÆ°á»i dÃ¹ng!"
+        assert res.json()["detail"] == "Không thể xóa vai trò đang được sử dụng bởi người dùng!"
         await db_session.refresh(temp_role)
         assert temp_role.is_active is True
     finally:
@@ -1327,7 +1327,7 @@ async def test_api_delete_role_in_use_conflict(api_client, db_session, temp_role
 
 @pytest.mark.asyncio
 async def test_api_delete_and_rollback_not_found(api_client):
-    """Test xÃ³a vÃ  rollback role khÃ´ng tá»“n táº¡i -> 404 Not Found"""
+    """Test xóa và rollback role không tồn tại -> 404 Not Found"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res_del = await api_client.delete(
@@ -1345,7 +1345,7 @@ async def test_api_delete_and_rollback_not_found(api_client):
 
 @pytest.mark.asyncio
 async def test_api_delete_and_rollback_forbidden_for_non_admin(api_client, temp_role):
-    """Test user thÆ°á»ng khÃ´ng Ä‘Æ°á»£c xÃ³a hoáº·c rollback role -> 403 Forbidden"""
+    """Test user thường không được xóa hoặc rollback role -> 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
 
     res_del = await api_client.delete(
@@ -1363,7 +1363,7 @@ async def test_api_delete_and_rollback_forbidden_for_non_admin(api_client, temp_
 
 @pytest.mark.asyncio
 async def test_api_update_role_cannot_rename_general_user(api_client, db_session):
-    """Test khÃ´ng cho phÃ©p Ä‘á»•i tÃªn vai trÃ² máº·c Ä‘á»‹nh GENERAL_USER -> 400"""
+    """Test không cho phép đổi tên vai trò mặc định GENERAL_USER -> 400"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     general_role = (
         await db_session.execute(select(Role).where(Role.role_name == "GENERAL_USER"))
@@ -1376,14 +1376,14 @@ async def test_api_update_role_cannot_rename_general_user(api_client, db_session
     )
 
     assert res.status_code == 400
-    assert res.json()["detail"] == "KhÃ´ng thá»ƒ Ä‘á»•i tÃªn vai trÃ² GENERAL_USER!"
+    assert res.json()["detail"] == "Không thể đổi tên vai trò GENERAL_USER!"
 
 
 @pytest.mark.asyncio
 async def test_api_update_role_clear_description_to_null(
     api_client, db_session, temp_role
 ):
-    """Test gá»­i description=None khi cáº­p nháº­t role -> xÃ³a mÃ´ táº£ vá» null"""
+    """Test gửi description=None khi cập nhật role -> xóa mô tả về null"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
@@ -1402,7 +1402,7 @@ async def test_api_update_role_clear_description_to_null(
 async def test_api_update_role_explicit_null_role_name_bad_request(
     api_client, temp_role
 ):
-    """Test gá»­i role_name=None tÆ°á»ng minh -> 400 Bad Request"""
+    """Test gửi role_name=None tường minh -> 400 Bad Request"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.put(
@@ -1416,7 +1416,7 @@ async def test_api_update_role_explicit_null_role_name_bad_request(
 
 @pytest.mark.asyncio
 async def test_service_require_admin_inactive_role_forbidden(db_session):
-    """Test tÃ i khoáº£n cÃ³ role ADMIN nhÆ°ng Ä‘Ã£ bá»‹ vÃ´ hiá»‡u hÃ³a (is_active=False) -> 403"""
+    """Test tài khoản có role ADMIN nhưng đã bị vô hiệu hóa (is_active=False) -> 403"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     inactive_admin = Role(role_id=1, role_name="ADMIN", is_active=False)
 
@@ -1432,7 +1432,7 @@ async def test_service_require_admin_inactive_role_forbidden(db_session):
 
 @pytest.mark.asyncio
 async def test_repo_check_role_exits_case_insensitive_db_value(db_session):
-    """Test check_role_exits khá»›p khÃ´ng phÃ¢n biá»‡t hoa/thÆ°á»ng ngay cáº£ khi DB lÆ°u chá»¯ thÆ°á»ng"""
+    """Test check_role_exits khớp không phân biệt hoa/thường ngay cả khi DB lưu chữ thường"""
     lower_name = f"temp_lower_{uuid.uuid4().hex[:8]}"
     role = Role(role_name=lower_name, description="Lowercase DB role", is_active=True)
     db_session.add(role)
@@ -1456,7 +1456,7 @@ async def test_repo_check_role_exits_case_insensitive_db_value(db_session):
 async def test_api_get_role_permissions_success_filters_inactive_permissions(
     api_client, db_session
 ):
-    """ADMIN xem quyá»n cá»§a role active -> 200 vÃ  chá»‰ tráº£ vá» cÃ¡c permission Ä‘ang hoáº¡t Ä‘á»™ng"""
+    """ADMIN xem quyền của role active -> 200 và chỉ trả về các permission đang hoạt động"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     suffix = uuid.uuid4().hex[:8].lower()
 
@@ -1518,7 +1518,7 @@ async def test_api_get_role_permissions_success_filters_inactive_permissions(
 
 @pytest.mark.asyncio
 async def test_api_get_role_permissions_empty_list(api_client, temp_role):
-    """Role active chÆ°a gÃ¡n quyá»n nÃ o -> 200 vá»›i permissions=[]"""
+    """Role active chưa gán quyền nào -> 200 với permissions=[]"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res = await api_client.get(
@@ -1535,7 +1535,7 @@ async def test_api_get_role_permissions_empty_list(api_client, temp_role):
 async def test_api_get_role_permissions_not_found_and_inactive_role(
     api_client, db_session
 ):
-    """Role khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ bá»‹ vÃ´ hiá»‡u hÃ³a (is_active=False) -> Ä‘á»u tráº£ 404"""
+    """Role không tồn tại hoặc đã bị vô hiệu hóa (is_active=False) -> đều trả 404"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
     res_missing = await api_client.get(
@@ -1543,7 +1543,7 @@ async def test_api_get_role_permissions_not_found_and_inactive_role(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res_missing.status_code == 404
-    assert res_missing.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y vai trÃ²!"
+    assert res_missing.json()["detail"] == "Không tìm thấy vai trò!"
 
     inactive_role = Role(
         role_name=_unique_role_name("INACTIVE_PERM"),
@@ -1561,7 +1561,7 @@ async def test_api_get_role_permissions_not_found_and_inactive_role(
             headers={"Authorization": f"Bearer {token}"},
         )
         assert res_inactive.status_code == 404
-        assert res_inactive.json()["detail"] == "KhÃ´ng tÃ¬m tháº¥y vai trÃ²!"
+        assert res_inactive.json()["detail"] == "Không tìm thấy vai trò!"
     finally:
         await db_session.rollback()
         await db_session.execute(delete(Role).where(Role.role_id == inactive_role_id))
@@ -1570,7 +1570,7 @@ async def test_api_get_role_permissions_not_found_and_inactive_role(
 
 @pytest.mark.asyncio
 async def test_api_get_role_permissions_auth_and_forbidden(api_client):
-    """Thiáº¿u token -> 401/403; user thÆ°á»ng gá»i -> 403"""
+    """Thiếu token -> 401/403; user thường gọi -> 403"""
     res_no_auth = await api_client.get("/api/v1/roles/1/permissions")
     assert res_no_auth.status_code in (401, 403)
 
@@ -1589,7 +1589,7 @@ async def test_api_get_role_permissions_auth_and_forbidden(api_client):
 async def test_api_assign_role_permissions_replaces_and_deduplicates(
     api_client, db_session
 ):
-    """ADMIN gÃ¡n Ä‘á»“ng loáº¡t quyá»n (ghi Ä‘Ã¨ quyá»n cÅ© & khá»­ trÃ¹ng láº·p) -> 200"""
+    """ADMIN gán đồng loạt quyền (ghi đè quyền cũ & khử trùng lặp) -> 200"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     suffix = uuid.uuid4().hex[:8].lower()
 
@@ -1604,7 +1604,7 @@ async def test_api_assign_role_permissions_replaces_and_deduplicates(
     db_session.add_all([role, perm1, perm2, perm3])
     await db_session.flush()
 
-    # GÃ¡n sáºµn perm1 trÆ°á»›c Ä‘Ã³
+    # Gán sẵn perm1 trước đó
     db_session.add(RolePermission(role_id=role.role_id, permission_id=perm1.permission_id))
     await db_session.commit()
 
@@ -1646,7 +1646,7 @@ async def test_api_assign_role_permissions_replaces_and_deduplicates(
 )
 @pytest.mark.asyncio
 async def test_api_assign_role_permissions_bad_request(api_client, role_id, payload):
-    """role_id <= 0, permission_ids rá»—ng, hoáº·c chá»©a ID khÃ´ng há»£p lá»‡/khÃ´ng tá»“n táº¡i -> 400"""
+    """role_id <= 0, permission_ids rỗng, hoặc chứa ID không hợp lệ/không tồn tại -> 400"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     res = await api_client.put(
         f"/api/v1/roles/{role_id}/permissions",
@@ -1660,7 +1660,7 @@ async def test_api_assign_role_permissions_bad_request(api_client, role_id, payl
 async def test_api_assign_role_permissions_inactive_permission_bad_request(
     api_client, db_session, temp_role
 ):
-    """Chá»©a permission_id Ä‘Ã£ bá»‹ vÃ´ hiá»‡u hÃ³a (is_active=False) -> 400"""
+    """Chứa permission_id đã bị vô hiệu hóa (is_active=False) -> 400"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     inactive_perm = Permission(
         permission_name=f"inactive_assign_{uuid.uuid4().hex[:8]}",
@@ -1686,7 +1686,7 @@ async def test_api_assign_role_permissions_inactive_permission_bad_request(
 
 @pytest.mark.asyncio
 async def test_api_assign_role_permissions_role_not_found_and_forbidden(api_client):
-    """Role khÃ´ng tá»“n táº¡i -> 404; non-admin -> 403; thiáº¿u token -> 401/403"""
+    """Role không tồn tại -> 404; non-admin -> 403; thiếu token -> 401/403"""
     admin_token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     res_404 = await api_client.put(
         "/api/v1/roles/999999/permissions",
@@ -1708,3 +1708,113 @@ async def test_api_assign_role_permissions_role_not_found_and_forbidden(api_clie
         json={"permission_ids": [1]},
     )
     assert res_no_auth.status_code in (401, 403)
+
+
+# ==============================================================
+# 13. TEST API DELETE /api/v1/roles/{role_id}/permissions/{permission_id}
+# ==============================================================
+@pytest.mark.asyncio
+async def test_api_remove_role_permission_success_including_inactive_permission(
+    api_client, db_session
+):
+    """ADMIN gỡ được cả permission active lẫn permission đã bị vô hiệu hóa khỏi role -> 200"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    suffix = uuid.uuid4().hex[:8].lower()
+
+    role = Role(
+        role_name=f"TEMP_DEL_PERM_{suffix.upper()}",
+        description="Delete perm test role",
+        is_active=True,
+    )
+    inactive_perm = Permission(
+        permission_name=f"temp_del_inactive_{suffix}",
+        is_active=False,
+    )
+    db_session.add_all([role, inactive_perm])
+    await db_session.flush()
+
+    db_session.add(
+        RolePermission(role_id=role.role_id, permission_id=inactive_perm.permission_id)
+    )
+    await db_session.commit()
+
+    role_id = role.role_id
+    pid = inactive_perm.permission_id
+
+    try:
+        res = await api_client.delete(
+            f"/api/v1/roles/{role_id}/permissions/{pid}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        assert res.json()["success"] is True
+
+        remaining = (
+            await db_session.execute(
+                select(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == pid,
+                )
+            )
+        ).scalar_one_or_none()
+        assert remaining is None
+    finally:
+        await db_session.rollback()
+        await db_session.execute(
+            delete(RolePermission).where(RolePermission.role_id == role_id)
+        )
+        await db_session.execute(delete(Role).where(Role.role_id == role_id))
+        await db_session.execute(delete(Permission).where(Permission.permission_id == pid))
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_api_remove_role_permission_not_assigned_and_not_found(
+    api_client, temp_role
+):
+    """Chưa gán cho role, role không tồn tại, hoặc permission không tồn tại -> 404"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res_not_assigned = await api_client.delete(
+        f"/api/v1/roles/{temp_role.role_id}/permissions/1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_not_assigned.status_code == 404
+
+    res_no_role = await api_client.delete(
+        "/api/v1/roles/999999/permissions/1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_no_role.status_code == 404
+
+    res_no_perm = await api_client.delete(
+        f"/api/v1/roles/{temp_role.role_id}/permissions/999999",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_no_perm.status_code == 404
+
+
+@pytest.mark.parametrize("role_id,perm_id", [(0, 1), (1, 0), (-1, 1)])
+@pytest.mark.asyncio
+async def test_api_remove_role_permission_invalid_ids(api_client, role_id, perm_id):
+    """role_id <= 0 hoặc permission_id <= 0 -> 400"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    res = await api_client.delete(
+        f"/api/v1/roles/{role_id}/permissions/{perm_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_remove_role_permission_auth_and_forbidden(api_client):
+    """Thiếu token -> 401/403; non-admin -> 403"""
+    res_no_auth = await api_client.delete("/api/v1/roles/1/permissions/1")
+    assert res_no_auth.status_code in (401, 403)
+
+    user_token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
+    res_403 = await api_client.delete(
+        "/api/v1/roles/1/permissions/1",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert res_403.status_code == 403
