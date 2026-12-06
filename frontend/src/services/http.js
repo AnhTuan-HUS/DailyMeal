@@ -86,16 +86,22 @@ export async function http(path, { method = 'GET', body, params, headers, rawEnv
     ...headers,
   }
 
-  // 3. Thực thi lời gọi mạng trực tiếp tới Backend
+  // 3. Thực thi lời gọi mạng trực tiếp tới Backend (kèm timeout 15s chống treo kết nối)
   let res
   try {
     res = await fetch(url, {
       method,
       headers: reqHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
     })
-  } catch {
-    const netErr = new Error('Không thể kết nối tới máy chủ Backend. Vui lòng kiểm tra kết nối hoặc dịch vụ API.')
+  } catch (err) {
+    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError'
+    const netErr = new Error(
+      isTimeout
+        ? 'Máy chủ phản hồi quá thời gian chờ (15s). Vui lòng thử lại.'
+        : 'Không thể kết nối tới máy chủ Backend. Vui lòng kiểm tra kết nối hoặc dịch vụ API.'
+    )
     netErr.status = 0
     throw netErr
   }

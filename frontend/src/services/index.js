@@ -1,21 +1,22 @@
 /**
  * @file services/index.js
  * @description Tập hợp các Service gọi API nghiệp vụ kết nối trực tiếp với FastAPI Backend (`/api/v1/*`).
- * Đóng vai trò lớp trung gian giữa Giao diện React (Pages/Components) và HTTP Client (`http.js`).
+ * Đóng vai trò lớp trung gian chuẩn hóa dữ liệu giữa Giao diện React (Pages/Components) và HTTP Client (`http.js`).
  */
 import { http } from './http'
+import dishFallback from '@/assets/dish-fallback.svg'
 
 /**
- * Nhóm API kiểm tra trạng thái hoạt động của máy chủ Backend.
+ * Nhóm API kiểm tra trạng thái hoạt động của máy chủ Backend (`GET /health`).
  */
 export const healthApi = {
-  /**
-   * Kiểm tra kết nối tới endpoint `/health` của Backend.
-   *
-   * Đầu vào: Không có.
-   * Đầu ra: Promise<{ status: string, service: string, environment: string }>
-   */
-  ping: () => fetch('/health').then(r => r.json()),
+  async ping() {
+    const res = await fetch('/health', {
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+    })
+    if (!res.ok) throw new Error(`Health check HTTP ${res.status}`)
+    return res.json()
+  },
 }
 
 /** Từ điển ánh xạ mã loại món ăn trong CSDL (`dish_type_name`) sang nhãn hiển thị tiếng Việt. */
@@ -28,24 +29,136 @@ export const DISH_TYPE_VI_LABELS = {
   dessert: 'Tráng miệng',
 }
 
+/** Ánh xạ `dish_type_name` từ Backend sang nhóm phân loại rút gọn trên UI (`man`, `canh`, `rau`). */
+export const DISH_TYPE_TO_UI_GROUP = {
+  main: 'man',
+  staple: 'man',
+  soup: 'canh',
+  side: 'rau',
+  appetizer_condiment: 'rau',
+  dessert: 'rau',
+}
+
+/** Danh mục chuẩn 8 phương pháp chế biến trong bảng `cooking_method` của PostgreSQL. */
+export const COOKING_METHODS = [
+  { cooking_method_id: 1, method_code: 'braised', method_name: 'Kho / Rim' },
+  { cooking_method_id: 2, method_code: 'boiled_soup', method_name: 'Nấu canh / Hầm' },
+  { cooking_method_id: 3, method_code: 'boiled_steamed', method_name: 'Luộc / Hấp' },
+  { cooking_method_id: 4, method_code: 'stir_fried', method_name: 'Xào' },
+  { cooking_method_id: 5, method_code: 'pan_fried', method_name: 'Rán / Chiên' },
+  { cooking_method_id: 6, method_code: 'stewed', method_name: 'Hầm nhừ / Tiềm' },
+  { cooking_method_id: 7, method_code: 'grilled', method_name: 'Nướng' },
+  { cooking_method_id: 8, method_code: 'tossed_salad', method_name: 'Nộm / Trộn / Gỏi' },
+]
+
+/**
+ * Định dạng số lượng nguyên liệu gọn đẹp (bỏ `.0` dư thừa) kèm đơn vị và tên nguyên liệu.
+ */
+function formatRecipeIngredientLine(item) {
+  if (!item) return ''
+  if (typeof item === 'string') return item
+  const qtyNum = Number(item.quantity)
+  const qtyText = Number.isFinite(qtyNum)
+    ? Number.isInteger(qtyNum)
+      ? String(qtyNum)
+      : String(Number(qtyNum.toFixed(2)))
+    : ''
+  const unitText = (item.unit || '').trim()
+  const nameText = (item.ingredient_name || '').trim()
+  return [qtyText, unitText, nameText].filter(Boolean).join(' ')
+}
+
+/**
+ * Chuẩn hóa đối tượng `RecipeOut` từ FastAPI sang cấu trúc Dish đồng nhất cho toàn bộ các trang UI.
+ */
+export function normalizeRecipe(apiRecipe) {
+  if (!apiRecipe) return null
+  // Nếu đã là đối tượng chuẩn hóa sẵn trên client thì trả về luôn
+  if (apiRecipe.id && Array.isArray(apiRecipe.steps) && typeof apiRecipe.name === 'string' && !apiRecipe.recipe_id) {
+    return apiRecipe
+  }
+
+  const id = apiRecipe.recipe_id ?? apiRecipe.id
+  const name = (apiRecipe.recipe_name ?? apiRecipe.name ?? 'Món ăn gia đình').trim()
+  const dishTypeName = apiRecipe.dish_type?.dish_type_name || 'main'
+  const dishTypeLabel = DISH_TYPE_VI_LABELS[dishTypeName] || dishTypeName
+  const methodName = apiRecipe.cooking_method?.method_name || ''
+  const time = Number(apiRecipe.cooking_time ?? apiRecipe.time ?? 20) || 20
+  const servings = Number(apiRecipe.servings ?? 2) || 2
+
+  const rawIngredients = Array.isArray(apiRecipe.ingredients) ? apiRecipe.ingredients : []
+  const ingredientLines = rawIngredients
+    .map(formatRecipeIngredientLine)
+    .filter(Boolean)
+
+  // Tách danh sách bước chế biến từ `steps` (bảng recipe_step) hoặc từ chuỗi `instructions`
+  let stepTexts = []
+  if (Array.isArray(apiRecipe.steps) && apiRecipe.steps.length > 0) {
+    stepTexts = apiRecipe.steps
+      .map(s => (typeof s === 'string' ? s : s?.instruction_text || ''))
+      .map(line => line.replace(/^Bước\s*\d+\s*[:.-]?\s*/i, '').trim())
+      .filter(Boolean)
+  }
+  if (stepTexts.length === 0 && typeof apiRecipe.instructions === 'string') {
+    stepTexts = apiRecipe.instructions
+      .split(/\r?\n+/)
+      .map(line => line.replace(/^Bước\s*\d+\s*[:.-]?\s*/i, '').trim())
+      .filter(Boolean)
+  }
+  if (stepTexts.length === 0) {
+    stepTexts = ['Sơ chế sạch nguyên liệu, chế biến chín tới và nêm nếm vừa khẩu vị gia đình.']
+  }
+
+  // Mô tả ngắn gọn: nếu DB lưu trùng tên món thì tự sinh câu mô tả tự nhiên từ thành phần nguyên liệu
+  const rawDesc = (apiRecipe.description || '').trim()
+  let desc = rawDesc
+  if (!desc || desc.toLowerCase() === name.toLowerCase()) {
+    const sampleIngs = rawIngredients
+      .slice(0, 3)
+      .map(i => i?.ingredient_name)
+      .filter(Boolean)
+    desc =
+      sampleIngs.length > 0
+        ? `${dishTypeLabel}${methodName ? ` (${methodName})` : ''} kết hợp ${sampleIngs.join(', ')}.`
+        : `${dishTypeLabel} thơm ngon, dễ chuẩn bị trong ${time} phút cho bữa cơm nhà.`
+  }
+
+  // Ước tính năng lượng tham khảo cho mỗi khẩu phần dựa trên thành phần và phương pháp nấu
+  const methodFactor = apiRecipe.cooking_method_id === 5 ? 95 : apiRecipe.cooking_method_id === 1 ? 70 : 40
+  const estKcal = Math.max(110, Math.min(680, Math.round(120 + rawIngredients.length * 22 + methodFactor)))
+
+  return {
+    id,
+    recipe_id: id,
+    name,
+    category: methodName || dishTypeLabel,
+    dishTypeLabel,
+    dishTypeName,
+    dish_type_id: apiRecipe.dish_type_id ?? apiRecipe.dish_type?.dish_type_id ?? 1,
+    cooking_method_id: apiRecipe.cooking_method_id ?? apiRecipe.cooking_method?.cooking_method_id ?? 1,
+    cookingMethodName: methodName,
+    type: DISH_TYPE_TO_UI_GROUP[dishTypeName] || 'man',
+    time,
+    servings,
+    cal: apiRecipe.cal || `${estKcal} kcal`,
+    img: apiRecipe.image_url || apiRecipe.img || dishFallback,
+    image_url: apiRecipe.image_url || '',
+    sourceUrl: apiRecipe.source_url || '',
+    desc,
+    instructions: apiRecipe.instructions || stepTexts.join('\n'),
+    ingredients: ingredientLines.length > 0 ? ingredientLines : ['Gia vị cơ bản bếp Việt'],
+    rawIngredients,
+    steps: stepTexts,
+    rawSteps: Array.isArray(apiRecipe.steps) ? apiRecipe.steps : [],
+  }
+}
+
 /**
  * Nhóm API Danh mục Loại món ăn — Kết nối với `backend/app/api/v1/endpoints/dish_types.py`.
  */
 export const dishTypesApi = {
-  /**
-   * Lấy toàn bộ danh mục loại món ăn từ PostgreSQL (`GET /api/v1/dish-types`)
-   * và gắn thêm nhãn tiếng Việt `label` phục vụ hiển thị trên bộ lọc UI.
-   *
-   * Đầu vào:
-   *   Không có.
-   * Đầu ra:
-   *   Promise<Array<{ dish_type_id: number, dish_type_name: string, label: string }>>
-   */
   async list() {
-    // 1. Gọi API lấy danh sách DishTypeOut từ Backend
     const items = await http('/dish-types')
-
-    // 2. Bổ sung trường label tiếng Việt tương ứng với từng mã dish_type_name
     return (items || []).map(item => ({
       ...item,
       label: DISH_TYPE_VI_LABELS[item.dish_type_name] || item.dish_type_name,
@@ -54,23 +167,10 @@ export const dishTypesApi = {
 }
 
 /**
- * Nhóm API Danh mục Nguyên liệu & Dinh dưỡng — Kết nối với `backend/app/api/v1/endpoints/ingredients.py`.
+ * Nhóm API Danh mục Nguyên liệu & Dinh dưỡng — Kết nối đầy đủ 5 API của `endpoints/ingredients.py`.
  */
 export const ingredientsApi = {
-  /**
-   * Tìm kiếm, lọc theo nhóm thực phẩm và phân trang danh mục nguyên liệu (`GET /api/v1/ingredients`).
-   *
-   * Đầu vào:
-   *   params (object, optional):
-   *     - q (string): Từ khóa tìm kiếm theo tên hoặc mã nguyên liệu.
-   *     - food_group (string): Tên nhóm thực phẩm cần lọc.
-   *     - page (number): Trang hiện tại (bắt đầu từ 1).
-   *     - limit (number): Số bản ghi tối đa mỗi trang (1 - 100).
-   * Đầu ra:
-   *   Promise<{ items: Array<object>, meta: { page: number, limit: number, total_items: number, total_pages: number } }>
-   */
   async list(params = {}) {
-    // Giữ nguyên ResponseEnvelope để lấy đồng thời cả mảng `data` và thông tin phân trang `meta`
     const envelope = await http('/ingredients', { params, rawEnvelope: true })
     return {
       items: envelope?.data || [],
@@ -78,58 +178,25 @@ export const ingredientsApi = {
     }
   },
 
-  /**
-   * Xem thông tin chi tiết và 86 chỉ số dinh dưỡng của một nguyên liệu (`GET /api/v1/ingredients/{id}`).
-   *
-   * Đầu vào:
-   *   ingredientId (number): Khóa chính `ingredient_id` cần tra cứu.
-   * Đầu ra:
-   *   Promise<object>: Đối tượng `IngredientOut` kèm mảng `nutrients`.
-   */
   get(ingredientId) {
     return http(`/ingredients/${ingredientId}`)
   },
 
-  /**
-   * Thêm mới một nguyên liệu vào danh mục chuẩn trong PostgreSQL (`POST /api/v1/ingredients`).
-   *
-   * Đầu vào:
-   *   payload (object): Dữ liệu theo schema `IngredientCreate` (`code`, `ingredient_name`, `food_group`, `market_stall`, `waste_rate_percent`, `nutrients`).
-   * Đầu ra:
-   *   Promise<object>: Đối tượng nguyên liệu vừa được khởi tạo.
-   */
   create(payload) {
     return http('/ingredients', { method: 'POST', body: payload })
   },
 
-  /**
-   * Cập nhật thông tin hoặc thành phần dinh dưỡng của nguyên liệu (`PUT /api/v1/ingredients/{id}`).
-   *
-   * Đầu vào:
-   *   ingredientId (number): ID nguyên liệu cần chỉnh sửa.
-   *   payload (object): Các trường cần cập nhật theo schema `IngredientUpdate`.
-   * Đầu ra:
-   *   Promise<object>: Đối tượng nguyên liệu sau khi cập nhật.
-   */
   update(ingredientId, payload) {
     return http(`/ingredients/${ingredientId}`, { method: 'PUT', body: payload })
   },
 
-  /**
-   * Xóa một nguyên liệu khỏi danh mục (`DELETE /api/v1/ingredients/{id}`).
-   *
-   * Đầu vào:
-   *   ingredientId (number): ID nguyên liệu cần xóa.
-   * Đầu ra:
-   *   Promise<null>: Hoàn tất nếu xóa thành công (ném lỗi 409 nếu đang gắn với công thức món ăn).
-   */
   remove(ingredientId) {
     return http(`/ingredients/${ingredientId}`, { method: 'DELETE' })
   },
 }
 
 /**
- * Nhóm API Tài khoản cá nhân — Kết nối tới `/api/v1/users/*` (xem, sửa hồ sơ, cập nhật ảnh đại diện, đổi mật khẩu).
+ * Nhóm API Tài khoản cá nhân — Kết nối tới `/api/v1/users/*`.
  */
 export const usersApi = {
   getMe: () => http('/users/me'),
@@ -143,22 +210,55 @@ export const usersApi = {
 }
 
 /**
- * Nhóm API Công thức món ăn — Sẵn sàng kết nối khi Backend mở router `/api/v1/recipes`.
+ * Nhóm API Công thức món ăn — Kết nối đầy đủ 5 API của `backend/app/api/v1/endpoints/recipes.py`.
  */
 export const recipesApi = {
   /**
-   * Lấy danh sách công thức món ăn có bộ lọc (`GET /api/v1/recipes`).
-   *
-   * Đầu vào: params (object, optional) — Bộ lọc tìm kiếm công thức.
-   * Đầu ra: Promise<Array<object>>
+   * Tra cứu, tìm kiếm, lọc và phân trang công thức món ăn (`GET /api/v1/recipes`).
    */
-  list: params => http('/recipes', { params }),
+  async list(params = {}) {
+    const envelope = await http('/recipes', { params, rawEnvelope: true })
+    const rawItems = Array.isArray(envelope?.data) ? envelope.data : []
+    return {
+      items: rawItems.map(normalizeRecipe),
+      rawItems,
+      meta: envelope?.meta || {
+        page: Number(params.page) || 1,
+        limit: Number(params.limit) || 20,
+        total_items: rawItems.length,
+        total_pages: 1,
+      },
+    }
+  },
 
   /**
-   * Xem chi tiết công thức, nguyên liệu và các bước chế biến theo ID (`GET /api/v1/recipes/{id}`).
-   *
-   * Đầu vào: id (number) — Mã `recipe_id` của món ăn.
-   * Đầu ra: Promise<object>
+   * Xem chi tiết công thức, nguyên liệu định lượng và các bước chế biến (`GET /api/v1/recipes/{id}`).
    */
-  get: id => http(`/recipes/${id}`),
+  async get(recipeId) {
+    const data = await http(`/recipes/${recipeId}`)
+    return normalizeRecipe(data)
+  },
+
+  /**
+   * Thêm công thức món ăn mới kèm nguyên liệu và bước làm (`POST /api/v1/recipes`).
+   */
+  async create(payload) {
+    const data = await http('/recipes', { method: 'POST', body: payload })
+    return normalizeRecipe(data)
+  },
+
+  /**
+   * Cập nhật công thức món ăn và đồng bộ nguyên liệu / bước làm (`PUT /api/v1/recipes/{id}`).
+   */
+  async update(recipeId, payload) {
+    const data = await http(`/recipes/${recipeId}`, { method: 'PUT', body: payload })
+    return normalizeRecipe(data)
+  },
+
+  /**
+   * Xóa công thức món ăn khỏi hệ thống (`DELETE /api/v1/recipes/{id}`).
+   */
+  remove(recipeId) {
+    return http(`/recipes/${recipeId}`, { method: 'DELETE' })
+  },
 }
