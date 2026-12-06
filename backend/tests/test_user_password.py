@@ -1,4 +1,5 @@
 import uuid
+from unittest.mock import AsyncMock, patch
 import pytest
 import pytest_asyncio
 from sqlalchemy import delete
@@ -292,3 +293,26 @@ async def test_api_change_password_old_password_rejected_after_change(
         assert res2.status_code == 400
     finally:
         await redis_service.delete_key(f"blacklist:{old_jti}")
+
+
+@pytest.mark.asyncio
+async def test_api_change_password_redis_blacklist_failure_still_succeeds(
+    api_client, db_session, temp_user_with_password
+):
+    """13. Redis lỗi khi ghi blacklist sau khi đổi mật khẩu -> DB vẫn cập nhật và API trả 200"""
+    user = temp_user_with_password
+    token = create_access_token({"sub": str(user.user_id), "email": user.email})
+
+    with patch(
+        "app.services.user_service.redis_service.add_token_to_blacklist",
+        new=AsyncMock(side_effect=ConnectionError("Redis down")),
+    ):
+        res = await api_client.patch(
+            "/api/v1/users/me/password",
+            json={"current_password": "OldPass@123", "new_password": "NewPass@123"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert res.status_code == 200
+    await db_session.refresh(user)
+    assert user.password_hash == user_service.hash_password("NewPass@123")
