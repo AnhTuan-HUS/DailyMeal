@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import insert, text, update, select
+from sqlalchemy import func, insert, text, update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 
@@ -46,7 +46,7 @@ async def get_list_role(db: AsyncSession, include_inactive: bool = False) -> Lis
 
 # check role đã tồn tại hay chưa
 async def check_role_exits(db: AsyncSession, role_name: str) -> bool:
-    stmt = select(Role).where(Role.role_name==role_name.upper())
+    stmt = select(Role).where(func.upper(Role.role_name) == role_name.strip().upper())
     result = await db.execute(stmt)
 
     return result.scalar_one_or_none() is not None
@@ -141,3 +141,15 @@ async def set_role_active(
     await db.execute(stmt)
     await db.commit()
     return await get_role_by_id(db, role_id)
+
+# lay permission qua role id
+async def get_permission_by_role_id(db: AsyncSession, role_id: int):
+    """
+    Lay cac permission tu role id
+
+    Args:
+        db (AsyncSession): _description_
+        role_id (int): _description_
+    """
+
+    # stmt =

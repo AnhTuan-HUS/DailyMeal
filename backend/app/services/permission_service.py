@@ -146,6 +146,12 @@ async def update_permission(
             detail="Quyền hạn đã bị vô hiệu hóa, hãy khôi phục trước khi cập nhật!",
         )
 
+    if "permission_name" in payload.model_fields_set and payload.permission_name is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tên quyền hạn không được để trống!",
+        )
+
     new_name = (
         validate_permission_name(payload.permission_name)
         if payload.permission_name is not None
@@ -153,7 +159,7 @@ async def update_permission(
     )
     new_description = (
         payload.description
-        if payload.description is not None
+        if "description" in payload.model_fields_set
         else target_permission.description
     )
 

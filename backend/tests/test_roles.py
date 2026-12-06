@@ -7,7 +7,7 @@ import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 from redis.exceptions import RedisError
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token
@@ -1359,3 +1359,91 @@ async def test_api_delete_and_rollback_forbidden_for_non_admin(api_client, temp_
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res_rb.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_api_update_role_cannot_rename_general_user(api_client, db_session):
+    """Test không cho phép đổi tên vai trò mặc định GENERAL_USER -> 400"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    general_role = (
+        await db_session.execute(select(Role).where(Role.role_name == "GENERAL_USER"))
+    ).scalar_one()
+
+    res = await api_client.put(
+        f"/api/v1/roles/{general_role.role_id}",
+        json={"role_name": "RENAMED_USER"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 400
+    assert res.json()["detail"] == "Không thể đổi tên vai trò GENERAL_USER!"
+
+
+@pytest.mark.asyncio
+async def test_api_update_role_clear_description_to_null(
+    api_client, db_session, temp_role
+):
+    """Test gửi description=None khi cập nhật role -> xóa mô tả về null"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res = await api_client.put(
+        f"/api/v1/roles/{temp_role.role_id}",
+        json={"description": None},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 200
+    assert res.json()["data"]["description"] is None
+    await db_session.refresh(temp_role)
+    assert temp_role.description is None
+
+
+@pytest.mark.asyncio
+async def test_api_update_role_explicit_null_role_name_bad_request(
+    api_client, temp_role
+):
+    """Test gửi role_name=None tường minh -> 400 Bad Request"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res = await api_client.put(
+        f"/api/v1/roles/{temp_role.role_id}",
+        json={"role_name": None},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_service_require_admin_inactive_role_forbidden(db_session):
+    """Test tài khoản có role ADMIN nhưng đã bị vô hiệu hóa (is_active=False) -> 403"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    inactive_admin = Role(role_id=1, role_name="ADMIN", is_active=False)
+
+    with patch(
+        "app.services.role_service.role_repo.get_role_by_id",
+        new=AsyncMock(return_value=inactive_admin),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await role_service.list_role(db_session, token)
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_repo_check_role_exits_case_insensitive_db_value(db_session):
+    """Test check_role_exits khớp không phân biệt hoa/thường ngay cả khi DB lưu chữ thường"""
+    lower_name = f"temp_lower_{uuid.uuid4().hex[:8]}"
+    role = Role(role_name=lower_name, description="Lowercase DB role", is_active=True)
+    db_session.add(role)
+    await db_session.commit()
+    await db_session.refresh(role)
+    role_id = role.role_id
+
+    try:
+        assert await role_repo.check_role_exits(db_session, lower_name.upper()) is True
+        assert await role_repo.check_role_exits(db_session, f"  {lower_name.title()}  ") is True
+    finally:
+        await db_session.rollback()
+        await db_session.execute(delete(Role).where(Role.role_id == role_id))
+        await db_session.commit()

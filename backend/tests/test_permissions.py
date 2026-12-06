@@ -956,3 +956,38 @@ async def test_api_delete_and_rollback_permission_non_admin_forbidden(
             headers={"Authorization": f"Bearer {token}"},
         )
         assert res_rb.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_api_update_permission_clear_description_to_null(
+    api_client, db_session, temp_permission
+):
+    """Test gửi description=None khi cập nhật permission -> xóa mô tả về null"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res = await api_client.put(
+        f"/api/v1/permissions/{temp_permission.permission_id}",
+        json={"description": None},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 200
+    assert res.json()["data"]["description"] is None
+    await db_session.refresh(temp_permission)
+    assert temp_permission.description is None
+
+
+@pytest.mark.asyncio
+async def test_api_update_permission_explicit_null_name_bad_request(
+    api_client, temp_permission
+):
+    """Test gửi permission_name=None tường minh -> 400 Bad Request"""
+    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+
+    res = await api_client.put(
+        f"/api/v1/permissions/{temp_permission.permission_id}",
+        json={"permission_name": None},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert res.status_code == 400

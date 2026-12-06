@@ -29,7 +29,7 @@ async def _require_admin(db: AsyncSession, token: str) -> Role:
             detail="Không tìm thấy quyền của người dùng!",
         )
 
-    if role.role_name.upper() != "ADMIN":
+    if not role.is_active or role.role_name.upper() != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Người dùng không có quyền admin!",
@@ -121,9 +121,17 @@ async def update_role(
             detail="Vai trò đã bị vô hiệu hóa, hãy khôi phục trước khi cập nhật!",
         )
 
+    if "role_name" in payload.model_fields_set and payload.role_name is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tên vai trò không được để trống!",
+        )
+
     new_name = payload.role_name if payload.role_name is not None else target_role.role_name
     new_description = (
-        payload.description if payload.description is not None else target_role.description
+        payload.description
+        if "description" in payload.model_fields_set
+        else target_role.description
     )
 
     # kiểm tra dữ liệu mới có khác dữ liệu cũ hay không
@@ -133,12 +141,12 @@ async def update_role(
             detail="Thông tin cập nhật không có thay đổi nào!",
         )
 
-    # nếu đổi tên role thì không cho đổi ADMIN và phải check trùng tên
+    # nếu đổi tên role thì không cho đổi ADMIN / GENERAL_USER và phải check trùng tên
     if new_name != target_role.role_name:
-        if target_role.role_name.upper() == "ADMIN":
+        if target_role.role_name.upper() in ("ADMIN", "GENERAL_USER"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể đổi tên vai trò ADMIN!",
+                detail=f"Không thể đổi tên vai trò {target_role.role_name.upper()}!",
             )
         if await role_repo.check_role_exits(db, new_name):
             raise HTTPException(
