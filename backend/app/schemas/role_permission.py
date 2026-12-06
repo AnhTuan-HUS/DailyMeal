@@ -52,7 +52,7 @@ class RoleOut(RoleBase):
 # Permission Schemas
 # -----------------------------
 class PermissionBase(BaseModel):
-    permission_name: str = Field(..., max_length=100, description="Tên mã quyền hạn")
+    permission_name: str = Field(..., description="Tên mã quyền hạn")
     description: Optional[str] = Field(None, description="Mô tả quyền hạn")
 
 
@@ -61,12 +61,13 @@ class PermissionCreate(PermissionBase):
 
 
 class PermissionUpdate(BaseModel):
-    permission_name: Optional[str] = Field(None, max_length=100, description="Tên mã quyền mới")
+    permission_name: Optional[str] = Field(None, description="Tên mã quyền mới")
     description: Optional[str] = Field(None, description="Mô tả quyền mới")
 
 
 class PermissionOut(PermissionBase):
     permission_id: int
+    is_active: bool = True
     model_config = ConfigDict(from_attributes=True)
 
 

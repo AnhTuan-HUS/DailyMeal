@@ -1,9 +1,9 @@
 from fastapi import HTTPException
-from sqlalchemy import insert, text, update, select
+from sqlalchemy import delete, func, insert, text, update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 
-from app.models import Role, User
+from app.models import Permission, Role, RolePermission, User, Permission
 
 
 # lay role tuwf role_id
@@ -46,7 +46,7 @@ async def get_list_role(db: AsyncSession, include_inactive: bool = False) -> Lis
 
 # check role đã tồn tại hay chưa
 async def check_role_exits(db: AsyncSession, role_name: str) -> bool:
-    stmt = select(Role).where(Role.role_name==role_name.upper())
+    stmt = select(Role).where(func.upper(Role.role_name) == role_name.strip().upper())
     result = await db.execute(stmt)
 
     return result.scalar_one_or_none() is not None
@@ -141,3 +141,75 @@ async def set_role_active(
     await db.execute(stmt)
     await db.commit()
     return await get_role_by_id(db, role_id)
+
+# lay permission qua role id
+async def get_permission_by_role_id(db: AsyncSession, role_id: int) -> List[Permission]:
+    """
+    Lấy danh sách các quyền hạn đang hoạt động được gán cho một vai trò.
+
+    Args:
+        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+        role_id: Mã định danh của vai trò cần lấy quyền hạn.
+
+    Returns:
+        Danh sách các đối tượng Permission đang hoạt động của vai trò.
+    """
+    stmt = (
+        select(Permission)
+        .join(RolePermission, RolePermission.permission_id == Permission.permission_id)
+        .where(
+            RolePermission.role_id == role_id,
+            Permission.is_active.is_(True),
+        )
+        .order_by(Permission.permission_id.asc())
+    )
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_active_permission_ids(
+    db: AsyncSession, permission_ids: List[int]
+) -> set[int]:
+    """
+    Lấy tập hợp các permission_id tồn tại và đang hoạt động (is_active=True).
+    """
+    if not permission_ids:
+        return set()
+    stmt = select(Permission.permission_id).where(
+        Permission.permission_id.in_(permission_ids),
+        Permission.is_active.is_(True),
+    )
+    result = await db.execute(stmt)
+    return set(result.scalars().all())
+
+
+async def replace_role_permissions(
+    db: AsyncSession, role_id: int, permission_ids: List[int]
+) -> None:
+    """
+    Xóa toàn bộ quyền cũ của role_id và gán danh sách permission_ids mới trong 1 transaction.
+    """
+    await db.execute(
+        delete(RolePermission).where(RolePermission.role_id == role_id)
+    )
+    await db.flush()
+    for pid in permission_ids:
+        db.add(RolePermission(role_id=role_id, permission_id=pid))
+    await db.commit()
+
+
+async def remove_role_permission(
+    db: AsyncSession, role_id: int, permission_id: int
+) -> bool:
+    """
+    Gỡ một quyền hạn cụ thể khỏi vai trò trong bảng role_permission.
+    Trả về True nếu có bản ghi bị xóa, False nếu không tìm thấy.
+    """
+    result = await db.execute(
+        delete(RolePermission).where(
+            RolePermission.role_id == role_id,
+            RolePermission.permission_id == permission_id,
+        )
+    )
+    await db.commit()
+    return (result.rowcount or 0) > 0

@@ -1,16 +1,13 @@
-from fastapi import APIRouter, status, Depends
+from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.common import ResponseEnvelope
 from app.schemas.auth import ChangePasswordRequest
 from app.schemas.user import UserOut, UserProfileUpdate, UserRoleUpdate
-from app.schemas.role_permission import RoleOut
-from app.models import User
 
 from app.core.database import get_db
 
-from app.repositories import user_repo
 from app.services import user_service
 
 router = APIRouter()
@@ -51,27 +48,14 @@ async def update_current_user_profile(
     db: AsyncSession = Depends(get_db),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    token = credentials.credentials
-    # lay nguoi dung hienj tại
-    current_user = await user_service.get_current_user(db, token=token)
-
-    await user_repo.update_profile_user(
-        db, user_id=current_user.user_id, payload=payload
+    updated_user = await user_service.update_current_user_profile(
+        db, token=credentials.credentials, payload=payload
     )
-
-    await db.refresh(current_user)
 
     return ResponseEnvelope(
         success=True,
         message="Cập nhật thông tin tài khoản thành công",
-        data={
-            "user_id": current_user.user_id,
-            "email": current_user.email,
-            "user_name": current_user.user_name,
-            "avatar_url": current_user.avatar_url,
-            "created_at": current_user.created_at,
-            "role_id": current_user.role_id,
-        },
+        data=updated_user,
     )
 
 
@@ -101,7 +85,6 @@ async def change_password(
         token=token,
     )
 
-    await db.refresh(current_user)
     return ResponseEnvelope(success=True, message="Đổi mật khẩu thành công", data=None)
 
 

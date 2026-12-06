@@ -34,7 +34,12 @@ async def temp_reset_user(db_session):
     try:
         yield user
     finally:
-        for key in (f"reset_pw:{email}", f"reset_verified:{email}"):
+        for key in (
+            f"reset_pw:{email}",
+            f"reset_otp_attempts:{email}",
+            f"reset_verified:{email}",
+            f"pw_changed_at:{user_id}",
+        ):
             try:
                 await redis_service.delete_key(key)
             except Exception:
@@ -89,16 +94,19 @@ async def test_api_forgot_password_uppercase_email_normalized(
 
 @pytest.mark.asyncio
 async def test_api_forgot_password_email_not_found(api_client):
-    """3. Email không tồn tại trong DB -> 404 và không gửi email"""
+    """3. Email không tồn tại trong DB -> vẫn trả 200 (chống user enumeration) và không gửi email"""
+    missing_email = "khongtontai_999@dailymeal.vn"
     with patch(
         "app.services.user_service.send_otp_email", new=AsyncMock()
     ) as mock_send:
         res = await api_client.post(
             "/api/v1/auth/forgot-password",
-            json={"email": "khongtontai_999@dailymeal.vn"},
+            json={"email": missing_email},
         )
 
-    assert res.status_code == 404
+    assert res.status_code == 200
+    assert res.json()["success"] is True
+    assert await redis_service.get_value(f"reset_pw:{missing_email}") is None
     mock_send.assert_not_awaited()
 
 
@@ -438,11 +446,113 @@ async def test_api_reset_password_uppercase_email_works(
     )
 
 
+@pytest.mark.asyncio
+async def test_api_forgot_password_background_smtp_failure_cleans_otp(
+    api_client, temp_reset_user
+):
+    """26. Gửi SMTP trong BackgroundTasks thất bại -> dọn reset_pw để user gửi lại ngay không bị 429"""
+    with patch(
+        "app.services.user_service.send_otp_email",
+        new=AsyncMock(side_effect=RuntimeError("SMTP failed")),
+    ):
+        res1 = await api_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": temp_reset_user.email},
+        )
+    assert res1.status_code == 200
+    assert (
+        await redis_service.get_value(f"reset_pw:{temp_reset_user.email}")
+        is None
+    )
+
+    with patch(
+        "app.services.user_service.send_otp_email", new=AsyncMock()
+    ) as mock_send:
+        res2 = await api_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": temp_reset_user.email},
+        )
+    assert res2.status_code == 200
+    mock_send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_api_verify_otp_max_attempts_invalidates_otp(
+    api_client, temp_reset_user
+):
+    """27. Nhập sai OTP 5 lần -> trả 429 và vô hiệu hóa OTP hiện tại"""
+    await redis_service.set_value(
+        f"reset_pw:{temp_reset_user.email}", "123456", expire_seconds=60
+    )
+
+    for _ in range(4):
+        res_bad = await api_client.post(
+            "/api/v1/auth/verify-otp",
+            json={"email": temp_reset_user.email, "reset_code": "000000"},
+        )
+        assert res_bad.status_code == 400
+
+    res_fifth = await api_client.post(
+        "/api/v1/auth/verify-otp",
+        json={"email": temp_reset_user.email, "reset_code": "000000"},
+    )
+    assert res_fifth.status_code == 429
+    assert (
+        await redis_service.get_value(f"reset_pw:{temp_reset_user.email}")
+        is None
+    )
+
+    res_after = await api_client.post(
+        "/api/v1/auth/verify-otp",
+        json={"email": temp_reset_user.email, "reset_code": "123456"},
+    )
+    assert res_after.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_reset_password_invalidates_existing_tokens(
+    api_client, temp_reset_user
+):
+    """28. Token cấp trước khi reset-password bị thu hồi (401), token cấp sau dùng được (200)"""
+    from app.core.security import create_access_token
+
+    old_token = create_access_token(
+        {"sub": str(temp_reset_user.user_id), "email": temp_reset_user.email}
+    )
+    await redis_service.set_value(
+        f"reset_verified:{temp_reset_user.email}", "1", expire_seconds=300
+    )
+
+    res_reset = await api_client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "email": temp_reset_user.email,
+            "new_password": "NewPass@123",
+        },
+    )
+    assert res_reset.status_code == 200
+
+    res_old = await api_client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {old_token}"},
+    )
+    assert res_old.status_code == 401
+
+    new_token = create_access_token(
+        {"sub": str(temp_reset_user.user_id), "email": temp_reset_user.email}
+    )
+    res_new = await api_client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {new_token}"},
+    )
+    assert res_new.status_code == 200
+
+
 @pytest.mark.parametrize(
     "bad_pw,expected_status",
     [
         ("Aa1@", 422),
-        ("Aa1@567", 400),
+        ("Aa1@567", 422),
         ("Aa1@" + "a" * 97, 422),
         ("        ", 400),
         ("New Pass@1", 400),
@@ -552,3 +662,105 @@ async def test_api_reset_password_delete_verified_redis_failure_still_succeeds(
     assert temp_reset_user.password_hash == user_service.hash_password(
         "NewPass@123"
     )
+
+
+@pytest.mark.asyncio
+async def test_api_forgot_password_background_smtp_failure_cleans_otp(
+    api_client, temp_reset_user
+):
+    """26. Gửi SMTP trong BackgroundTasks thất bại -> dọn reset_pw để user gửi lại ngay không bị 429"""
+    with patch(
+        "app.services.user_service.send_otp_email",
+        new=AsyncMock(side_effect=RuntimeError("SMTP failed")),
+    ):
+        res1 = await api_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": temp_reset_user.email},
+        )
+    assert res1.status_code == 200
+    assert (
+        await redis_service.get_value(f"reset_pw:{temp_reset_user.email}")
+        is None
+    )
+
+    with patch(
+        "app.services.user_service.send_otp_email", new=AsyncMock()
+    ) as mock_send:
+        res2 = await api_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": temp_reset_user.email},
+        )
+    assert res2.status_code == 200
+    mock_send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_api_verify_otp_max_attempts_invalidates_otp(
+    api_client, temp_reset_user
+):
+    """27. Nhập sai OTP 5 lần -> trả 429 và vô hiệu hóa OTP hiện tại"""
+    await redis_service.set_value(
+        f"reset_pw:{temp_reset_user.email}", "123456", expire_seconds=60
+    )
+
+    for _ in range(4):
+        res_bad = await api_client.post(
+            "/api/v1/auth/verify-otp",
+            json={"email": temp_reset_user.email, "reset_code": "000000"},
+        )
+        assert res_bad.status_code == 400
+
+    res_fifth = await api_client.post(
+        "/api/v1/auth/verify-otp",
+        json={"email": temp_reset_user.email, "reset_code": "000000"},
+    )
+    assert res_fifth.status_code == 429
+    assert (
+        await redis_service.get_value(f"reset_pw:{temp_reset_user.email}")
+        is None
+    )
+
+    res_after = await api_client.post(
+        "/api/v1/auth/verify-otp",
+        json={"email": temp_reset_user.email, "reset_code": "123456"},
+    )
+    assert res_after.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_reset_password_invalidates_existing_tokens(
+    api_client, temp_reset_user
+):
+    """28. Token cấp trước khi reset-password bị thu hồi (401), token cấp sau dùng được (200)"""
+    from app.core.security import create_access_token
+
+    old_token = create_access_token(
+        {"sub": str(temp_reset_user.user_id), "email": temp_reset_user.email}
+    )
+    await redis_service.set_value(
+        f"reset_verified:{temp_reset_user.email}", "1", expire_seconds=300
+    )
+
+    res_reset = await api_client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "email": temp_reset_user.email,
+            "new_password": "NewPass@123",
+        },
+    )
+    assert res_reset.status_code == 200
+
+    res_old = await api_client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {old_token}"},
+    )
+    assert res_old.status_code == 401
+
+    new_token = create_access_token(
+        {"sub": str(temp_reset_user.user_id), "email": temp_reset_user.email}
+    )
+    res_new = await api_client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {new_token}"},
+    )
+    assert res_new.status_code == 200
