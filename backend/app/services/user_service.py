@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import create_access_token, decode_access_token
 from app.core.config import settings
 import hashlib
+import hmac
+import logging
 import re
 import secrets
 import time
@@ -25,6 +27,9 @@ from app.services.email_service import send_otp_email
 from app.services.redis_service import redis_service
 
 from app.models import User
+
+logger = logging.getLogger(__name__)
+MAX_OTP_VERIFY_ATTEMPTS = 5
 
 
 _PASSWORD_RULES = (
@@ -89,8 +94,25 @@ async def register_user(db: AsyncSession, user_in: UserRegisterRequest) -> UserB
     Return:
         - UserBasicOut
     """
+    email_norm = user_in.email.strip().lower()
+    user_name_clean = user_in.user_name.strip()
+
+    if len(user_name_clean) < 2 or len(user_name_clean) > 100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User name phải có từ 2 đến 100 ký tự!",
+        )
+
+    try:
+        validate_password(user_in.password)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
     # 1. Kiem tra email da duoc su dung chua
-    is_exits = await user_repo.check_mail_exits(db, user_in.email)
+    is_exits = await user_repo.check_mail_exits(db, email_norm)
 
     if is_exits:
         raise HTTPException(
@@ -110,7 +132,7 @@ async def register_user(db: AsyncSession, user_in: UserRegisterRequest) -> UserB
 
     # 4. Tao nguoi dung moi trong database
     new_user = await user_repo.create_user(
-        db, user_in.user_name, user_in.email, password_hash, role_id
+        db, user_name_clean, email_norm, password_hash, role_id
     )
 
     # 5. Lay role va danh sach permissions de dong goi UserBasicOut
@@ -243,6 +265,7 @@ async def get_current_user(db: AsyncSession, token: str) -> User:
 
     try:
         is_blacklist = await redis_service.is_token_blacklisted(jti)
+        pw_changed_at = await redis_service.get_user_password_changed_at(sub)
     except (RedisError, OSError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -254,6 +277,17 @@ async def get_current_user(db: AsyncSession, token: str) -> User:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token không hợp lệ hoặc đã hết hạn!",
         )
+
+    if pw_changed_at is not None:
+        token_ts = info_token.get("iat_ns")
+        if token_ts is None:
+            raw_iat = info_token.get("iat")
+            token_ts = int(raw_iat) * 1_000_000_000 if raw_iat is not None else 0
+        if int(token_ts) < pw_changed_at:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token không hợp lệ hoặc đã hết hạn!",
+            )
 
     user = await user_repo.get_user_by_id(db, sub)
     if not user:
@@ -285,6 +319,30 @@ async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
         avatar_url=user.avatar_url,
         created_at=user.created_at,
         role_id=user.role_id,
+        role=RoleOut.model_validate(role_obj) if role_obj else None,
+    )
+
+
+async def update_current_user_profile(
+    db: AsyncSession, token: str, payload: UserProfileUpdate
+) -> UserOut:
+    """
+    Cập nhật thông tin cá nhân của người dùng hiện tại và trả về đầy đủ UserOut kèm role.
+    """
+    current_user = await get_current_user(db, token=token)
+    await user_repo.update_profile_user(
+        db, user_id=current_user.user_id, payload=payload
+    )
+    await db.refresh(current_user)
+    role_obj = await user_repo.get_role_by_id(db, current_user.role_id)
+
+    return UserOut(
+        user_id=current_user.user_id,
+        email=current_user.email,
+        user_name=current_user.user_name,
+        avatar_url=current_user.avatar_url,
+        created_at=current_user.created_at,
+        role_id=current_user.role_id,
         role=RoleOut.model_validate(role_obj) if role_obj else None,
     )
 
@@ -344,9 +402,27 @@ async def change_password(
         token_payload = decode_access_token(token)
         if token_payload and token_payload.get("jti") and token_payload.get("exp"):
             ttl = int(token_payload["exp"] - time.time())
-            await redis_service.add_token_to_blacklist(
-                jti=token_payload["jti"], ttl_seconds=ttl
-            )
+            try:
+                await redis_service.add_token_to_blacklist(
+                    jti=token_payload["jti"], ttl_seconds=ttl
+                )
+            except (RedisError, OSError) as exc:
+                logger.warning("Không thể đưa token vào blacklist khi đổi mật khẩu: %s", exc)
+
+
+async def _send_otp_email_and_cleanup(
+    email: str, otp: str, otp_key: str, attempts_key: str
+) -> None:
+    """Gửi email OTP trong background và dọn key Redis nếu gửi thất bại."""
+    try:
+        await send_otp_email(email, otp)
+    except Exception as exc:
+        logger.warning("Gửi email OTP thất bại cho %s: %s", email, exc)
+        try:
+            await redis_service.delete_key(otp_key)
+            await redis_service.delete_key(attempts_key)
+        except (RedisError, OSError):
+            pass
 
 
 async def request_password_reset(
@@ -363,13 +439,11 @@ async def request_password_reset(
     email_norm = email.strip().lower()
     user = await user_repo.get_user_by_email(db, email_norm)
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Email không tồn tại!",
-        )
+        return None
 
     # kiểm tra request
     otp_key = f"reset_pw:{email_norm}"
+    attempts_key = f"reset_otp_attempts:{email_norm}"
     otp = f"{secrets.randbelow(1_000_000):06d}"
     try:
         if await redis_service.get_value(otp_key):
@@ -378,6 +452,7 @@ async def request_password_reset(
                 detail="Vui lòng đợi 60 giây trước khi gửi lại mã OTP.",
             )
         await redis_service.set_value(otp_key, otp, expire_seconds=60)
+        await redis_service.delete_key(attempts_key)
     except (RedisError, OSError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -385,12 +460,18 @@ async def request_password_reset(
         )
 
     if background_tasks is not None:
-        background_tasks.add_task(send_otp_email, email_norm, otp)
+        background_tasks.add_task(
+            _send_otp_email_and_cleanup, email_norm, otp, otp_key, attempts_key
+        )
     else:
         try:
             await send_otp_email(email_norm, otp)
         except Exception:
-            await redis_service.delete_key(otp_key)
+            try:
+                await redis_service.delete_key(otp_key)
+                await redis_service.delete_key(attempts_key)
+            except (RedisError, OSError):
+                pass
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Không thể gửi email xác thực, vui lòng kiểm tra cấu hình SMTP.",
@@ -437,14 +518,25 @@ async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> Non
         db, user.user_id, hash_password(payload.new_password)
     )
     try:
+        await redis_service.set_user_password_changed_at(
+            user.user_id,
+            time.time_ns(),
+            ttl_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        )
+    except (RedisError, OSError):
+        pass
+    try:
         await redis_service.delete_key(verified_key)
     except (RedisError, OSError):
         pass
 
 
-async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
+async def verify_otp(
+    payload: VerifyOTPRequest, db: AsyncSession | None = None
+) -> bool:
     email_raw = payload.email.strip().lower()
     otp_key = f"reset_pw:{email_raw}"
+    attempts_key = f"reset_otp_attempts:{email_raw}"
 
     try:
         otp = await redis_service.get_value(otp_key)
@@ -460,7 +552,23 @@ async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
             detail="Mã xác thực không đúng hoặc đã hết hạn!",
         )
 
-    if otp != payload.reset_code.strip():
+    if not hmac.compare_digest(otp, payload.reset_code.strip()):
+        try:
+            attempts = await redis_service.incr_with_ttl(
+                attempts_key, expire_seconds=60
+            )
+            if attempts >= MAX_OTP_VERIFY_ATTEMPTS:
+                await redis_service.delete_key(otp_key)
+                await redis_service.delete_key(attempts_key)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Bạn đã nhập sai mã OTP quá số lần cho phép. Vui lòng yêu cầu mã OTP mới!",
+                )
+        except (RedisError, OSError):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau",
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Mã xác thực không chính xác!",
@@ -471,6 +579,7 @@ async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
             f"reset_verified:{email_raw}", "1", expire_seconds=60
         )
         await redis_service.delete_key(otp_key)
+        await redis_service.delete_key(attempts_key)
     except (RedisError, OSError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -480,9 +589,11 @@ async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession) -> bool:
     return True
 
 # thay đổi quyền của người dùng khác
-async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: str):
+async def update_user_role(
+    user_id: int, role_id: int, db: AsyncSession, token: str
+) -> UserOut:
     """
-    Thay đổi quyền của người dùng(ADMIN)
+    Thay đổi quyền của người dùng (ADMIN)
 
     Args:
         user_id (int): user_id của người cần được thay đổi
@@ -494,10 +605,16 @@ async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: 
     current_user = await get_current_user(db, token)
     role = await user_repo.get_role_by_id(db, current_user.role_id)
 
-    if not role or role.role_name != "ADMIN":
+    if not role or not role.is_active or role.role_name.upper() != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ ADMIN mới có quyền thay đổi vai trò của người dùng khác.",
+        )
+
+    if user_id == current_user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể tự thay đổi vai trò của chính mình!",
         )
 
     # kiểm tra user có tồn tại hay không
@@ -516,8 +633,22 @@ async def update_user_role(user_id: int, role_id: int, db: AsyncSession, token: 
             detail="Vai trò không tồn tại!",
         )
 
+    if not target_role.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể gán vai trò đã bị vô hiệu hóa!",
+        )
+
     # gán lại role id cho người dùng đó
     await user_repo.update_role_user(db, user_id, role_id)
     await db.refresh(user)
-    
-    return user
+
+    return UserOut(
+        user_id=user.user_id,
+        email=user.email,
+        user_name=user.user_name,
+        avatar_url=user.avatar_url,
+        created_at=user.created_at,
+        role_id=user.role_id,
+        role=RoleOut.model_validate(target_role),
+    )

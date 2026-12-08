@@ -148,23 +148,18 @@ async def rollback_role(
     summary="Xem quyền hạn của vai trò",
     description="Lấy danh sách các quyền hạn được gán cho một vai trò",
 )
-async def get_role_permissions(role_id: int):
-    # TODO: Truy vấn quan hệ ROLE_PERMISSION từ DB
+async def get_role_permissions(
+    role_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    role_with_permissions = await role_service.get_role_permission(
+        db, token=credentials.credentials, role_id=role_id
+    )
     return ResponseEnvelope(
         success=True,
         message="Lấy danh sách quyền hạn của vai trò thành công",
-        data=RoleWithPermissionsOut(
-            role_id=role_id,
-            role_name="ADMIN",
-            description="Quản trị viên",
-            permissions=[
-                PermissionOut(
-                    permission_id=1,
-                    permission_name="MANAGE_ALL",
-                    description="Toàn quyền hệ thống",
-                )
-            ],
-        ),
+        data=role_with_permissions,
     )
 
 
@@ -174,20 +169,45 @@ async def get_role_permissions(role_id: int):
     summary="Gán quyền hạn cho vai trò",
     description="Cập nhật danh sách quyền hạn cho một vai trò",
 )
-async def assign_role_permissions(role_id: int, payload: RolePermissionsAssignRequest):
-    # TODO: Cập nhật các bản ghi trong ROLE_PERMISSION
+async def assign_role_permissions(
+    role_id: int,
+    payload: RolePermissionsAssignRequest,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    role_with_permissions = await role_service.assign_role_permissions(
+        db, token=credentials.credentials, role_id=role_id, payload=payload
+    )
     return ResponseEnvelope(
         success=True,
         message="Cập nhật danh sách quyền hạn cho vai trò thành công",
-        data=RoleWithPermissionsOut(
-            role_id=role_id,
-            role_name="ROLE_UPDATED",
-            description=None,
-            permissions=[
-                PermissionOut(
-                    permission_id=pid, permission_name=f"PERM_{pid}", description=None
-                )
-                for pid in payload.permission_ids
-            ],
-        ),
+        data=role_with_permissions,
     )
+
+
+@router.delete(
+    "/{role_id}/permissions/{permission_id}",
+    response_model=ResponseEnvelope[None],
+    summary="Gỡ một quyền hạn khỏi vai trò",
+    description="Xóa một quyền hạn cụ thể khỏi vai trò (ADMIN)",
+)
+async def remove_role_permission(
+    role_id: int,
+    permission_id: int,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    await role_service.remove_role_permission(
+        db,
+        token=credentials.credentials,
+        role_id=role_id,
+        permission_id=permission_id,
+    )
+    return ResponseEnvelope(
+        success=True,
+        message=f"Đã gỡ quyền hạn ID {permission_id} khỏi vai trò ID {role_id}",
+        data=None,
+    )
+
+# nhóm phân cho role permission
+# @rou

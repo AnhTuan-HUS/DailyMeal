@@ -45,7 +45,7 @@ class UserProfileUpdate(BaseModel):
 
 
 class UserRoleUpdate(BaseModel):
-    role_id: int = Field(..., description="ID vai trò mới cần gán cho người dùng")
+    role_id: int = Field(..., gt=0, description="ID vai trò mới cần gán cho người dùng")
 
 
 # du lieu cuar nguoi dung

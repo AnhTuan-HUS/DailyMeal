@@ -1,4 +1,5 @@
 import jwt
+import time
 from datetime import datetime, timedelta, timezone
 from app.core.config import settings
 from typing import Optional
@@ -17,12 +18,19 @@ def create_access_token(data: dict) -> str:
     """
     to_encode = data.copy()
 
-    expire = datetime.now(timezone.utc) + timedelta(
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
-    to_encode.update({"exp": expire})
-    to_encode.update({"jti": uuid.uuid4().hex})  # thêm trường dữ liệu
+    to_encode.update(
+        {
+            "iat": now,
+            "iat_ns": time.time_ns(),
+            "exp": expire,
+            "jti": uuid.uuid4().hex,
+        }
+    )
 
     encode_jwt = jwt.encode(
         to_encode, key=settings.SECRET_KEY, algorithm=settings.ALGORITHM
