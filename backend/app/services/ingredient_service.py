@@ -300,6 +300,12 @@ async def delete_ingredient(db: AsyncSession, ingredient_id: int) -> None:
             detail=f"Không tìm thấy nguyên liệu với ID {ingredient_id}",
         )
 
+    if await ingredient_repo.is_used_in_any_recipe(db, ingredient_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Không thể xóa nguyên liệu này vì đang được sử dụng trong công thức món ăn",
+        )
+
     try:
         await ingredient_repo.delete_ingredient(db, ingredient)
         await db.commit()

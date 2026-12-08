@@ -104,11 +104,11 @@ class Ingredient(Base):
     description = Column(Text, nullable=True)
     image_url = Column(Text, nullable=True)
 
-    recipes = relationship("RecipeIngredient", back_populates="ingredient")
-    nutrients = relationship("IngredientNutrient", back_populates="ingredient", cascade="all, delete-orphan")
-    available_in = relationship("AvailableIngredient", back_populates="ingredient", cascade="all, delete-orphan")
-    in_shopping_lists = relationship("ShoppingListItem", back_populates="ingredient", cascade="all, delete-orphan")
-    restrictions = relationship("ProfileIngredientRestriction", back_populates="ingredient", cascade="all, delete-orphan")
+    recipes = relationship("RecipeIngredient", back_populates="ingredient", passive_deletes=True)
+    nutrients = relationship("IngredientNutrient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
+    available_in = relationship("AvailableIngredient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
+    in_shopping_lists = relationship("ShoppingListItem", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
+    restrictions = relationship("ProfileIngredientRestriction", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
 
     __table_args__ = (
         CheckConstraint("waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0", name="chk_ingredient_waste_rate"),
