@@ -230,30 +230,35 @@ async def update_ingredient(
             detail=f"Không tìm thấy nguyên liệu với ID {ingredient_id}",
         )
 
-    if payload.code is not None:
-        normalized_code = payload.code.strip().upper()
-        if normalized_code != ingredient.code:
-            if await ingredient_repo.exists_by_code(
-                db, normalized_code, exclude_ingredient_id=ingredient_id
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Mã nguyên liệu '{normalized_code}' đã được sử dụng",
-                )
-            ingredient.code = normalized_code
+    update_fields = payload.model_dump(exclude_unset=True, exclude={"nutrients"})
+    non_nullable_fields = {
+        "code",
+        "ingredient_name",
+        "food_group",
+        "market_stall",
+        "waste_rate_percent",
+    }
 
-    if payload.ingredient_name is not None:
-        ingredient.ingredient_name = payload.ingredient_name.strip()
-    if payload.food_group is not None:
-        ingredient.food_group = payload.food_group.strip()
-    if payload.market_stall is not None:
-        ingredient.market_stall = payload.market_stall.strip()
-    if payload.waste_rate_percent is not None:
-        ingredient.waste_rate_percent = payload.waste_rate_percent
-    if payload.description is not None:
-        ingredient.description = payload.description
-    if payload.image_url is not None:
-        ingredient.image_url = payload.image_url
+    for field_name, value in update_fields.items():
+        if field_name in non_nullable_fields and value is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Trường '{field_name}' không được phép nhận giá trị null",
+            )
+
+        if field_name == "code":
+            normalized_code = value.strip().upper()
+            if normalized_code != ingredient.code:
+                if await ingredient_repo.exists_by_code(
+                    db, normalized_code, exclude_ingredient_id=ingredient_id
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Mã nguyên liệu '{normalized_code}' đã được sử dụng",
+                    )
+                ingredient.code = normalized_code
+        else:
+            setattr(ingredient, field_name, value)
 
     if payload.nutrients is not None:
         await validate_nutrients(db, payload.nutrients)
