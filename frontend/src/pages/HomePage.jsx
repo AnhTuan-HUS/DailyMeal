@@ -1,26 +1,51 @@
-import { useState } from 'react'
+/**
+ * @file pages/HomePage.jsx
+ * @description Trang chủ tổng quan (Dashboard Home Page) của ứng dụng DailyMeal.
+ * Đồng bộ dữ liệu thời gian thực từ `AppContext`: thực đơn tuần thực tế (`weekPlan`), ngày tháng hiện tại,
+ * danh sách đi chợ với ngân sách động (`calculateGroceryBudget`) và hồ sơ khẩu vị gia đình.
+ */
+import { useState, useMemo } from 'react'
 import { dishes } from '@/data/dishes'
 import { roleOf, prefLabel } from '../utils/family'
+import { getCurrentWeekDates } from '@/utils/date'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import RecipeCard from '@/components/recipe/RecipeCard'
+import dishFallback from '@/assets/dish-fallback.svg'
 
-const DAYS = [
-  ['T2', '21'], ['T3', '22'], ['T4', '23'],
-  ['T5', '24'], ['T6', '25'], ['T7', '26'], ['CN', '27'],
-]
+const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-const TODAY_MEALS = [
-  { label: 'Bữa sáng', dish: dishes[6], time: '20 phút' },
-  { label: 'Bữa trưa', dish: dishes[0], time: '45 phút' },
-  { label: 'Bữa tối',  dish: dishes[1], time: '30 phút' },
-]
+const findDish = id => dishes.find(d => d.id === id) || dishes[0]
 
+/**
+ * Hiển thị Trang chủ tổng quan kết nối tới các phân hệ Khám phá, Thực đơn, Đi chợ, Vào bếp và Gia đình.
+ *
+ * Đầu vào:
+ *   props ({ onNavigate: (page: string, query?: string) => void, onShowRecipe: (dishId: number) => void })
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function HomePage({ onNavigate, onShowRecipe }) {
   const toast = useToast()
-  const { ingredients, checked, checkIngredient, members } = useApp()
-  const [activeDay, setActiveDay] = useState(2)
+  const { ingredients, checked, checkIngredient, members, weekPlan } = useApp()
+  const dates = useMemo(() => getCurrentWeekDates(), [])
+  const [activeDay, setActiveDay] = useState(() => {
+    const dow = new Date().getDay()
+    return dow === 0 ? 6 : dow - 1
+  })
   const [heroQuery, setHeroQuery] = useState('')
+
+  const safeWeekPlan = Array.isArray(weekPlan) ? weekPlan : []
+  const selectedDayPlan = safeWeekPlan[activeDay] || safeWeekPlan[0] || {
+    breakfast: dishes[0]?.id,
+    lunch: dishes[1]?.id || dishes[0]?.id,
+    dinner: dishes[2]?.id || dishes[0]?.id,
+  }
+  const dayMeals = [
+    { label: 'Bữa sáng', dish: findDish(selectedDayPlan?.breakfast) },
+    { label: 'Bữa trưa', dish: findDish(selectedDayPlan?.lunch) },
+    { label: 'Bữa tối',  dish: findDish(selectedDayPlan?.dinner) },
+  ]
 
   function handleHeroSearch(e) {
     e.preventDefault()
@@ -102,39 +127,40 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
 
         {/* Right: sidebar panels */}
         <aside className="side-stack">
-          {/* Week plan panel */}
+          {/* Week plan panel — Đồng bộ thời gian thực với trang Lên thực đơn */}
           <div className="panel">
             <div className="section-head">
               <div>
                 <h3>Thực đơn tuần này</h3>
-                <p>21/04 – 27/04 · Gợi ý cân bằng dinh dưỡng</p>
+                <p>{dates[0]} – {dates[6]} · Gợi ý cân bằng dinh dưỡng</p>
               </div>
               <button className="text-link" onClick={() => onNavigate('plan')}>Chi tiết →</button>
             </div>
             <div className="week-strip">
-              {DAYS.map(([label, date], i) => (
+              {SHORT_DAYS.map((label, i) => (
                 <button
                   key={i}
                   className={`day${activeDay === i ? ' active' : ''}`}
-                  onClick={() => {
-                    setActiveDay(i)
-                    toast(`Đã chọn ngày ${label} ${date}/04`)
-                  }}
+                  onClick={() => setActiveDay(i)}
                 >
                   <b>{label}</b>
-                  {date}/04
+                  {dates[i]}
                 </button>
               ))}
             </div>
-            {/* Today's meals */}
+            {/* Bữa ăn thực tế của ngày đang chọn */}
             <div>
-              {TODAY_MEALS.map((m, i) => (
+              {dayMeals.map((m, i) => (
                 <div className="meal-row" key={i}>
-                  <img src={m.dish.img} alt={m.dish.name} />
+                  <img
+                    src={m.dish.img}
+                    alt={m.dish.name}
+                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                  />
                   <div className="meal-info">
                     <small>{m.label}</small>
                     <strong>{m.dish.name}</strong>
-                    <span>◷ {m.time}</span>
+                    <span>◷ {m.dish.time} phút · {m.dish.cal}</span>
                   </div>
                   <button className="mini-btn" onClick={() => onShowRecipe(m.dish.id)}>
                     Chi tiết
@@ -163,29 +189,33 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <div className="section-head">
             <div>
               <h3 id="shopping-heading">Danh sách đi chợ</h3>
-              <p>Nguyên liệu cho thực đơn sắp tới</p>
+              <p>Nguyên liệu cần chuẩn bị ({ingredients.length - checked.size}/{ingredients.length} món chưa mua)</p>
             </div>
             <button className="text-link" onClick={() => onNavigate('shopping')}>Mở danh sách →</button>
           </div>
           <div className="shopping-list">
-            {ingredients.slice(0, 6).map((item, i) => (
-              <label key={i} className="shop-item">
-                <input
-                  type="checkbox"
-                  checked={checked.has(i)}
-                  onChange={e => checkIngredient(i, e.target.checked)}
-                />
-                <span style={checked.has(i) ? { textDecoration: 'line-through', color: 'var(--muted)' } : {}}>
-                  {item[0]}
-                </span>
-                <span className="qty">{item[1]}</span>
-              </label>
-            ))}
+            {ingredients.length === 0 ? (
+              <p className="empty-state" style={{ padding: '14px 0' }}>Giỏ đi chợ đang trống.</p>
+            ) : (
+              ingredients.slice(0, 6).map((item, i) => (
+                <label key={i} className="shop-item">
+                  <input
+                    type="checkbox"
+                    checked={checked.has(i)}
+                    onChange={e => checkIngredient(i, e.target.checked)}
+                  />
+                  <span style={checked.has(i) ? { textDecoration: 'line-through', color: 'var(--muted)' } : {}}>
+                    {item[0]}
+                  </span>
+                  <span className="qty">{item[1]}</span>
+                </label>
+              ))
+            )}
           </div>
           <div className="budget">
             <div>
-              <small>Chi phí dự kiến</small>
-              <strong>135.000đ</strong>
+              <small>Tiến độ chuẩn bị</small>
+              <strong>Đã mua {checked.size}/{ingredients.length} món</strong>
             </div>
             <button className="primary" onClick={() => onNavigate('shopping')}>Đi chợ ngay →</button>
           </div>
@@ -218,15 +248,27 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       {/* ── Footer ── */}
       <footer className="footer">
         <div>
-          <b>DailyMeal</b>
-          <div style={{ marginTop: 5 }}>Bữa cơm ngon, hạnh phúc hơn.</div>
+          <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 700, color: 'var(--wine)' }}>DailyMeal</div>
+          <div style={{ fontSize: 12, marginTop: 4 }}>Trợ lý lập mâm cơm gia đình Việt & Đi chợ thông minh.</div>
         </div>
-        <div>
-          Hướng dẫn sử dụng&nbsp;&nbsp;·&nbsp;&nbsp;Quyền riêng tư&nbsp;&nbsp;·&nbsp;&nbsp;Liên hệ
-          <br />
-          <span style={{ display: 'inline-block', marginTop: 8 }}>
-            © 2026 DailyMeal. Tất cả quyền được bảo lưu.
-          </span>
+        <div style={{ display: 'flex', gap: 14, fontSize: 12.5, alignItems: 'center' }}>
+          <button type="button" className="link-btn" onClick={() => onNavigate('guide')}>Hướng dẫn sử dụng</button>
+          <span>·</span>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => toast('Bảo mật: Dữ liệu thực đơn & khẩu vị gia đình của bạn được bảo vệ an toàn.')}
+          >
+            Quyền riêng tư
+          </button>
+          <span>·</span>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => toast('Hotline hỗ trợ: 1900 8888 • Email: hotro@dailymeal.vn')}
+          >
+            Liên hệ
+          </button>
         </div>
       </footer>
     </section>

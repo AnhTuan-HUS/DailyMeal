@@ -1,6 +1,14 @@
+/**
+ * @file pages/CookPage.jsx
+ * @description Trang Cùng vào bếp (Hands-free Cooking Companion Page) gồm 3 chế độ hỗ trợ nấu nướng:
+ *   1. Nấu theo món & Bộ đếm hẹn giờ đếm ngược (Timer).
+ *   2. Điều phối song song 2 bếp hoàn thành mâm cơm trong 30 phút.
+ *   3. Cẩm nang cứu món lỡ tay (quá mặn, quá cay, cháy nồi...) & bảng quy đổi đơn vị dân dã.
+ */
 import { useState, useEffect, useRef } from 'react'
 import { dishes } from '@/data/dishes'
 import { useToast } from '@/context/ToastContext'
+import dishFallback from '@/assets/dish-fallback.svg'
 
 // Danh mục cẩm nang cứu món
 const RESCUE_TIPS = [
@@ -82,13 +90,24 @@ const UNIT_CONVERSIONS = [
   { name: '1 Nhúm gia vị', value: '~1 – 2 gram', note: 'Kẹp giữa 2 đầu ngón tay' },
 ]
 
+/**
+ * Hiển thị không gian hướng dẫn nấu ăn từng bước kèm bộ hẹn giờ và chế độ phóng to chữ rảnh tay (`isLargeText`).
+ *
+ * Đầu vào:
+ *   props ({ activeRecipeId?: number | null, onShowRecipe?: (dishId: number) => void }):
+ *     - activeRecipeId: ID món ăn được truyền sang khi người dùng bấm "Xem công thức" từ trang khác.
+ *     - onShowRecipe: Hàm đồng bộ lại món đang chọn lên component cha.
+ * Đầu ra:
+ *   JSX.Element
+ */
 export default function CookPage({ activeRecipeId, onShowRecipe }) {
   const toast = useToast()
 
   // Chế độ xem: 'recipe' (Chi tiết công thức & Timer), 'timeline' (2 bếp 30p), 'rescue' (Cứu món)
   const [activeTab, setActiveTab] = useState('recipe')
 
-  // Món đang chọn nấu
+  // Món đang chọn nấu (đồng bộ trực tiếp khi prop activeRecipeId thay đổi mà không cần setState trong useEffect)
+  const [prevActiveId, setPrevActiveId] = useState(activeRecipeId)
   const [selectedDishId, setSelectedDishId] = useState(activeRecipeId || dishes[0].id)
   const selectedDish = dishes.find(d => d.id === selectedDishId) || dishes[0]
 
@@ -103,16 +122,14 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
   // Chế độ chữ lớn (Hands-free view)
   const [isLargeText, setIsLargeText] = useState(false)
 
-  // Đồng bộ khi prop activeRecipeId thay đổi từ ngoài
-  useEffect(() => {
-    if (activeRecipeId) {
-      setSelectedDishId(activeRecipeId)
-      const d = dishes.find(item => item.id === activeRecipeId)
-      if (d) setTimerSeconds(d.time * 60)
-      setDoneSteps({})
-      setIsTimerRunning(false)
-    }
-  }, [activeRecipeId])
+  if (activeRecipeId && activeRecipeId !== prevActiveId) {
+    setPrevActiveId(activeRecipeId)
+    setSelectedDishId(activeRecipeId)
+    const d = dishes.find(item => item.id === activeRecipeId)
+    if (d) setTimerSeconds(d.time * 60)
+    setDoneSteps({})
+    setIsTimerRunning(false)
+  }
 
   // Xử lý Timer chạy từng giây
   useEffect(() => {
@@ -236,7 +253,12 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
             {/* Cột trái: Thông tin món & Timer */}
             <div className="cook-left-col">
               <div className="cook-media-wrap">
-                <img src={selectedDish.img} alt={selectedDish.name} className="cook-dish-img" />
+                <img
+                  src={selectedDish.img}
+                  alt={selectedDish.name}
+                  className="cook-dish-img"
+                  onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                />
                 <span className="cook-cat-pill">{selectedDish.category}</span>
               </div>
 

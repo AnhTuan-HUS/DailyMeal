@@ -1,7 +1,14 @@
+/**
+ * @file pages/ShoppingPage.jsx
+ * @description Trang Đi chợ thông minh (Smart Grocery List Page) gom nhóm nguyên liệu theo 5 quầy chợ.
+ * Kết nối trực tiếp với Backend API (`GET /api/v1/ingredients`) để gợi ý tìm kiếm Autocomplete từ 481 nguyên liệu
+ * thực tế trong PostgreSQL, tự động phân quầy (`market_stall`) và hỗ trợ gạch bớt thực phẩm sẵn có trong tủ lạnh.
+ */
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { groupByStall } from '@/utils/groceryStalls'
+import { ingredientsApi } from '@/services'
 
 const STALL_ACCENT = {
   meat:   { bg: '#fdf3ef', dot: '#c45b3d', name: 'Thịt & Cá' },
@@ -11,10 +18,18 @@ const STALL_ACCENT = {
   other:  { bg: '#f7f6f4', dot: '#8a817c', name: 'Khác' },
 }
 
+/**
+ * Hiển thị trang Đi chợ gồm thanh tiến độ mua sắm, ô tìm kiếm nguyên liệu có Autocomplete API,
+ * danh sách 5 quầy chợ và thẻ "Cứu tủ lạnh".
+ *
+ * Đầu vào: Không có (lấy state giỏ đi chợ từ `useApp()`).
+ * Đầu ra: JSX.Element
+ */
 export default function ShoppingPage() {
   const toast  = useToast()
   const { ingredients, checked, checkIngredient, addIngredient, removeIngredient, clearChecked } = useApp()
   const inputRef = useRef()
+  const suggestBoxRef = useRef(null)
 
   const stalls = groupByStall(ingredients)
   const total  = ingredients.length
@@ -22,16 +37,80 @@ export default function ShoppingPage() {
   const pct    = total > 0 ? Math.round((bought / total) * 100) : 0
   const [fridgeInput, setFridgeInput] = useState('')
 
+  // State cho ô tìm kiếm nguyên liệu kết nối trực tiếp API GET /api/v1/ingredients
+  const [searchText, setSearchText] = useState('')
+  const [suggestions, setSuggestions] = useState([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+
+  useEffect(() => {
+    const keyword = searchText.trim()
+    if (!keyword) {
+      setSuggestions([])
+      return
+    }
+    let active = true
+    const timer = setTimeout(() => {
+      ingredientsApi
+        .list({ q: keyword, limit: 6 })
+        .then(({ items }) => {
+          if (active) setSuggestions(items || [])
+        })
+        .catch(() => {
+          if (active) setSuggestions([])
+        })
+    }, 220)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [searchText])
+
+  // Đóng dropdown gợi ý khi bấm ra ngoài
+  useEffect(() => {
+    function onDocClick(e) {
+      if (suggestBoxRef.current && !suggestBoxRef.current.contains(e.target)) {
+        setShowSuggestions(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [])
+
+  /**
+   * Thêm nguyên liệu đang gõ vào giỏ đi chợ (nếu trùng khớp với kết quả gợi ý từ Backend thì gắn luôn `market_stall`).
+   *
+   * Đầu vào: Không có.
+   * Đầu ra: void
+   */
   function handleAdd() {
-    const val = inputRef.current.value.trim()
+    const val = searchText.trim()
     if (!val) { toast('Nhập tên nguyên liệu trước nhé'); return }
-    addIngredient(val)
-    inputRef.current.value = ''
-    inputRef.current.focus()
+    // Nếu khớp với nguyên liệu trong CSDL Backend -> lấy luôn market_stall chuẩn
+    const matched = suggestions.find(s => s.ingredient_name.toLowerCase() === val.toLowerCase())
+    addIngredient(matched ? matched.ingredient_name : val, '1 phần', matched?.market_stall)
+    setSearchText('')
+    setSuggestions([])
+    setShowSuggestions(false)
+    inputRef.current?.focus()
+  }
+
+  /**
+   * Xử lý khi người dùng chọn trực tiếp một nguyên liệu từ dropdown gợi ý của Backend API.
+   *
+   * Đầu vào: item ({ ingredient_id: number, ingredient_name: string, market_stall: string }) — Nguyên liệu từ PostgreSQL.
+   * Đầu ra: void
+   */
+  function handlePickSuggestion(item) {
+    addIngredient(item.ingredient_name, '100g', item.market_stall)
+    toast(`Đã thêm "${item.ingredient_name}" (${item.market_stall})`)
+    setSearchText('')
+    setSuggestions([])
+    setShowSuggestions(false)
   }
 
   function handleKeyDown(e) {
     if (e.key === 'Enter') handleAdd()
+    if (e.key === 'Escape') setShowSuggestions(false)
   }
 
   function handleFridgeCheck(e) {
@@ -79,11 +158,17 @@ export default function ShoppingPage() {
         </div>
       </div>
 
-      {/* Ô thêm nguyên liệu */}
-      <div className="shop-add-row">
+      {/* Ô thêm nguyên liệu — Có Autocomplete gọi API /api/v1/ingredients */}
+      <div className="shop-add-row" ref={suggestBoxRef} style={{ position: 'relative' }}>
         <input
           ref={inputRef}
           className="shop-input"
+          value={searchText}
+          onChange={e => {
+            setSearchText(e.target.value)
+            setShowSuggestions(true)
+          }}
+          onFocus={() => setShowSuggestions(true)}
           placeholder="Thêm nguyên liệu, ví dụ: thịt ba chỉ, cà chua, hành lá..."
           onKeyDown={handleKeyDown}
           autoComplete="off"
@@ -91,6 +176,25 @@ export default function ShoppingPage() {
         <button className="btn-add" onClick={handleAdd}>+ Thêm</button>
         {bought > 0 && (
           <button className="btn-clear" onClick={clearChecked}>Xóa đã mua</button>
+        )}
+
+        {showSuggestions && suggestions.length > 0 && (
+          <ul className="shop-suggest-dropdown" role="listbox">
+            {suggestions.map(item => (
+              <li
+                key={item.ingredient_id}
+                role="option"
+                className="shop-suggest-item"
+                onClick={() => handlePickSuggestion(item)}
+              >
+                <div className="shop-suggest-main">
+                  <strong>{item.ingredient_name}</strong>
+                  <span className="shop-suggest-group">{item.food_group}</span>
+                </div>
+                <span className="shop-suggest-stall">{item.market_stall}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

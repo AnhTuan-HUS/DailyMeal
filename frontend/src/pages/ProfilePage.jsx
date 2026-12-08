@@ -1,3 +1,9 @@
+/**
+ * @file pages/ProfilePage.jsx
+ * @description Trang Hồ sơ cá nhân & Bảo mật mật khẩu (User Profile & Password Page).
+ * Cho phép tải ảnh đại diện mới (kiểm tra định dạng ảnh & dung lượng <= 3MB), cập nhật họ tên hiển thị,
+ * đổi mật khẩu có kiểm tra độ mạnh (`validateStrongPassword`) và mở luồng Quên mật khẩu OTP.
+ */
 import { useRef, useState } from 'react'
 import { Camera, Check, Eye, EyeOff, Lock, User } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -6,8 +12,14 @@ import { authApi, PASSWORD_HINT, validateStrongPassword } from '@/services/authA
 import { getInitials } from '@/utils/user'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
 
-export default function ProfilePage() {
-  const { user, refreshUser } = useAuth()
+/**
+ * Hiển thị thẻ Hero thông tin người dùng và lưới 2 biểu mẫu: Thông tin cơ bản & Đổi mật khẩu.
+ *
+ * Đầu vào: Không có (lấy `user` và `refreshUser` trực tiếp từ `useAuth()`).
+ * Đầu ra: JSX.Element
+ */
+export default function ProfilePage({ onNavigate }) {
+  const { user, refreshUser, logout, openAuth } = useAuth()
   const toast = useToast()
   const fileInputRef = useRef(null)
 
@@ -24,11 +36,12 @@ export default function ProfilePage() {
     if (!loadingAvatar) fileInputRef.current?.click()
   }
 
-  function handleAvatarFileChange(e) {
+  async function handleAvatarFileChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
+    const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       toast('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP)')
       e.target.value = ''
       return
@@ -40,24 +53,16 @@ export default function ProfilePage() {
     }
 
     setLoadingAvatar(true)
-    const reader = new FileReader()
-    reader.onload = async () => {
-      try {
-        await authApi.updateProfile(user.id, { avatarUrl: String(reader.result || '') })
-        refreshUser()
-        toast('Đã cập nhật ảnh đại diện thành công!')
-      } catch (ex) {
-        toast(ex.message || 'Không thể tải ảnh đại diện lên')
-      } finally {
-        setLoadingAvatar(false)
-        e.target.value = ''
-      }
-    }
-    reader.onerror = () => {
+    try {
+      await authApi.uploadAvatar(file)
+      await refreshUser()
+      toast('Đã cập nhật ảnh đại diện thành công!')
+    } catch (ex) {
+      toast(ex.message || 'Không thể tải ảnh đại diện lên máy chủ')
+    } finally {
       setLoadingAvatar(false)
-      toast('Không thể đọc tệp ảnh, vui lòng thử lại')
+      e.target.value = ''
     }
-    reader.readAsDataURL(file)
   }
 
   async function saveProfile(e) {
@@ -71,7 +76,7 @@ export default function ProfilePage() {
     try {
       await authApi.updateProfile(user.id, { fullName: cleanedName })
       setName(cleanedName)
-      refreshUser()
+      await refreshUser()
       setErr(x => ({ ...x, profile: '' }))
       toast('Đã cập nhật thông tin cá nhân thành công!')
     } catch (ex) {
@@ -84,7 +89,7 @@ export default function ProfilePage() {
   function handleNewPwChange(val) {
     setPw(p => ({ ...p, newPassword: val }))
     if (err.newPassword || err.pwForm) {
-      const msg = val.trim() ? validateStrongPassword(val) : ''
+      const msg = val ? validateStrongPassword(val) : ''
       setErr(x => ({ ...x, newPassword: msg, pwForm: '' }))
     }
   }
@@ -97,34 +102,34 @@ export default function ProfilePage() {
 
   function handleConfirmBlur() {
     if (!pw.confirm) return
-    const cleanedNew = pw.newPassword.trim()
-    const cleanedConfirm = pw.confirm.trim()
     setErr(x => ({
       ...x,
-      confirm: cleanedNew !== cleanedConfirm ? 'Mật khẩu xác nhận không khớp' : '',
+      confirm: pw.newPassword !== pw.confirm ? 'Mật khẩu xác nhận không khớp' : '',
     }))
   }
 
   async function savePassword(e) {
     e.preventDefault()
-    const cleanedOld = pw.oldPassword.trim()
-    const cleanedNew = pw.newPassword.trim()
-    const cleanedConfirm = pw.confirm.trim()
+    const rawOld = pw.oldPassword
+    const rawNew = pw.newPassword
+    const rawConfirm = pw.confirm
 
     const nextErr = { oldPassword: '', newPassword: '', confirm: '', pwForm: '' }
 
-    if (!cleanedOld) {
+    if (!rawOld) {
       nextErr.oldPassword = 'Vui lòng nhập mật khẩu hiện tại'
     }
 
-    const strongErr = validateStrongPassword(cleanedNew)
+    const strongErr = validateStrongPassword(rawNew)
     if (strongErr) {
       nextErr.newPassword = strongErr
+    } else if (rawOld && rawNew === rawOld) {
+      nextErr.newPassword = 'Mật khẩu mới không được trùng với mật khẩu cũ!'
     }
 
-    if (!cleanedConfirm) {
+    if (!rawConfirm) {
       nextErr.confirm = 'Vui lòng nhập lại mật khẩu mới để xác nhận'
-    } else if (cleanedNew !== cleanedConfirm) {
+    } else if (rawNew !== rawConfirm) {
       nextErr.confirm = 'Mật khẩu xác nhận không khớp'
     }
 
@@ -136,16 +141,21 @@ export default function ProfilePage() {
     setLoadingPw(true)
     try {
       await authApi.changePassword(user.id, {
-        oldPassword: cleanedOld,
-        newPassword: cleanedNew,
+        oldPassword: rawOld,
+        newPassword: rawNew,
       })
       setPw({ oldPassword: '', newPassword: '', confirm: '' })
       setErr(x => ({ ...x, oldPassword: '', newPassword: '', confirm: '', pwForm: '' }))
-      toast('Đã thay đổi mật khẩu thành công!')
+      onNavigate?.('home')
+      await logout()
+      openAuth('login')
+      toast('Đã đổi mật khẩu thành công! Vui lòng đăng nhập lại.')
     } catch (ex) {
       const message = ex.message || 'Không thể đổi mật khẩu'
-      if (message.includes('hiện tại')) {
+      if (message.includes('hiện tại') || message.includes('không chính xác')) {
         setErr(x => ({ ...x, oldPassword: message, pwForm: '' }))
+      } else if (message.includes('trùng với mật khẩu cũ')) {
+        setErr(x => ({ ...x, newPassword: message, pwForm: '' }))
       } else {
         setErr(x => ({ ...x, pwForm: message }))
       }
@@ -333,7 +343,7 @@ export default function ProfilePage() {
                   className={err.newPassword ? 'is-invalid' : ''}
                   placeholder="Nhập mật khẩu mới"
                   minLength={8}
-                  maxLength={32}
+                  maxLength={100}
                   value={pw.newPassword}
                   onChange={e => handleNewPwChange(e.target.value)}
                   onBlur={handleNewPwBlur}
@@ -366,7 +376,7 @@ export default function ProfilePage() {
                   className={err.confirm ? 'is-invalid' : ''}
                   placeholder="Nhập lại mật khẩu mới"
                   minLength={8}
-                  maxLength={32}
+                  maxLength={100}
                   value={pw.confirm}
                   onChange={e => {
                     setPw(p => ({ ...p, confirm: e.target.value }))
