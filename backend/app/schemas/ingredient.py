@@ -52,6 +52,8 @@ class IngredientCreate(BaseModel):
         default_factory=list, description="Danh sách thành phần dinh dưỡng trên 100g"
     )
 
+    model_config = ConfigDict(str_strip_whitespace=True)
+
 
 class IngredientUpdate(BaseModel):
     """Dữ liệu đầu vào khi cập nhật thông tin nguyên liệu."""
@@ -77,6 +79,8 @@ class IngredientUpdate(BaseModel):
         default=None,
         description="Danh sách dinh dưỡng mới (nếu truyền lên sẽ thay thế danh sách cũ)",
     )
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 class IngredientOut(BaseModel):
