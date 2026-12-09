@@ -5,8 +5,8 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     auth,
     users,
-    # roles,
-    # permissions,
+    roles,
+    permissions,
     # eating_profiles,
     ingredients,
     dish_types,
@@ -20,16 +20,18 @@ api_router = APIRouter()
 # -------------------------------------------------------------
 # Phân hệ 1: Xác thực & Người dùng (Auth & Users)
 # -------------------------------------------------------------
+api_router.include_router(auth.router, prefix="/auth", tags=["1.1 Xác thực (Auth)"])
+
 api_router.include_router(
-    auth.router,
-    prefix="/auth",
-    tags=["1.1 Xác thực (Auth)"]
+    users.router, prefix="/users", tags=["1.2 Người dùng (Users)"]
 )
 
 api_router.include_router(
-    users.router,
-    prefix="/users",
-    tags=["1.2 Người dùng (Users)"]
+    roles.router, prefix="/roles", tags=["1.3 Phân quyền (Roles)"]
+)
+
+api_router.include_router(
+    permissions.router, prefix="/permissions", tags=["1.4 Quyền hạn (Permissions)"]
 )
 
 # -------------------------------------------------------------
@@ -38,19 +40,15 @@ api_router.include_router(
 api_router.include_router(
     ingredients.router,
     prefix="/ingredients",
-    tags=["2.1 Danh mục nguyên liệu (Ingredients)"]
+    tags=["2.1 Danh mục nguyên liệu (Ingredients)"],
 )
 
 api_router.include_router(
-    dish_types.router,
-    prefix="/dish-types",
-    tags=["2.2 Loại món ăn (Dish Types)"]
+    dish_types.router, prefix="/dish-types", tags=["2.2 Loại món ăn (Dish Types)"]
 )
 
 api_router.include_router(
-    recipes.router,
-    prefix="/recipes",
-    tags=["2.3 Công thức món ăn (Recipes)"]
+    recipes.router, prefix="/recipes", tags=["2.3 Công thức món ăn (Recipes)"]
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:

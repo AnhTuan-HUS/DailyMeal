@@ -18,7 +18,7 @@ async def check_mail_exits(db: AsyncSession, email: str) -> bool:
     Return
         - bool
     """
-    email_normal = email.strip()
+    email_normal = email.strip().lower()
 
     stmt = text("SELECT 1 FROM users WHERE email = :email")
     result = await db.execute(stmt, {"email": email_normal})
@@ -95,15 +95,13 @@ async def get_role_by_id(db: AsyncSession, role_id: int) -> Optional[Role]:
 
 
 async def get_permission_by_role_id(db: AsyncSession, role_id: int) -> List[str]:
-    """Get list permission by role_id"""
-    stmt = text(
-        """
+    """Lấy danh sách mã quyền hạn đang hoạt động theo role_id."""
+    stmt = text("""
         SELECT p.permission_name
         FROM permission p
         JOIN role_permission rp ON rp.permission_id = p.permission_id
-        WHERE rp.role_id = :role_id
-        """
-    )
+        WHERE rp.role_id = :role_id AND p.is_active = TRUE
+        """)
     result = await db.execute(stmt, {"role_id": role_id})
     return list(result.scalars().all())
 
@@ -169,5 +167,19 @@ async def update_password_user(db: AsyncSession, user_id: int, new_password_hash
         .where(User.user_id == user_id)
         .values(password_hash=new_password_hash)
     )
+    await db.execute(stmt)
+    await db.commit()
+
+
+async def update_role_user(db: AsyncSession, user_id: int, new_role_id: int):
+    """
+    Thay đổi quyền cho người dùng
+
+    Args:
+        db (AsyncSession): _description_
+        user_id (int): _description_
+        new_role_id (int): _description_
+    """
+    stmt = update(User).where(User.user_id == user_id).values(role_id=new_role_id)
     await db.execute(stmt)
     await db.commit()

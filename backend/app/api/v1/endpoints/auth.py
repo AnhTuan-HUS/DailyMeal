@@ -121,8 +121,8 @@ async def reset_password(
     response_model=ResponseEnvelope[None],
     summary="Xác thực mã OTP",
 )
-async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession = Depends(get_db)):
-    await user_service.verify_otp(payload, db)
+async def verify_otp(payload: VerifyOTPRequest):
+    await user_service.verify_otp(payload)
     return ResponseEnvelope(
         success=True,
         message="Xác thực mã OTP thành công",
