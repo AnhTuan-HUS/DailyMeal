@@ -221,7 +221,9 @@ async def replace_ingredients(
         None
     """
     await db.execute(
-        delete(RecipeIngredient).where(RecipeIngredient.recipe_id == recipe_id)
+        delete(RecipeIngredient)
+        .where(RecipeIngredient.recipe_id == recipe_id)
+        .execution_options(synchronize_session="fetch")
     )
     await db.flush()
 
@@ -246,7 +248,11 @@ async def replace_steps(
     Đầu ra:
         None
     """
-    await db.execute(delete(RecipeStep).where(RecipeStep.recipe_id == recipe_id))
+    await db.execute(
+        delete(RecipeStep)
+        .where(RecipeStep.recipe_id == recipe_id)
+        .execution_options(synchronize_session="fetch")
+    )
     await db.flush()
 
     for step in recipe_steps:

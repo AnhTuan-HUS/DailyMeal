@@ -185,10 +185,12 @@ async def replace_nutrients(
         None
     """
     await db.execute(
-        delete(IngredientNutrient).where(
-            IngredientNutrient.ingredient_id == ingredient_id
-        )
+        delete(IngredientNutrient)
+        .where(IngredientNutrient.ingredient_id == ingredient_id)
+        .execution_options(synchronize_session="fetch")
     )
+    await db.flush()
+
     for item in nutrients:
         item.ingredient_id = ingredient_id
         db.add(item)
