@@ -6,9 +6,11 @@ import jwt
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from redis.exceptions import RedisError
 from sqlalchemy import delete
 
+from app.api.deps import get_current_user, require_roles
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token
 from app.models import Permission, RolePermission, User
@@ -100,9 +102,7 @@ async def test_repo_get_list_permissions_success(db_session):
 @pytest.mark.asyncio
 async def test_service_list_permissions_admin_success(db_session):
     """Test ADMIN lấy danh sách quyền hạn thành công"""
-    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
-
-    perms = await permission_service.list_permissions(db_session, token)
+    perms = await permission_service.list_permissions(db_session)
 
     assert isinstance(perms, list)
     assert len(perms) >= 7
@@ -113,25 +113,25 @@ async def test_service_list_permissions_admin_success(db_session):
 async def test_service_list_permissions_general_user_forbidden(db_session):
     """Test user thường lấy danh sách quyền hạn -> ném lỗi 403 Forbidden"""
     token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
 
     with pytest.raises(HTTPException) as exc_info:
-        await permission_service.list_permissions(db_session, token)
+        current_user = await get_current_user(credentials=creds, db=db_session)
+        await require_roles("ADMIN")(current_user=current_user, db=db_session)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "Người dùng không có quyền admin!"
+    assert exc_info.value.detail == "Bạn không có quyền thực hiện thao tác này"
 
 
 @pytest.mark.asyncio
 async def test_service_get_permission_success_and_not_found(db_session):
     """Test ADMIN xem chi tiết quyền hạn hợp lệ và 404 khi không tồn tại"""
-    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
-
-    perm = await permission_service.get_permission(db_session, token, 1)
+    perm = await permission_service.get_permission(db_session, 1)
     assert perm.permission_id == 1
     assert perm.permission_name == "manage_users"
 
     with pytest.raises(HTTPException) as exc_info:
-        await permission_service.get_permission(db_session, token, 999999)
+        await permission_service.get_permission(db_session, 999999)
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "Không tìm thấy quyền hạn!"
@@ -205,7 +205,7 @@ async def test_api_list_permissions_general_user_forbidden(api_client):
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "Người dùng không có quyền admin!"
+    assert res.json()["detail"] == "Bạn không có quyền thực hiện thao tác này"
 
 
 @pytest.mark.asyncio
@@ -221,7 +221,7 @@ async def test_api_list_permissions_editor_forbidden(api_client, temp_editor_use
     )
 
     assert res.status_code == 403
-    assert res.json()["detail"] == "Người dùng không có quyền admin!"
+    assert res.json()["detail"] == "Bạn không có quyền thực hiện thao tác này"
 
 
 @pytest.mark.asyncio
@@ -288,14 +288,14 @@ async def test_api_list_permissions_user_and_role_not_found(api_client):
 
     admin_token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     with patch(
-        "app.services.role_service.role_repo.get_role_by_id",
+        "app.api.deps.user_repo.get_role_by_id",
         new=AsyncMock(return_value=None),
     ):
         res_role = await api_client.get(
             "/api/v1/permissions",
             headers={"Authorization": f"Bearer {admin_token}"},
         )
-    assert res_role.status_code == 404
+    assert res_role.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -345,13 +345,11 @@ async def test_service_create_permission_admin_and_validation(
     db_session, cleanup_permissions
 ):
     """Test ADMIN tạo quyền hạn hợp lệ, chặn sai định dạng 400 và trùng tên 409"""
-    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
     perm_name = _unique_perm_name("export_report")
     cleanup_permissions.append(perm_name)
 
     created = await permission_service.create_permission(
         db_session,
-        token,
         PermissionCreate(
             permission_name=f"  {perm_name.upper()}  ",
             description="Xuất báo cáo",
@@ -361,13 +359,13 @@ async def test_service_create_permission_admin_and_validation(
 
     with pytest.raises(HTTPException) as exc_bad:
         await permission_service.create_permission(
-            db_session, token, PermissionCreate(permission_name="bad perm!")
+            db_session, PermissionCreate(permission_name="bad perm!")
         )
     assert exc_bad.value.status_code == 400
 
     with pytest.raises(HTTPException) as exc_dup:
         await permission_service.create_permission(
-            db_session, token, PermissionCreate(permission_name="MANAGE_USERS")
+            db_session, PermissionCreate(permission_name="MANAGE_USERS")
         )
     assert exc_dup.value.status_code == 409
 
@@ -554,12 +552,9 @@ async def test_repo_update_permission_success_and_not_found(db_session, temp_per
 @pytest.mark.asyncio
 async def test_service_update_permission_cases(db_session, temp_permission):
     """Test service cập nhật tên/mô tả, giữ tên cũ đổi mô tả và bắt lỗi 404/400/409"""
-    token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
-
     # Trùng tên cũ nhưng đổi description -> cập nhật description
     same_name_updated = await permission_service.update_permission(
         db_session,
-        token,
         temp_permission.permission_id,
         PermissionUpdate(
             permission_name=temp_permission.permission_name.upper(),
@@ -571,14 +566,13 @@ async def test_service_update_permission_cases(db_session, temp_permission):
 
     with pytest.raises(HTTPException) as exc_404:
         await permission_service.update_permission(
-            db_session, token, 999999, PermissionUpdate(description="Không tồn tại")
+            db_session, 999999, PermissionUpdate(description="Không tồn tại")
         )
     assert exc_404.value.status_code == 404
 
     with pytest.raises(HTTPException) as exc_400:
         await permission_service.update_permission(
             db_session,
-            token,
             temp_permission.permission_id,
             PermissionUpdate(
                 permission_name=temp_permission.permission_name,
@@ -590,7 +584,6 @@ async def test_service_update_permission_cases(db_session, temp_permission):
     with pytest.raises(HTTPException) as exc_409:
         await permission_service.update_permission(
             db_session,
-            token,
             temp_permission.permission_id,
             PermissionUpdate(permission_name="MANAGE_USERS"),
         )

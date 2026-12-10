@@ -5,7 +5,6 @@ from typing import List, Optional
 
 from app.repositories import permission_repo
 from app.schemas.role_permission import PermissionCreate, PermissionOut, PermissionUpdate
-from app.services.role_service import _require_admin
 
 
 # chuẩn hóa và kiểm tra hợp lệ tên quyền hạn
@@ -40,20 +39,18 @@ def validate_permission_name(permission_name: str) -> str:
 
 # lấy danh sách quyền hạn
 async def list_permissions(
-    db: AsyncSession, token: str, include_inactive: bool = False
+    db: AsyncSession, include_inactive: bool = False
 ) -> List[PermissionOut]:
     """
     Lấy danh sách quyền hạn trong hệ thống dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         include_inactive: Cờ cho phép hiển thị cả quyền hạn đã bị vô hiệu hóa.
 
     Returns:
         Danh sách các quyền hạn hiện có trong cơ sở dữ liệu.
     """
-    await _require_admin(db, token)
     return await permission_repo.get_list_permissions(
         db, include_inactive=include_inactive
     )
@@ -61,21 +58,18 @@ async def list_permissions(
 
 # xem chi tiết một quyền hạn
 async def get_permission(
-    db: AsyncSession, token: str, permission_id: int
+    db: AsyncSession, permission_id: int
 ) -> PermissionOut:
     """
     Lấy thông tin chi tiết của một quyền hạn theo mã định danh dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         permission_id: Mã định danh của quyền hạn cần xem.
 
     Returns:
         Đối tượng quyền hạn tương ứng với mã định danh.
     """
-    await _require_admin(db, token)
-
     permission = await permission_repo.get_permission_by_id(db, permission_id)
     if not permission:
         raise HTTPException(
@@ -88,21 +82,18 @@ async def get_permission(
 
 # tạo quyền hạn mới
 async def create_permission(
-    db: AsyncSession, token: str, payload: PermissionCreate
+    db: AsyncSession, payload: PermissionCreate
 ) -> PermissionOut:
     """
     Tạo một quyền hạn mới trong hệ thống dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         payload: Dữ liệu đầu vào chứa mã quyền hạn và mô tả cần tạo mới.
 
     Returns:
         Đối tượng quyền hạn vừa được tạo thành công.
     """
-    await _require_admin(db, token)
-
     cleaned_name = validate_permission_name(payload.permission_name)
     if await permission_repo.check_permission_exists(db, cleaned_name):
         raise HTTPException(
@@ -117,22 +108,19 @@ async def create_permission(
 
 # cập nhật thông tin quyền hạn
 async def update_permission(
-    db: AsyncSession, token: str, permission_id: int, payload: PermissionUpdate
+    db: AsyncSession, permission_id: int, payload: PermissionUpdate
 ) -> PermissionOut:
     """
     Cập nhật mã quyền hạn hoặc mô tả của một quyền hạn dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         permission_id: Mã định danh của quyền hạn cần cập nhật.
         payload: Dữ liệu cập nhật gồm mã quyền hạn mới và mô tả mới.
 
     Returns:
         Đối tượng quyền hạn sau khi cập nhật thành công.
     """
-    await _require_admin(db, token)
-
     target_permission = await permission_repo.get_permission_by_id(db, permission_id)
     if not target_permission:
         raise HTTPException(
@@ -185,17 +173,16 @@ async def update_permission(
 
 
 # xóa mềm quyền hạn
-async def delete_permission(db: AsyncSession, token: str, permission_id: int) -> None:
+async def delete_permission(
+    db: AsyncSession, permission_id: int
+) -> None:
     """
     Vô hiệu hóa một quyền hạn trong hệ thống bằng cách chuyển trạng thái hoạt động sang False.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         permission_id: Mã định danh của quyền hạn cần vô hiệu hóa.
     """
-    await _require_admin(db, token)
-
     target_permission = await permission_repo.get_permission_by_id(db, permission_id)
     if not target_permission:
         raise HTTPException(
@@ -220,21 +207,18 @@ async def delete_permission(db: AsyncSession, token: str, permission_id: int) ->
 
 # khôi phục quyền hạn đã xóa mềm
 async def rollback_permission(
-    db: AsyncSession, token: str, permission_id: int
+    db: AsyncSession, permission_id: int
 ) -> Optional[PermissionOut]:
     """
     Khôi phục lại một quyền hạn đã bị xóa mềm bằng cách chuyển trạng thái hoạt động sang True.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         permission_id: Mã định danh của quyền hạn cần khôi phục.
 
     Returns:
         Đối tượng quyền hạn sau khi đã được khôi phục thành công.
     """
-    await _require_admin(db, token)
-
     target_permission = await permission_repo.get_permission_by_id(db, permission_id)
     if not target_permission:
         raise HTTPException(
