@@ -6,6 +6,16 @@
 import { http } from './http'
 import dishFallback from '@/assets/dish-fallback.svg'
 
+export {
+  rolesApi,
+  permissionsApi,
+  userRolesApi,
+  validateRoleName,
+  validatePermissionName,
+  isProtectedRole,
+  SYSTEM_PROTECTED_ROLES,
+} from './rbacApi'
+
 /**
  * Nhóm API kiểm tra trạng thái hoạt động của máy chủ Backend (`GET /health`).
  */
