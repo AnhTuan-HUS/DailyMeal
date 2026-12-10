@@ -65,7 +65,7 @@ class EatingProfile(Base):
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
 
     user = relationship("User", back_populates="eating_profiles")
-    restrictions = relationship("ProfileIngredientRestriction", back_populates="profile", cascade="all, delete-orphan")
+    restrictions = relationship("ProfileIngredientRestriction", back_populates="profile", cascade="all, delete-orphan", passive_deletes=True)
 
     __table_args__ = (
         CheckConstraint("spice_level >= 0 AND spice_level <= 5", name="chk_eating_profile_spice"),
@@ -131,10 +131,10 @@ class Recipe(Base):
 
     dish_type = relationship("DishType", back_populates="recipes")
     cooking_method = relationship("CookingMethod", back_populates="recipes")
-    recipe_ingredients = relationship("RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan")
-    steps = relationship("RecipeStep", back_populates="recipe", cascade="all, delete-orphan", order_by="RecipeStep.step_number")
-    in_meal_histories = relationship("MealHistoryRecipe", back_populates="recipe", cascade="all, delete-orphan")
-    favorited_by = relationship("FavoriteRecipe", back_populates="recipe", cascade="all, delete-orphan")
+    recipe_ingredients = relationship("RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True)
+    steps = relationship("RecipeStep", back_populates="recipe", cascade="all, delete-orphan", order_by="RecipeStep.step_number", passive_deletes=True)
+    in_meal_histories = relationship("MealHistoryRecipe", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True)
+    favorited_by = relationship("FavoriteRecipe", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True)
 
     __table_args__ = (
         CheckConstraint("cooking_time >= 0", name="chk_recipe_cooking_time"),
