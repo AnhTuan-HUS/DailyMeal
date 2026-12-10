@@ -1,19 +1,22 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_roles
 from app.core.database import get_db
 from app.schemas.common import ResponseEnvelope
 from app.schemas.recipe import RecipeCreate, RecipeOut, RecipeUpdate
 from app.services import recipe_service
 
 router = APIRouter()
+INT32_MAX = 2_147_483_647
 
 
 @router.post(
     "",
     response_model=ResponseEnvelope[RecipeOut],
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Thêm công thức món ăn mới",
     description="Tạo công thức món ăn kèm danh sách nguyên liệu và các bước làm (ADMIN, CONTENT_EDITOR)",
 )
@@ -47,15 +50,15 @@ async def create_recipe(
 async def list_recipes(
     q: Optional[str] = Query(None, description="Tìm kiếm theo tên món ăn"),
     dish_type_id: Optional[int] = Query(
-        None, gt=0, description="Lọc theo ID loại món ăn"
+        None, gt=0, le=INT32_MAX, description="Lọc theo ID loại món ăn"
     ),
     cooking_method_id: Optional[int] = Query(
-        None, gt=0, description="Lọc theo ID phương pháp chế biến"
+        None, gt=0, le=INT32_MAX, description="Lọc theo ID phương pháp chế biến"
     ),
     max_cook_time: Optional[int] = Query(
-        None, ge=0, description="Thời gian nấu tối đa (phút)"
+        None, ge=0, le=INT32_MAX, description="Thời gian nấu tối đa (phút)"
     ),
-    page: int = Query(1, ge=1, description="Trang hiện tại"),
+    page: int = Query(1, ge=1, le=INT32_MAX, description="Trang hiện tại"),
     limit: int = Query(20, ge=1, le=100, description="Số lượng mỗi trang"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[List[RecipeOut]]:
@@ -97,7 +100,7 @@ async def list_recipes(
     description="Lấy thông tin chi tiết công thức, định lượng nguyên liệu và các bước chế biến",
 )
 async def get_recipe(
-    recipe_id: int,
+    recipe_id: int = Path(..., gt=0, le=INT32_MAX, description="ID công thức món ăn"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[RecipeOut]:
     """
@@ -120,12 +123,13 @@ async def get_recipe(
 @router.put(
     "/{recipe_id}",
     response_model=ResponseEnvelope[RecipeOut],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Cập nhật công thức món ăn",
     description="Cập nhật thông tin công thức, định lượng nguyên liệu và các bước (ADMIN, CONTENT_EDITOR)",
 )
 async def update_recipe(
-    recipe_id: int,
     payload: RecipeUpdate,
+    recipe_id: int = Path(..., gt=0, le=INT32_MAX, description="ID công thức món ăn"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[RecipeOut]:
     """
@@ -149,11 +153,12 @@ async def update_recipe(
 @router.delete(
     "/{recipe_id}",
     response_model=ResponseEnvelope[None],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
     summary="Xóa công thức món ăn",
     description="Gỡ bỏ công thức món ăn khỏi hệ thống (ADMIN, CONTENT_EDITOR)",
 )
 async def delete_recipe(
-    recipe_id: int,
+    recipe_id: int = Path(..., gt=0, le=INT32_MAX, description="ID công thức món ăn"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[None]:
     """

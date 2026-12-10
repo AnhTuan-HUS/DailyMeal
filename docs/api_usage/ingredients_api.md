@@ -4,6 +4,9 @@ Tài liệu này hướng dẫn chi tiết cách gọi, truyền tham số và x
 
 - **Base URL (môi trường local):** `http://localhost:18000/api/v1/ingredients`
 - **Giao diện test trực tiếp (Swagger UI):** `http://localhost:18000/docs`
+- **Xác thực & Phân quyền:**
+  - `GET` (xem danh sách, xem chi tiết): **Công khai** (không cần đăng nhập).
+  - `POST`, `PUT`, `DELETE`: Yêu cầu `Authorization: Bearer <access_token>` với vai trò **`ADMIN`** hoặc **`CONTENT_EDITOR`**.
 - **Định dạng dữ liệu:** `application/json` (UTF-8)
 - **Mã nguồn liên quan:**
   - Endpoint: `backend/app/api/v1/endpoints/ingredients.py`
@@ -13,13 +16,13 @@ Tài liệu này hướng dẫn chi tiết cách gọi, truyền tham số và x
 
 ## Tổng Quan 5 API
 
-| STT | Method | Endpoint | Mục đích | HTTP thành công |
-| :-: | :--- | :--- | :--- | :---: |
-| 1 | `POST` | `/api/v1/ingredients` | Thêm nguyên liệu mới kèm thành phần dinh dưỡng | `201 Created` |
-| 2 | `GET` | `/api/v1/ingredients` | Lấy danh sách nguyên liệu (tìm kiếm, lọc, phân trang) | `200 OK` |
-| 3 | `GET` | `/api/v1/ingredients/{ingredient_id}` | Xem chi tiết 1 nguyên liệu kèm dinh dưỡng | `200 OK` |
-| 4 | `PUT` | `/api/v1/ingredients/{ingredient_id}` | Cập nhật thông tin & đồng bộ bảng dinh dưỡng | `200 OK` |
-| 5 | `DELETE` | `/api/v1/ingredients/{ingredient_id}` | Xóa nguyên liệu khỏi danh mục | `200 OK` |
+| STT | Method | Endpoint | Mục đích | Quyền hạn | HTTP thành công |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| 1 | `POST` | `/api/v1/ingredients` | Thêm nguyên liệu mới kèm thành phần dinh dưỡng | `ADMIN`, `CONTENT_EDITOR` | `201 Created` |
+| 2 | `GET` | `/api/v1/ingredients` | Lấy danh sách nguyên liệu (tìm kiếm, lọc, phân trang) | Công khai | `200 OK` |
+| 3 | `GET` | `/api/v1/ingredients/{ingredient_id}` | Xem chi tiết 1 nguyên liệu kèm dinh dưỡng | Công khai | `200 OK` |
+| 4 | `PUT` | `/api/v1/ingredients/{ingredient_id}` | Cập nhật thông tin & đồng bộ bảng dinh dưỡng | `ADMIN`, `CONTENT_EDITOR` | `200 OK` |
+| 5 | `DELETE` | `/api/v1/ingredients/{ingredient_id}` | Xóa nguyên liệu khỏi danh mục | `ADMIN`, `CONTENT_EDITOR` | `200 OK` |
 
 ---
 
@@ -72,6 +75,7 @@ Tạo mới một nguyên liệu trong bảng `ingredient` và tự động chè
 
 ```bash
 curl -X POST "http://localhost:18000/api/v1/ingredients" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "code": "THIT_BA_CHI",
@@ -189,6 +193,7 @@ Cho phép **cập nhật từng phần (partial update)**: chỉ truyền nhữn
 
 ```bash
 curl -X PUT "http://localhost:18000/api/v1/ingredients/101" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "waste_rate_percent": 8.5,
@@ -200,6 +205,7 @@ curl -X PUT "http://localhost:18000/api/v1/ingredients/101" \
 
 ```bash
 curl -X PUT "http://localhost:18000/api/v1/ingredients/101" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "nutrients": [
@@ -219,7 +225,8 @@ Xóa một nguyên liệu khỏi bảng `ingredient`. Các bản ghi dinh dưỡ
 #### Ví dụ gọi bằng `curl`
 
 ```bash
-curl -X DELETE "http://localhost:18000/api/v1/ingredients/101"
+curl -X DELETE "http://localhost:18000/api/v1/ingredients/101" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
 ```
 
 #### Ví dụ phản hồi thành công (`200 OK`)
@@ -240,6 +247,9 @@ curl -X DELETE "http://localhost:18000/api/v1/ingredients/101"
 | HTTP Status | Nguyên nhân | Ví dụ `detail` trả về |
 | :---: | :--- | :--- |
 | `400 Bad Request` | Trùng `nutrient_id` trong cùng 1 request hoặc gửi `nutrient_id` không tồn tại trong bảng `nutrient`. | `"Các nutrient_id không tồn tại trong hệ thống: [999]"` |
+| `401 Unauthorized` | Thiếu header `Authorization`, token không hợp lệ, đã hết hạn hoặc đã đăng xuất (khi gọi `POST`/`PUT`/`DELETE`). | `"Token không hợp lệ hoặc đã hết hạn"` |
+| `403 Forbidden` | Người dùng đã đăng nhập nhưng không có vai trò `ADMIN` hoặc `CONTENT_EDITOR` (hoặc vai trò đã bị vô hiệu hóa). | `"Bạn không có quyền thực hiện thao tác này"` |
 | `404 Not Found` | `ingredient_id` không tồn tại trong Database (khi gọi `GET/{id}`, `PUT/{id}`, `DELETE/{id}`). | `"Không tìm thấy nguyên liệu với ID 9999"` |
 | `409 Conflict` | Trùng mã `code` khi tạo/sửa, hoặc cố xóa nguyên liệu đang được dùng trong công thức món ăn. | `"Mã nguyên liệu 'THIT_BA_CHI' đã tồn tại trong hệ thống"` |
 | `422 Unprocessable Entity` | Dữ liệu gửi lên vi phạm quy tắc Pydantic (thiếu trường bắt buộc, sai kiểu dữ liệu, `waste_rate_percent > 100`, `nutrient_amount < 0`, `page < 1`...). | Chi tiết lỗi validation từng trường do FastAPI tự sinh. |
+| `503 Service Unavailable` | Redis tạm thời gián đoạn khi kiểm tra token blacklist (khi gọi `POST`/`PUT`/`DELETE`). | `"Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau"` |
