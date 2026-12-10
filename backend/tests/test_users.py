@@ -38,7 +38,10 @@ async def test_service_get_current_user_success(db_session):
     """Test service giải mã token và trả về thông tin UserOut thành công"""
     token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
 
-    user_out = await user_service.get_current_user_info(db=db_session, token=token)
+    current_user = await user_service.get_current_user(db=db_session, token=token)
+    user_out = await user_service.get_current_user_info(
+        db=db_session, current_user=current_user
+    )
 
     assert user_out.user_id == 1
     assert user_out.email == "admin@dailymeal.vn"
