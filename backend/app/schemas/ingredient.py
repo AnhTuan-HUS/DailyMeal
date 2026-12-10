@@ -2,11 +2,13 @@ from decimal import Decimal
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
+INT32_MAX = 2_147_483_647
+
 
 class NutrientIn(BaseModel):
     """Dữ liệu đầu vào khi gán một chất dinh dưỡng cho nguyên liệu."""
 
-    nutrient_id: int = Field(..., gt=0, description="ID của chất dinh dưỡng trong bảng nutrient")
+    nutrient_id: int = Field(..., gt=0, le=INT32_MAX, description="ID của chất dinh dưỡng trong bảng nutrient")
     nutrient_amount: Decimal = Field(
         ...,
         ge=Decimal("0"),

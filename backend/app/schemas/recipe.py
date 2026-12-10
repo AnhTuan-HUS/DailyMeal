@@ -2,6 +2,8 @@ from decimal import Decimal
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
+INT32_MAX = 2_147_483_647
+
 
 class DishTypeOut(BaseModel):
     """Dữ liệu đầu ra hiển thị thông tin loại món ăn."""
@@ -27,7 +29,7 @@ class RecipeIngredientIn(BaseModel):
     """Dữ liệu đầu vào khi khai báo định lượng một nguyên liệu trong công thức."""
 
     ingredient_id: int = Field(
-        ..., gt=0, description="ID của nguyên liệu trong bảng ingredient"
+        ..., gt=0, le=INT32_MAX, description="ID của nguyên liệu trong bảng ingredient"
     )
     quantity: Decimal = Field(
         ...,
@@ -59,7 +61,7 @@ class RecipeStepIn(BaseModel):
     """Dữ liệu đầu vào cho một bước chế biến món ăn."""
 
     step_number: int = Field(
-        ..., gt=0, description="Số thứ tự bước chế biến (bắt đầu từ 1)"
+        ..., gt=0, le=INT32_MAX, description="Số thứ tự bước chế biến (bắt đầu từ 1)"
     )
     instruction_text: str = Field(
         ..., min_length=1, description="Nội dung hướng dẫn chi tiết của bước"
@@ -95,10 +97,10 @@ class RecipeCreate(BaseModel):
         ..., min_length=1, description="Hướng dẫn chế biến tổng quát"
     )
     cooking_time: int = Field(
-        default=20, ge=0, description="Tổng thời gian chế biến tính bằng phút"
+        default=20, ge=0, le=INT32_MAX, description="Tổng thời gian chế biến tính bằng phút"
     )
     servings: int = Field(
-        default=1, gt=0, description="Số khẩu phần chuẩn của công thức"
+        default=1, gt=0, le=INT32_MAX, description="Số khẩu phần chuẩn của công thức"
     )
     image_url: Optional[str] = Field(
         default=None, description="Đường dẫn ảnh đại diện của món ăn"
@@ -107,10 +109,10 @@ class RecipeCreate(BaseModel):
         default=None, description="Đường dẫn nguồn tham khảo công thức"
     )
     dish_type_id: int = Field(
-        ..., gt=0, description="ID loại món ăn trong bảng dish_type"
+        ..., gt=0, le=INT32_MAX, description="ID loại món ăn trong bảng dish_type"
     )
     cooking_method_id: int = Field(
-        ..., gt=0, description="ID phương pháp chế biến trong bảng cooking_method"
+        ..., gt=0, le=INT32_MAX, description="ID phương pháp chế biến trong bảng cooking_method"
     )
     ingredients: List[RecipeIngredientIn] = Field(
         default_factory=list, description="Danh sách nguyên liệu kèm định lượng"
@@ -135,10 +137,10 @@ class RecipeUpdate(BaseModel):
         default=None, min_length=1, description="Hướng dẫn chế biến tổng quát"
     )
     cooking_time: Optional[int] = Field(
-        default=None, ge=0, description="Tổng thời gian chế biến (phút)"
+        default=None, ge=0, le=INT32_MAX, description="Tổng thời gian chế biến (phút)"
     )
     servings: Optional[int] = Field(
-        default=None, gt=0, description="Số khẩu phần chuẩn"
+        default=None, gt=0, le=INT32_MAX, description="Số khẩu phần chuẩn"
     )
     image_url: Optional[str] = Field(
         default=None, description="Đường dẫn ảnh đại diện của món ăn"
@@ -147,10 +149,10 @@ class RecipeUpdate(BaseModel):
         default=None, description="Đường dẫn nguồn tham khảo công thức"
     )
     dish_type_id: Optional[int] = Field(
-        default=None, gt=0, description="ID loại món ăn"
+        default=None, gt=0, le=INT32_MAX, description="ID loại món ăn"
     )
     cooking_method_id: Optional[int] = Field(
-        default=None, gt=0, description="ID phương pháp chế biến"
+        default=None, gt=0, le=INT32_MAX, description="ID phương pháp chế biến"
     )
     ingredients: Optional[List[RecipeIngredientIn]] = Field(
         default=None,

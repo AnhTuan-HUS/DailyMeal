@@ -1,5 +1,5 @@
 from typing import List
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -14,6 +14,7 @@ from app.schemas.eating_profile import (
 from app.services import eating_profile_service
 
 router = APIRouter()
+INT32_MAX = 2_147_483_647
 
 
 @router.post(
@@ -74,7 +75,7 @@ async def list_eating_profiles(
     description="Lấy thông tin chi tiết một hồ sơ ăn uống và danh sách nguyên liệu hạn chế",
 )
 async def get_eating_profile(
-    profile_id: int,
+    profile_id: int = Path(..., gt=0, le=INT32_MAX, description="ID hồ sơ ăn uống"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResponseEnvelope[EatingProfileOut]:
@@ -100,8 +101,8 @@ async def get_eating_profile(
     description="Chỉnh sửa thông tin hồ sơ và đồng bộ danh sách nguyên liệu hạn chế",
 )
 async def update_eating_profile(
-    profile_id: int,
     payload: EatingProfileUpdate,
+    profile_id: int = Path(..., gt=0, le=INT32_MAX, description="ID hồ sơ ăn uống"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResponseEnvelope[EatingProfileOut]:
@@ -128,7 +129,7 @@ async def update_eating_profile(
     description="Xóa hồ sơ ăn uống của gia đình",
 )
 async def delete_eating_profile(
-    profile_id: int,
+    profile_id: int = Path(..., gt=0, le=INT32_MAX, description="ID hồ sơ ăn uống"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResponseEnvelope[None]:

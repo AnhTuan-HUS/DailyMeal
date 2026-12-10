@@ -3,13 +3,14 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 RestrictionType = Literal["ALLERGY", "CANNOT_EAT", "DISLIKE"]
+INT32_MAX = 2_147_483_647
 
 
 class RestrictionItemIn(BaseModel):
     """Dữ liệu đầu vào cho một nguyên liệu hạn chế trong hồ sơ ăn uống."""
 
     ingredient_id: int = Field(
-        ..., gt=0, description="ID của nguyên liệu trong bảng ingredient"
+        ..., gt=0, le=INT32_MAX, description="ID của nguyên liệu trong bảng ingredient"
     )
     restriction_type: RestrictionType = Field(
         ...,

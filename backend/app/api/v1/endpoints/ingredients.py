@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
@@ -13,6 +13,7 @@ from app.schemas.ingredient import (
 from app.services import ingredient_service
 
 router = APIRouter()
+INT32_MAX = 2_147_483_647
 
 
 @router.post(
@@ -53,7 +54,7 @@ async def create_ingredient(
 async def list_ingredients(
     q: Optional[str] = Query(None, description="Từ khóa tìm kiếm theo tên hoặc mã"),
     food_group: Optional[str] = Query(None, description="Lọc theo nhóm thực phẩm"),
-    page: int = Query(1, ge=1, description="Trang hiện tại"),
+    page: int = Query(1, ge=1, le=INT32_MAX, description="Trang hiện tại"),
     limit: int = Query(20, ge=1, le=100, description="Số lượng mỗi trang"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[List[IngredientOut]]:
@@ -91,7 +92,7 @@ async def list_ingredients(
     description="Lấy thông tin chi tiết và thành phần dinh dưỡng của nguyên liệu",
 )
 async def get_ingredient(
-    ingredient_id: int,
+    ingredient_id: int = Path(..., gt=0, le=INT32_MAX, description="ID nguyên liệu"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[IngredientOut]:
     """
@@ -119,8 +120,8 @@ async def get_ingredient(
     description="Chỉnh sửa thông tin và chỉ số dinh dưỡng của nguyên liệu (ADMIN, CONTENT_EDITOR)",
 )
 async def update_ingredient(
-    ingredient_id: int,
     payload: IngredientUpdate,
+    ingredient_id: int = Path(..., gt=0, le=INT32_MAX, description="ID nguyên liệu"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[IngredientOut]:
     """
@@ -151,7 +152,7 @@ async def update_ingredient(
     description="Xóa nguyên liệu (ADMIN, CONTENT_EDITOR)",
 )
 async def delete_ingredient(
-    ingredient_id: int,
+    ingredient_id: int = Path(..., gt=0, le=INT32_MAX, description="ID nguyên liệu"),
     db: AsyncSession = Depends(get_db),
 ) -> ResponseEnvelope[None]:
     """
