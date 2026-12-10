@@ -187,12 +187,17 @@ async def update_eating_profile(
     """
     profile = await _get_owned_profile(db, profile_id, user_id)
 
-    new_is_child = (
-        payload.is_child if payload.is_child is not None else profile.is_child
-    )
-    new_is_elderly = (
-        payload.is_elderly if payload.is_elderly is not None else profile.is_elderly
-    )
+    update_fields = payload.model_dump(exclude_unset=True, exclude={"restrictions"})
+    non_nullable_fields = {"profile_name", "is_child", "is_elderly", "spice_level"}
+    for field_name, value in update_fields.items():
+        if field_name in non_nullable_fields and value is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Trường '{field_name}' không được phép nhận giá trị null",
+            )
+
+    new_is_child = update_fields.get("is_child", profile.is_child)
+    new_is_elderly = update_fields.get("is_elderly", profile.is_elderly)
     if new_is_child and new_is_elderly:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -202,12 +207,8 @@ async def update_eating_profile(
     if payload.restrictions is not None:
         await validate_restrictions(db, payload.restrictions)
 
-    if payload.profile_name is not None:
-        profile.profile_name = payload.profile_name
-    profile.is_child = new_is_child
-    profile.is_elderly = new_is_elderly
-    if payload.spice_level is not None:
-        profile.spice_level = payload.spice_level
+    for field_name, value in update_fields.items():
+        setattr(profile, field_name, value)
 
     try:
         if payload.restrictions is not None:

@@ -138,10 +138,12 @@ async def replace_restrictions(
         None
     """
     await db.execute(
-        delete(ProfileIngredientRestriction).where(
-            ProfileIngredientRestriction.profile_id == profile_id
-        )
+        delete(ProfileIngredientRestriction)
+        .where(ProfileIngredientRestriction.profile_id == profile_id)
+        .execution_options(synchronize_session="fetch")
     )
+    await db.flush()
+
     for item in restrictions:
         item.profile_id = profile_id
         db.add(item)
