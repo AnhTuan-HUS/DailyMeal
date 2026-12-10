@@ -1,8 +1,23 @@
 from decimal import Decimal
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from urllib.parse import urlparse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 INT32_MAX = 2_147_483_647
+
+
+def _validate_http_url(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("URL phải là chuỗi ký tự")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL phải sử dụng giao thức http:// hoặc https:// và có tên miền hợp lệ")
+    return cleaned
 
 
 class NutrientIn(BaseModel):
@@ -62,6 +77,11 @@ class IngredientCreate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    @field_validator("image_url", mode="before")
+    @classmethod
+    def validate_image_url(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_http_url(v)
+
 
 class IngredientUpdate(BaseModel):
     """Dữ liệu đầu vào khi cập nhật thông tin nguyên liệu."""
@@ -89,6 +109,11 @@ class IngredientUpdate(BaseModel):
     )
 
     model_config = ConfigDict(str_strip_whitespace=True)
+
+    @field_validator("image_url", mode="before")
+    @classmethod
+    def validate_image_url(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_http_url(v)
 
 
 class IngredientOut(BaseModel):
