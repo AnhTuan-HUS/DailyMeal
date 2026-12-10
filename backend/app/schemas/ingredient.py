@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -6,8 +7,13 @@ class NutrientIn(BaseModel):
     """Dữ liệu đầu vào khi gán một chất dinh dưỡng cho nguyên liệu."""
 
     nutrient_id: int = Field(..., gt=0, description="ID của chất dinh dưỡng trong bảng nutrient")
-    nutrient_amount: float = Field(
-        ..., ge=0.0, description="Hàm lượng chất dinh dưỡng trên 100g nguyên liệu"
+    nutrient_amount: Decimal = Field(
+        ...,
+        ge=Decimal("0"),
+        le=Decimal("99999999.9999"),
+        max_digits=12,
+        decimal_places=4,
+        description="Hàm lượng chất dinh dưỡng trên 100g nguyên liệu (0 - 99999999.9999)",
     )
 
 

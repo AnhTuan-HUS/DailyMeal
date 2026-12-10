@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,8 +29,13 @@ class RecipeIngredientIn(BaseModel):
     ingredient_id: int = Field(
         ..., gt=0, description="ID của nguyên liệu trong bảng ingredient"
     )
-    quantity: float = Field(
-        ..., gt=0.0, description="Định lượng nguyên liệu cho 1 khẩu phần chuẩn"
+    quantity: Decimal = Field(
+        ...,
+        ge=Decimal("0.01"),
+        le=Decimal("99999999.99"),
+        max_digits=10,
+        decimal_places=2,
+        description="Định lượng nguyên liệu cho 1 khẩu phần chuẩn (0.01 - 99999999.99)",
     )
     unit: str = Field(
         ..., min_length=1, max_length=30, description="Đơn vị tính (VD: g, ml, quả, muỗng)"
