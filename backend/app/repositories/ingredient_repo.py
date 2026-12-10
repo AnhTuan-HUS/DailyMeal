@@ -110,11 +110,17 @@ async def list_paginated(
     """
     filters = []
     if q and q.strip():
-        keyword = f"%{q.strip()}%"
+        escaped = (
+            q.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        keyword = f"%{escaped}%"
         filters.append(
             or_(
-                Ingredient.ingredient_name.ilike(keyword),
-                Ingredient.code.ilike(keyword),
+                Ingredient.ingredient_name.ilike(keyword, escape="\\"),
+                Ingredient.code.ilike(keyword, escape="\\"),
             )
         )
     if food_group and food_group.strip():
