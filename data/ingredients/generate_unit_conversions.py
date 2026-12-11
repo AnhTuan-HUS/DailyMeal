@@ -129,10 +129,54 @@ EXACT_CONVERSIONS: Dict[Tuple[int, str], Tuple[float, str]] = {
     (5014, "cái"): (600.0, "ESTIMATED_ITEM"),   # Dứa ta
     (4103, "cái"): (35.0, "USDA"),              # Tỏi ta
     (6001, "quả"): (200.0, "ESTIMATED_ITEM"),   # Quả bơ (bị map vào mã Bơ)
+    # Nhóm quy đổi thể tích ml -> g (g/ml theo USDA / đặc trưng nguyên liệu)
+    (14008, "ml"): (1.00, "EXACT"),             # Nước khoáng
+    (14006, "ml"): (1.00, "USDA"),              # Nước dừa non tươi
+    (14005, "ml"): (1.04, "USDA"),              # Nước cam tươi
+    (14001, "ml"): (1.01, "USDA"),              # Bia (cồn 4,5 g)
+    (14004, "ml"): (1.04, "USDA"),              # Coca cola
+    (14012, "ml"): (0.95, "USDA"),              # Rượu trắng (cồn 39 g)
+    (13033, "ml"): (0.98, "ESTIMATED_ITEM"),    # Rượu nấu ăn / Rượu trắng
+    (13015, "ml"): (1.20, "USDA"),              # Nước mắm loại I
+    (13022, "ml"): (1.15, "USDA"),              # Xì dầu
+    (13027, "ml"): (1.20, "USDA"),              # Dầu hào
+    (13021, "ml"): (1.15, "USDA"),              # Tương ớt
+    (13028, "ml"): (1.15, "USDA"),              # Tương cà
+    (13026, "ml"): (1.01, "USDA"),              # Giấm ăn
+    (13035, "ml"): (1.10, "ESTIMATED_ITEM"),    # Nước sốt trộn / Sốt ướp
+    (13023, "ml"): (0.95, "USDA"),              # Sốt mayonnaise
+    (13038, "ml"): (1.20, "USDA"),              # Tương đen / Tương ngọt
+    (13019, "ml"): (1.15, "ESTIMATED_ITEM"),    # Tương ngô
+    (13020, "ml"): (1.15, "ESTIMATED_ITEM"),    # Tương nếp
+    (13034, "ml"): (1.05, "USDA"),              # Mù tạt
+    (13037, "ml"): (0.95, "ESTIMATED_ITEM"),    # Sa tế / Ớt chưng
+    (6002, "ml"): (0.92, "USDA"),               # Dầu thảo mộc (Lạc, vừng, cám)
+    (6012, "ml"): (0.92, "USDA"),               # Dầu mè
+    (6014, "ml"): (0.92, "USDA"),               # Dầu oliu
+    (6004, "ml"): (0.92, "USDA"),               # Mỡ lợn nước
+    (6009, "ml"): (0.92, "USDA"),               # Dầu dừa
+    (6001, "ml"): (0.91, "USDA"),               # Bơ
+    (10001, "ml"): (1.03, "USDA"),              # Sữa bò tươi
+    (12026, "ml"): (1.42, "USDA"),              # Mật ong
+    (12027, "ml"): (1.40, "USDA"),              # Mật mía
+    (12014, "ml"): (0.85, "USDA"),              # Đường kính
+    (13005, "ml"): (1.20, "USDA"),              # Muối
+    (13024, "ml"): (1.00, "ESTIMATED_ITEM"),    # Hạt nêm / Bột nêm
+    (13025, "ml"): (1.00, "ESTIMATED_ITEM"),    # Bột canh / Muối tiêu gia vị
+    (5003, "ml"): (1.03, "USDA"),               # Chanh (nước cốt chanh)
+    (1003, "ml"): (0.80, "USDA"),               # Gạo tẻ
+    (1001, "ml"): (0.80, "USDA"),               # Gạo nếp
+    (2020, "ml"): (0.55, "ESTIMATED_ITEM"),     # Bột sắn
+    (3023, "ml"): (0.55, "ESTIMATED_ITEM"),     # Bột đậu xanh
+    (13036, "ml"): (0.55, "ESTIMATED_ITEM"),    # Bột chiên giòn / Bột chiên xù
+    (13001, "ml"): (0.50, "ESTIMATED_ITEM"),    # Cary bột
+    (13004, "ml"): (0.50, "ESTIMATED_ITEM"),    # Hạt tiêu
+    (13008, "ml"): (0.50, "ESTIMATED_ITEM"),    # Ớt khô bột
 }
 
 # Mức 3: Quy đổi fallback theo đơn vị mặc định
 UNIT_TO_GRAMS_DEFAULT: Dict[str, float] = {
+    "ml": 1.0,
     "tép": 5.0,
     "nhánh": 10.0,
     "lát": 10.0,
@@ -208,6 +252,22 @@ def estimate_by_group(unit: str, food_group: str, ingredient_name: str = "") -> 
         if "gạo" in name:
             return 250.0
         return 330.0
+    elif u == "ml":
+        if "dầu" in fg or "mỡ" in fg or "dầu" in name or "mỡ" in name:
+            return 0.92
+        if "mật" in name:
+            return 1.40
+        if "sữa" in fg or "sữa" in name:
+            return 1.03
+        if any(k in name for k in ("nước mắm", "dầu hào", "xì dầu", "tương")):
+            return 1.15
+        if "rượu" in name:
+            return 0.97
+        if "bột" in name:
+            return 0.55
+        if "gạo" in name:
+            return 0.80
+        return 1.0
 
     return UNIT_TO_GRAMS_DEFAULT.get(u, 50.0)
 
@@ -229,14 +289,14 @@ def main() -> None:
     ):
         ing_map[int(m.group(1))] = (m.group(2), m.group(3))
 
-    # 2. Đếm tần suất mọi cặp (ingredient_id, unit) khác 'g' và 'ml' trong recipe_ingredient
+    # 2. Đếm tần suất mọi cặp (ingredient_id, unit) khác 'g' trong recipe_ingredient
     start = text.index("INSERT INTO recipe_ingredient")
     sub = text[start:]
     counts: Counter[Tuple[int, str]] = Counter()
     for iid_str, unit in re.findall(
         r"\(\d+,\s*(\d+),\s*[\d\.]+,\s*'([^']+)'\)", sub
     ):
-        if unit not in ("g", "ml"):
+        if unit != "g":
             counts[(int(iid_str), unit)] += 1
 
     # 3. Gán hệ số quy đổi và sắp xếp theo tần suất giảm dần
@@ -294,7 +354,7 @@ def main() -> None:
     md_lines = [
         "# Bảng Quy Đổi Đơn Vị Nguyên Liệu Sang Gram",
         "",
-        f"- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`, `ml`):** {len(rows)}",
+        f"- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`):** {len(rows)}",
         f"- **Tổng số lượt xuất hiện trong `recipe_ingredient`:** {total_usage}",
         f"- **Tỷ lệ lượt dùng được chuẩn hóa riêng (`VDD` / `USDA` / `EXACT` / `ESTIMATED_ITEM`):** {exact_usage}/{total_usage} ({pct:.1f}%)",
         "",

@@ -1,23 +1,38 @@
 ﻿ingredient_id,ingredient_name,food_group,unit,grams_per_unit,source_type,usage_count
+13015,Nước mắm loại I,"Gia vị, nước chấm",ml,1.2,USDA,546
+6002,"Dầu thảo mộc (Lạc, vừng, cám)","Dầu, mỡ, bơ",ml,0.92,USDA,354
 4062,Ớt ngọt,"Rau, quả, củ dùng làm rau",quả,100.0,USDA,347
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",tép,5.0,USDA,342
 4037,Hành củ tươi,"Rau, quả, củ dùng làm rau",củ,15.0,ESTIMATED_ITEM,327
+13022,Xì dầu,"Gia vị, nước chấm",ml,1.15,USDA,286
 4039,Hành tây,"Rau, quả, củ dùng làm rau",củ,150.0,USDA,281
+13027,Dầu hào,"Gia vị, nước chấm",ml,1.2,USDA,266
 4005,Cà chua,"Rau, quả, củ dùng làm rau",quả,80.0,VDD,264
+14008,Nước khoáng,"Nước giải khát, bia, rượu",ml,1.0,EXACT,264
 4007,"Cà rốt (củ đỏ, vàng)","Rau, quả, củ dùng làm rau",củ,100.0,USDA,247
 9001,Trứng gà,Trứng và sản phẩm chế biến,quả,47.0,VDD,209
 7013,Thịt gà ta,Thịt và sản phẩm chế biến,cái,120.0,ESTIMATED_ITEM,187
 5003,Chanh,Quả chín,quả,35.0,ESTIMATED_ITEM,185
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",củ,35.0,USDA,143
+13021,Tương ớt,"Gia vị, nước chấm",ml,1.15,USDA,117
 7013,Thịt gà ta,Thịt và sản phẩm chế biến,con,1200.0,ESTIMATED_ITEM,114
 4027,Dưa chuột,"Rau, quả, củ dùng làm rau",quả,150.0,USDA,113
+12026,Mật ong,"Đồ ngọt (đường, bánh, mứt, kẹo)",ml,1.42,USDA,95
+6012,Dầu mè,"Dầu, mỡ, bơ",ml,0.92,USDA,94
+13026,Giấm ăn,"Gia vị, nước chấm",ml,1.01,USDA,73
 4126,Sả tươi,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_ITEM,72
 13003,Gừng tươi,"Gia vị, nước chấm",củ,40.0,ESTIMATED_ITEM,67
 13003,Gừng tươi,"Gia vị, nước chấm",nhánh,15.0,ESTIMATED_ITEM,66
+13033,Rượu nấu ăn / Rượu trắng,"Gia vị, nước chấm",ml,0.98,ESTIMATED_ITEM,65
 4038,Hành lá (hành hoa),"Rau, quả, củ dùng làm rau",cây,15.0,USDA,57
+13028,Tương cà,"Gia vị, nước chấm",ml,1.15,USDA,57
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_ITEM,55
+6014,Dầu oliu,"Dầu, mỡ, bơ",ml,0.92,USDA,53
+1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,ml,0.8,USDA,52
 5055,Xoài chín,Quả chín,quả,250.0,ESTIMATED_ITEM,52
 8018,Cá nạc,Thủy sản và sản phẩm chế biến,con,250.0,ESTIMATED_ITEM,49
+13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,49
+5003,Chanh,Quả chín,ml,1.03,USDA,46
 9007,Trứng chim cút,Trứng và sản phẩm chế biến,quả,13.5,VDD,46
 2014,Khoai tây,Khoai củ và sản phẩm chế biến,củ,100.0,VDD,45
 13004,Hạt tiêu,"Gia vị, nước chấm",cái,2.0,ESTIMATED_ITEM,43
@@ -25,11 +40,15 @@
 7054,Tai lợn,Thịt và sản phẩm chế biến,cái,300.0,ESTIMATED_ITEM,41
 13036,Bột chiên giòn / Bột chiên xù,Ngũ cốc và sản phẩm chế biến,gói,150.0,ESTIMATED_ITEM,41
 5014,Dứa ta,Quả chín,quả,600.0,ESTIMATED_ITEM,38
+12014,Đường kính,"Đồ ngọt (đường, bánh, mứt, kẹo)",ml,0.85,USDA,38
 4126,Sả tươi,"Rau, quả, củ dùng làm rau",củ,20.0,ESTIMATED_ITEM,37
+10001,Sữa bò tươi,Sữa và sản phẩm chế biến,ml,1.03,USDA,36
 8029,Cá trắm cỏ,Thủy sản và sản phẩm chế biến,con,800.0,ESTIMATED_ITEM,33
+13035,Nước sốt trộn / Sốt ướp,"Gia vị, nước chấm",ml,1.1,ESTIMATED_ITEM,33
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",miếng,30.0,ESTIMATED_ITEM,31
 4037,Hành củ tươi,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_ITEM,31
 1007,Ngô bắp tươi,Ngũ cốc và sản phẩm chế biến,quả,117.0,VDD,30
+14006,Nước dừa non tươi,"Nước giải khát, bia, rượu",ml,1.0,USDA,28
 7013,Thịt gà ta,Thịt và sản phẩm chế biến,miếng,40.0,ESTIMATED_ITEM,26
 4088,Rau răm,"Rau, quả, củ dùng làm rau",cái,5.0,ESTIMATED_ITEM,25
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",nhánh,5.0,ESTIMATED_ITEM,25
@@ -38,6 +57,7 @@
 4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",cái,15.0,USDA,23
 5051,Táo tây,Quả chín,quả,80.0,VDD,22
 3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",bìa,150.0,ESTIMATED_ITEM,20
+4005,Cà chua,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,20
 4051,Măng khô,"Rau, quả, củ dùng làm rau",cái,30.0,ESTIMATED_ITEM,20
 4099,Súp lơ trắng,"Rau, quả, củ dùng làm rau",cái,400.0,USDA,20
 8012,"Cá khô (chim, thu, nục, đé)",Thủy sản và sản phẩm chế biến,con,80.0,ESTIMATED_ITEM,20
@@ -63,6 +83,7 @@
 4081,Rau mùi,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_ITEM,15
 4090,Rau xà lách,"Rau, quả, củ dùng làm rau",cây,150.0,ESTIMATED_ITEM,15
 14006,Nước dừa non tươi,"Nước giải khát, bia, rượu",quả,300.0,ESTIMATED_ITEM,15
+14012,Rượu trắng (cồn 39 g),"Nước giải khát, bia, rượu",ml,0.95,USDA,15
 4090,Rau xà lách,"Rau, quả, củ dùng làm rau",cái,150.0,ESTIMATED_ITEM,14
 4095,Sấu xanh,"Rau, quả, củ dùng làm rau",quả,15.0,ESTIMATED_ITEM,14
 7018,"Thịt lợn nửa nạc, nửa mỡ",Thịt và sản phẩm chế biến,miếng,50.0,ESTIMATED_ITEM,14
@@ -75,8 +96,11 @@
 4016,Cải xanh,"Rau, quả, củ dùng làm rau",cái,80.0,ESTIMATED_ITEM,12
 4033,Đu đủ xanh,"Rau, quả, củ dùng làm rau",quả,600.0,ESTIMATED_ITEM,12
 4054,Mướp,"Rau, quả, củ dùng làm rau",quả,200.0,ESTIMATED_ITEM,12
+6004,Mỡ lợn nước,"Dầu, mỡ, bơ",ml,0.92,USDA,12
+7017,Thịt lợn nạc,Thịt và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,12
 8062,Sứa biển,Thủy sản và sản phẩm chế biến,gói,250.0,ESTIMATED_ITEM,12
 1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,lon,250.0,ESTIMATED_ITEM,11
+3001,Cùi dừa già,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,1.0,ESTIMATED_GROUP,11
 4007,"Cà rốt (củ đỏ, vàng)","Rau, quả, củ dùng làm rau",quả,100.0,USDA,11
 4016,Cải xanh,"Rau, quả, củ dùng làm rau",cây,80.0,ESTIMATED_ITEM,11
 4045,Khế,"Rau, quả, củ dùng làm rau",quả,80.0,ESTIMATED_ITEM,11
@@ -93,6 +117,7 @@
 13030,Hoa hồi / Vị thảo mộc,"Gia vị, nước chấm",cái,2.0,ESTIMATED_ITEM,11
 4009,Cà tím,"Rau, quả, củ dùng làm rau",quả,150.0,ESTIMATED_ITEM,10
 4016,Cải xanh,"Rau, quả, củ dùng làm rau",bó,300.0,ESTIMATED_ITEM,10
+4037,Hành củ tươi,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,10
 4038,Hành lá (hành hoa),"Rau, quả, củ dùng làm rau",củ,12.0,ESTIMATED_ITEM,10
 8018,Cá nạc,Thủy sản và sản phẩm chế biến,miếng,80.0,ESTIMATED_ITEM,10
 8020,Cá nục,Thủy sản và sản phẩm chế biến,con,120.0,ESTIMATED_ITEM,10
@@ -114,6 +139,7 @@
 5014,Dứa ta,Quả chín,cái,600.0,ESTIMATED_ITEM,8
 8018,Cá nạc,Thủy sản và sản phẩm chế biến,lát,100.0,ESTIMATED_ITEM,8
 13004,Hạt tiêu,"Gia vị, nước chấm",nhánh,10.0,ESTIMATED_GROUP,8
+13024,Hạt nêm / Bột nêm,"Gia vị, nước chấm",ml,1.0,ESTIMATED_ITEM,8
 1007,Ngô bắp tươi,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,7
 1022,Mỳ sợi,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,7
 4003,Bí ngô,"Rau, quả, củ dùng làm rau",quả,800.0,ESTIMATED_ITEM,7
@@ -123,22 +149,30 @@
 4102,Tía tô,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_ITEM,7
 4102,Tía tô,"Rau, quả, củ dùng làm rau",cây,8.0,ESTIMATED_ITEM,7
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",cái,35.0,USDA,7
+4103,Tỏi ta,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,7
+5034,Na,Quả chín,ml,1.0,ESTIMATED_GROUP,7
 5043,Quả cóc,Quả chín,quả,40.0,ESTIMATED_ITEM,7
 6001,Bơ,"Dầu, mỡ, bơ",quả,200.0,ESTIMATED_ITEM,7
+13005,Muối,"Gia vị, nước chấm",ml,1.2,USDA,7
+13023,Sốt mayonnaise,"Gia vị, nước chấm",ml,0.95,USDA,7
 1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,6
 2008,Khoai lang,Khoai củ và sản phẩm chế biến,củ,150.0,ESTIMATED_ITEM,6
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",cây,20.0,ESTIMATED_GROUP,6
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",hộp,150.0,ESTIMATED_GROUP,6
+3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,1.0,ESTIMATED_GROUP,6
 4018,Cần tây,"Rau, quả, củ dùng làm rau",cây,40.0,ESTIMATED_ITEM,6
+4065,Quả me chua,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,6
 4102,Tía tô,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_GROUP,6
 7005,"Thịt bò, lưng, nạc",Thịt và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,6
 7005,"Thịt bò, lưng, nạc",Thịt và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,6
 7032,Chân giò lợn (bỏ xương),Thịt và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,6
 7071,Lạp xường,Thịt và sản phẩm chế biến,cây,20.0,ESTIMATED_GROUP,6
 7077,Xúc xích,Thịt và sản phẩm chế biến,cây,20.0,ESTIMATED_GROUP,6
+8051,Tôm biển,Thủy sản và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,6
 9012,Lòng đỏ trứng muối,Trứng và sản phẩm chế biến,quả,18.0,ESTIMATED_GROUP,6
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_GROUP,6
 4003,Bí ngô,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,5
+4007,"Cà rốt (củ đỏ, vàng)","Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,5
 4013,Cải cúc,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,5
 4037,Hành củ tươi,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,5
 4065,Quả me chua,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,5
@@ -153,6 +187,8 @@
 13007,Nghệ tươi,"Gia vị, nước chấm",củ,25.0,ESTIMATED_GROUP,5
 13028,Tương cà,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,5
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,5
+13038,Tương đen / Tương ngọt,"Gia vị, nước chấm",ml,1.2,USDA,5
+14001,"Bia (cồn: 4,5 g)","Nước giải khát, bia, rượu",ml,1.01,USDA,5
 1007,Ngô bắp tươi,Ngũ cốc và sản phẩm chế biến,bắp,117.0,VDD,4
 2004,Củ sắn,Khoai củ và sản phẩm chế biến,củ,120.0,ESTIMATED_GROUP,4
 2015,Miến dong,Khoai củ và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,4
@@ -166,10 +202,13 @@
 4088,Rau răm,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,4
 4088,Rau răm,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,4
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,4
+4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,4
 4124,Nấm mỡ (nấm tây),"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,4
 4129,Rong biển / Rong sụn,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,4
 4132,Khoai mỡ,Khoai củ và sản phẩm chế biến,củ,120.0,ESTIMATED_GROUP,4
 5001,Bưởi,Quả chín,quả,100.0,ESTIMATED_GROUP,4
+5014,Dứa ta,Quả chín,ml,1.0,ESTIMATED_GROUP,4
+7013,Thịt gà ta,Thịt và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,4
 7053,Sườn lợn (bỏ xương),Thịt và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,4
 7082,Lòng gà (cả bộ),Thịt và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,4
 8020,Cá nục,Thủy sản và sản phẩm chế biến,hộp,150.0,ESTIMATED_GROUP,4
@@ -179,13 +218,16 @@
 8051,Tôm biển,Thủy sản và sản phẩm chế biến,gói,50.0,ESTIMATED_GROUP,4
 12014,Đường kính,"Đồ ngọt (đường, bánh, mứt, kẹo)",củ,50.0,ESTIMATED_GROUP,4
 13005,Muối,"Gia vị, nước chấm",gói,50.0,ESTIMATED_GROUP,4
+13019,Tương ngô,"Gia vị, nước chấm",ml,1.15,ESTIMATED_ITEM,4
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,4
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,4
 13030,Hoa hồi / Vị thảo mộc,"Gia vị, nước chấm",miếng,50.0,ESTIMATED_GROUP,4
 13031,Rau thơm tổng hợp,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,4
+1007,Ngô bắp tươi,Ngũ cốc và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,3
 1012,Bánh mỳ,Ngũ cốc và sản phẩm chế biến,lát,10.0,ESTIMATED_GROUP,3
 1013,Bánh phở,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,3
 2015,Miến dong,Khoai củ và sản phẩm chế biến,bó,250.0,ESTIMATED_GROUP,3
+2020,Bột sắn,Khoai củ và sản phẩm chế biến,ml,0.55,ESTIMATED_ITEM,3
 3012,Hạt dẻ tươi,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",cái,40.0,ESTIMATED_GROUP,3
 3017,Lạc hạt,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",cái,40.0,ESTIMATED_GROUP,3
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",lát,10.0,ESTIMATED_GROUP,3
@@ -203,7 +245,9 @@
 4102,Tía tô,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,3
 4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",hộp,150.0,ESTIMATED_GROUP,3
 4126,Sả tươi,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,3
+4126,Sả tươi,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,3
 4126,Sả tươi,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,3
+4131,Kim chi,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,3
 5003,Chanh,Quả chín,lát,10.0,ESTIMATED_GROUP,3
 5003,Chanh,Quả chín,miếng,50.0,ESTIMATED_GROUP,3
 6001,Bơ,"Dầu, mỡ, bơ",cái,40.0,ESTIMATED_GROUP,3
@@ -212,35 +256,44 @@
 8062,Sứa biển,Thủy sản và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,3
 12014,Đường kính,"Đồ ngọt (đường, bánh, mứt, kẹo)",hộp,150.0,ESTIMATED_GROUP,3
 13001,Cary bột,"Gia vị, nước chấm",cái,40.0,ESTIMATED_GROUP,3
+13004,Hạt tiêu,"Gia vị, nước chấm",ml,0.5,ESTIMATED_ITEM,3
 13005,Muối,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,3
 13009,Riềng,"Gia vị, nước chấm",cái,40.0,ESTIMATED_GROUP,3
 13015,Nước mắm loại I,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,3
 13026,Giấm ăn,"Gia vị, nước chấm",cái,40.0,ESTIMATED_GROUP,3
 13026,Giấm ăn,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,3
+13030,Hoa hồi / Vị thảo mộc,"Gia vị, nước chấm",ml,1.0,ESTIMATED_GROUP,3
 13031,Rau thơm tổng hợp,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,3
+13031,Rau thơm tổng hợp,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,3
 13037,Sa tế / Ớt chưng,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,3
 1007,Ngô bắp tươi,Ngũ cốc và sản phẩm chế biến,củ,50.0,ESTIMATED_GROUP,2
 1010,Bánh đa nem,Ngũ cốc và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,2
 1013,Bánh phở,Ngũ cốc và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,2
 1022,Mỳ sợi,Ngũ cốc và sản phẩm chế biến,bó,250.0,ESTIMATED_GROUP,2
+1022,Mỳ sợi,Ngũ cốc và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,2
 2013,Khoai sọ,Khoai củ và sản phẩm chế biến,củ,120.0,ESTIMATED_GROUP,2
+3017,Lạc hạt,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,1.0,ESTIMATED_GROUP,2
+3020,"Vừng (đen, trắng)","Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,1.0,ESTIMATED_GROUP,2
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",cái,40.0,ESTIMATED_GROUP,2
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",quả,100.0,ESTIMATED_GROUP,2
 3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",lon,330.0,ESTIMATED_GROUP,2
 3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",nhánh,10.0,ESTIMATED_GROUP,2
 4001,Bầu,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,2
 4003,Bí ngô,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,2
+4003,Bí ngô,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,2
 4005,Cà chua,"Rau, quả, củ dùng làm rau",hộp,150.0,ESTIMATED_GROUP,2
 4006,Cà pháo,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4017,Cần ta,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,2
 4018,Cần tây,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,2
 4029,Đậu cô ve,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4036,Giá đậu xanh,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,2
+4038,Hành lá (hành hoa),"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,2
 4038,Hành lá (hành hoa),"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4052,Măng tây,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,2
 4065,Quả me chua,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4077,Rau kinh giới,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4081,Rau mùi,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,2
+4081,Rau mùi,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,2
 4081,Rau mùi,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
 4082,Rau mùi tàu,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_GROUP,2
 4082,Rau mùi tàu,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,2
@@ -262,6 +315,7 @@
 5016,Đào,Quả chín,quả,100.0,ESTIMATED_GROUP,2
 5040,Ổi,Quả chín,quả,100.0,ESTIMATED_GROUP,2
 5047,Quýt,Quả chín,cái,40.0,ESTIMATED_GROUP,2
+5051,Táo tây,Quả chín,ml,1.0,ESTIMATED_GROUP,2
 5052,Vải,Quả chín,quả,100.0,ESTIMATED_GROUP,2
 5055,Xoài chín,Quả chín,miếng,50.0,ESTIMATED_GROUP,2
 6001,Bơ,"Dầu, mỡ, bơ",miếng,50.0,ESTIMATED_GROUP,2
@@ -283,11 +337,16 @@
 10009,Phô mát,Sữa và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,2
 10009,Phô mát,Sữa và sản phẩm chế biến,lát,10.0,ESTIMATED_GROUP,2
 10009,Phô mát,Sữa và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,2
+10009,Phô mát,Sữa và sản phẩm chế biến,ml,1.03,ESTIMATED_GROUP,2
+12027,Mật mía,"Đồ ngọt (đường, bánh, mứt, kẹo)",ml,1.4,USDA,2
+13001,Cary bột,"Gia vị, nước chấm",ml,0.5,ESTIMATED_ITEM,2
 13005,Muối,"Gia vị, nước chấm",củ,25.0,ESTIMATED_GROUP,2
 13005,Muối,"Gia vị, nước chấm",lát,10.0,ESTIMATED_GROUP,2
 13007,Nghệ tươi,"Gia vị, nước chấm",nhánh,10.0,ESTIMATED_GROUP,2
 13008,Ớt khô bột,"Gia vị, nước chấm",tép,5.0,ESTIMATED_GROUP,2
+13020,Tương nếp,"Gia vị, nước chấm",ml,1.15,ESTIMATED_ITEM,2
 13024,Hạt nêm / Bột nêm,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,2
+13025,Bột canh / Muối tiêu gia vị,"Gia vị, nước chấm",ml,1.0,ESTIMATED_ITEM,2
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",con,80.0,ESTIMATED_GROUP,2
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,2
 13029,Hành boa-rô,"Rau, quả, củ dùng làm rau",lát,10.0,ESTIMATED_GROUP,2
@@ -295,8 +354,11 @@
 13031,Rau thơm tổng hợp,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,2
 13031,Rau thơm tổng hợp,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_GROUP,2
 13033,Rượu nấu ăn / Rượu trắng,"Gia vị, nước chấm",nhánh,10.0,ESTIMATED_GROUP,2
+13034,Mù tạt,"Gia vị, nước chấm",ml,1.05,USDA,2
 13037,Sa tế / Ớt chưng,"Gia vị, nước chấm",cái,2.0,ESTIMATED_GROUP,2
+14005,Nước cam tươi,"Nước giải khát, bia, rượu",ml,1.04,USDA,2
 1001,Gạo nếp,Ngũ cốc và sản phẩm chế biến,lon,250.0,ESTIMATED_GROUP,1
+1001,Gạo nếp,Ngũ cốc và sản phẩm chế biến,ml,0.8,USDA,1
 1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,bó,250.0,ESTIMATED_GROUP,1
 1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,hộp,150.0,ESTIMATED_GROUP,1
 1003,Gạo tẻ,Ngũ cốc và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,1
@@ -307,20 +369,24 @@
 1010,Bánh đa nem,Ngũ cốc và sản phẩm chế biến,gói,50.0,ESTIMATED_GROUP,1
 1010,Bánh đa nem,Ngũ cốc và sản phẩm chế biến,quả,60.0,ESTIMATED_GROUP,1
 1012,Bánh mỳ,Ngũ cốc và sản phẩm chế biến,tép,5.0,ESTIMATED_GROUP,1
+1013,Bánh phở,Ngũ cốc và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,1
 1014,Bánh quẩy,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,1
 1016,Bột gạo nếp,Ngũ cốc và sản phẩm chế biến,gói,50.0,ESTIMATED_GROUP,1
 1022,Mỳ sợi,Ngũ cốc và sản phẩm chế biến,cây,20.0,ESTIMATED_GROUP,1
 1024,Nui / Mì ống,Ngũ cốc và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,1
 1024,Nui / Mì ống,Ngũ cốc và sản phẩm chế biến,gói,50.0,ESTIMATED_GROUP,1
+1024,Nui / Mì ống,Ngũ cốc và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,1
 2008,Khoai lang,Khoai củ và sản phẩm chế biến,lát,10.0,ESTIMATED_GROUP,1
 2008,Khoai lang,Khoai củ và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,1
 2010,Khoai môn,Khoai củ và sản phẩm chế biến,củ,120.0,ESTIMATED_GROUP,1
 2020,Bột sắn,Khoai củ và sản phẩm chế biến,quả,60.0,ESTIMATED_GROUP,1
 3001,Cùi dừa già,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",lon,330.0,ESTIMATED_GROUP,1
 3002,Cùi dừa non,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",quả,100.0,ESTIMATED_GROUP,1
+3007,Đậu tương (đậu nành),"Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,1.15,ESTIMATED_GROUP,1
 3015,Hạt điều,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",cái,40.0,ESTIMATED_GROUP,1
 3017,Lạc hạt,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",gói,50.0,ESTIMATED_GROUP,1
 3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",gói,50.0,ESTIMATED_GROUP,1
+3023,Bột đậu xanh,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",ml,0.55,ESTIMATED_ITEM,1
 3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",gói,50.0,ESTIMATED_GROUP,1
 3025,Đậu phụ,"Hạt, quả giàu đạm, béo và sản phẩm chế biến",quả,100.0,ESTIMATED_GROUP,1
 4002,Bí đao (bí xanh),"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
@@ -337,7 +403,9 @@
 4014,Cải soong,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4014,Cải soong,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 4015,Cải thìa (cải trắng),"Rau, quả, củ dùng làm rau",bắp,200.0,ESTIMATED_GROUP,1
+4015,Cải thìa (cải trắng),"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4016,Cải xanh,"Rau, quả, củ dùng làm rau",hộp,150.0,ESTIMATED_GROUP,1
+4016,Cải xanh,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4018,Cần tây,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4018,Cần tây,"Rau, quả, củ dùng làm rau",củ,50.0,ESTIMATED_GROUP,1
 4020,Củ cải đỏ,"Rau, quả, củ dùng làm rau",củ,120.0,ESTIMATED_GROUP,1
@@ -346,6 +414,7 @@
 4026,Dọc mùng,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4026,Dọc mùng,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4027,Dưa chuột,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
+4027,Dưa chuột,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4027,Dưa chuột,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_GROUP,1
 4033,Đu đủ xanh,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 4034,Gấc,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
@@ -356,12 +425,14 @@
 4037,Hành củ tươi,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
 4038,Hành lá (hành hoa),"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4039,Hành tây,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
+4039,Hành tây,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4040,Hạt sen tươi,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 4042,Hẹ lá,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4042,Hẹ lá,"Rau, quả, củ dùng làm rau",gói,50.0,ESTIMATED_GROUP,1
 4043,Hoa chuối,"Rau, quả, củ dùng làm rau",bắp,200.0,ESTIMATED_GROUP,1
 4048,Lá mơ lông,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_GROUP,1
 4051,Măng khô,"Rau, quả, củ dùng làm rau",củ,50.0,ESTIMATED_GROUP,1
+4051,Măng khô,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4052,Măng tây,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4052,Măng tây,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,1
 4053,Măng tre,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
@@ -372,8 +443,10 @@
 4057,Ngải cứu,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 4059,Ngó sen,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 4059,Ngó sen,"Rau, quả, củ dùng làm rau",gói,50.0,ESTIMATED_GROUP,1
+4059,Ngó sen,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4062,Ớt ngọt,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4062,Ớt ngọt,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
+4062,Ớt ngọt,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4062,Ớt ngọt,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,1
 4065,Quả me chua,"Rau, quả, củ dùng làm rau",gói,50.0,ESTIMATED_GROUP,1
 4069,Rau diếp,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_GROUP,1
@@ -384,8 +457,11 @@
 4077,Rau kinh giới,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4080,Rau mồng tơi,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_GROUP,1
 4083,Rau muống,"Rau, quả, củ dùng làm rau",cái,8.0,ESTIMATED_GROUP,1
+4083,Rau muống,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4085,Rau ngổ,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4086,Rau ngót,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
+4088,Rau răm,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
+4090,Rau xà lách,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4094,Rau thơm,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
 4094,Rau thơm,"Rau, quả, củ dùng làm rau",quả,100.0,ESTIMATED_GROUP,1
 4094,Rau thơm,"Rau, quả, củ dùng làm rau",tép,5.0,ESTIMATED_GROUP,1
@@ -394,25 +470,31 @@
 4099,Súp lơ trắng,"Rau, quả, củ dùng làm rau",củ,50.0,ESTIMATED_GROUP,1
 4101,Thìa là,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4101,Thìa là,"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,1
+4102,Tía tô,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
 4103,Tỏi ta,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
 4104,Tỏi tây (cả lá),"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4104,Tỏi tây (cả lá),"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,1
+4112,Dưa cải bẹ,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",cây,20.0,ESTIMATED_GROUP,1
 4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",củ,50.0,ESTIMATED_GROUP,1
 4123,Nấm hương tươi,"Rau, quả, củ dùng làm rau",miếng,50.0,ESTIMATED_GROUP,1
 4124,Nấm mỡ (nấm tây),"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
+4124,Nấm mỡ (nấm tây),"Rau, quả, củ dùng làm rau",ml,0.92,ESTIMATED_GROUP,1
 4124,Nấm mỡ (nấm tây),"Rau, quả, củ dùng làm rau",nhánh,10.0,ESTIMATED_GROUP,1
 4125,Nấm rơm,"Rau, quả, củ dùng làm rau",con,80.0,ESTIMATED_GROUP,1
 4126,Sả tươi,"Rau, quả, củ dùng làm rau",bó,250.0,ESTIMATED_GROUP,1
+4127,Nấm đùi gà,"Rau, quả, củ dùng làm rau",ml,1.0,ESTIMATED_GROUP,1
 4129,Rong biển / Rong sụn,"Rau, quả, củ dùng làm rau",bìa,150.0,ESTIMATED_GROUP,1
 4131,Kim chi,"Rau, quả, củ dùng làm rau",hộp,150.0,ESTIMATED_GROUP,1
 4133,Bông atiso,"Rau, quả, củ dùng làm rau",cái,40.0,ESTIMATED_GROUP,1
 5001,Bưởi,Quả chín,cái,40.0,ESTIMATED_GROUP,1
+5002,Cam,Quả chín,ml,1.0,ESTIMATED_GROUP,1
 5003,Chanh,Quả chín,nhánh,10.0,ESTIMATED_GROUP,1
 5007,Chuối tiêu,Quả chín,cây,20.0,ESTIMATED_GROUP,1
 5009,Dâu tây,Quả chín,quả,100.0,ESTIMATED_GROUP,1
 5014,Dứa ta,Quả chín,lát,10.0,ESTIMATED_GROUP,1
+5023,Lê,Quả chín,ml,1.0,ESTIMATED_GROUP,1
 5024,Lựu,Quả chín,quả,100.0,ESTIMATED_GROUP,1
 5034,Na,Quả chín,cái,40.0,ESTIMATED_GROUP,1
 5035,Nhãn,Quả chín,quả,100.0,ESTIMATED_GROUP,1
@@ -425,9 +507,11 @@
 6001,Bơ,"Dầu, mỡ, bơ",củ,50.0,ESTIMATED_GROUP,1
 6001,Bơ,"Dầu, mỡ, bơ",gói,50.0,ESTIMATED_GROUP,1
 6001,Bơ,"Dầu, mỡ, bơ",lát,10.0,ESTIMATED_GROUP,1
+6001,Bơ,"Dầu, mỡ, bơ",ml,0.91,USDA,1
 6002,"Dầu thảo mộc (Lạc, vừng, cám)","Dầu, mỡ, bơ",gói,50.0,ESTIMATED_GROUP,1
 6002,"Dầu thảo mộc (Lạc, vừng, cám)","Dầu, mỡ, bơ",hộp,150.0,ESTIMATED_GROUP,1
 6004,Mỡ lợn nước,"Dầu, mỡ, bơ",miếng,50.0,ESTIMATED_GROUP,1
+6009,Dầu dừa,"Dầu, mỡ, bơ",ml,0.92,USDA,1
 6012,Dầu mè,"Dầu, mỡ, bơ",quả,60.0,ESTIMATED_GROUP,1
 7005,"Thịt bò, lưng, nạc",Thịt và sản phẩm chế biến,quả,60.0,ESTIMATED_GROUP,1
 7013,Thịt gà ta,Thịt và sản phẩm chế biến,gói,50.0,ESTIMATED_GROUP,1
@@ -447,6 +531,7 @@
 7053,Sườn lợn (bỏ xương),Thịt và sản phẩm chế biến,cây,20.0,ESTIMATED_GROUP,1
 7053,Sườn lợn (bỏ xương),Thịt và sản phẩm chế biến,lát,10.0,ESTIMATED_GROUP,1
 7054,Tai lợn,Thịt và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,1
+7054,Tai lợn,Thịt và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,1
 7065,Chả quế lợn,Thịt và sản phẩm chế biến,cái,2.0,ESTIMATED_GROUP,1
 7069,Giò lụa,Thịt và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,1
 7069,Giò lụa,Thịt và sản phẩm chế biến,cây,20.0,ESTIMATED_GROUP,1
@@ -461,6 +546,7 @@
 8029,Cá trắm cỏ,Thủy sản và sản phẩm chế biến,lát,120.0,ESTIMATED_GROUP,1
 8040,Mực tươi,Thủy sản và sản phẩm chế biến,miếng,50.0,ESTIMATED_GROUP,1
 8043,Ốc nhồi,Thủy sản và sản phẩm chế biến,cái,40.0,ESTIMATED_GROUP,1
+8048,Sò,Thủy sản và sản phẩm chế biến,ml,1.0,ESTIMATED_GROUP,1
 8051,Tôm biển,Thủy sản và sản phẩm chế biến,hộp,150.0,ESTIMATED_GROUP,1
 8051,Tôm biển,Thủy sản và sản phẩm chế biến,tép,5.0,ESTIMATED_GROUP,1
 8062,Sứa biển,Thủy sản và sản phẩm chế biến,hộp,150.0,ESTIMATED_GROUP,1
@@ -477,7 +563,9 @@
 13004,Hạt tiêu,"Gia vị, nước chấm",gói,50.0,ESTIMATED_GROUP,1
 13004,Hạt tiêu,"Gia vị, nước chấm",quả,15.0,ESTIMATED_GROUP,1
 13005,Muối,"Gia vị, nước chấm",cây,20.0,ESTIMATED_GROUP,1
+13008,Ớt khô bột,"Gia vị, nước chấm",ml,0.5,ESTIMATED_ITEM,1
 13009,Riềng,"Gia vị, nước chấm",củ,25.0,ESTIMATED_GROUP,1
+13009,Riềng,"Gia vị, nước chấm",ml,1.0,ESTIMATED_GROUP,1
 13009,Riềng,"Gia vị, nước chấm",nhánh,10.0,ESTIMATED_GROUP,1
 13015,Nước mắm loại I,"Gia vị, nước chấm",bắp,200.0,ESTIMATED_GROUP,1
 13015,Nước mắm loại I,"Gia vị, nước chấm",tép,5.0,ESTIMATED_GROUP,1
@@ -490,7 +578,10 @@
 13033,Rượu nấu ăn / Rượu trắng,"Gia vị, nước chấm",củ,25.0,ESTIMATED_GROUP,1
 13033,Rượu nấu ăn / Rượu trắng,"Gia vị, nước chấm",miếng,50.0,ESTIMATED_GROUP,1
 13035,Nước sốt trộn / Sốt ướp,"Gia vị, nước chấm",cái,40.0,ESTIMATED_GROUP,1
+13036,Bột chiên giòn / Bột chiên xù,Ngũ cốc và sản phẩm chế biến,ml,0.55,ESTIMATED_ITEM,1
+13037,Sa tế / Ớt chưng,"Gia vị, nước chấm",ml,0.95,ESTIMATED_ITEM,1
 14004,Coca cola,"Nước giải khát, bia, rượu",lon,330.0,ESTIMATED_GROUP,1
+14004,Coca cola,"Nước giải khát, bia, rượu",ml,1.04,USDA,1
 14006,Nước dừa non tươi,"Nước giải khát, bia, rượu",hộp,150.0,ESTIMATED_GROUP,1
 14006,Nước dừa non tươi,"Nước giải khát, bia, rượu",lon,330.0,ESTIMATED_GROUP,1
 14006,Nước dừa non tươi,"Nước giải khát, bia, rượu",miếng,50.0,ESTIMATED_GROUP,1
