@@ -2,7 +2,7 @@
 -- DATABASE: DailyMeal
 -- DBMS: PostgreSQL 16
 -- Description: Schema chuẩn hóa tối ưu cho DailyMeal ("Hôm Nay Ăn Gì?")
--- Tổng số bảng: 20 bảng (11 thực thể chính + 1 thực thể yếu + 8 bảng liên kết)
+-- Tổng số bảng: 21 bảng (11 thực thể chính + 1 thực thể yếu + 9 bảng liên kết/quy đổi)
 -- =========================================================
 
 -- Kích hoạt các extension cần thiết
@@ -218,6 +218,21 @@ CREATE TABLE ingredient_nutrient (
     CONSTRAINT fk_ingredient_nutrient_nutrient
         FOREIGN KEY (nutrient_id)
         REFERENCES nutrient(nutrient_id)
+        ON DELETE CASCADE
+);
+
+-- INGREDIENT_UNIT_CONVERSION: Quy đổi đơn vị tính nguyên liệu sang gram
+CREATE TABLE ingredient_unit_conversion (
+    ingredient_id INTEGER NOT NULL,
+    unit VARCHAR(30) NOT NULL,
+    grams_per_unit DECIMAL(10,2) NOT NULL,
+    CONSTRAINT pk_ingredient_unit_conversion
+        PRIMARY KEY (ingredient_id, unit),
+    CONSTRAINT chk_grams_per_unit
+        CHECK (grams_per_unit > 0),
+    CONSTRAINT fk_ingredient_unit_conversion_ingredient
+        FOREIGN KEY (ingredient_id)
+        REFERENCES ingredient(ingredient_id)
         ON DELETE CASCADE
 );
 

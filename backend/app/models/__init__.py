@@ -106,6 +106,7 @@ class Ingredient(Base):
 
     recipes = relationship("RecipeIngredient", back_populates="ingredient", passive_deletes=True)
     nutrients = relationship("IngredientNutrient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
+    unit_conversions = relationship("IngredientUnitConversion", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     available_in = relationship("AvailableIngredient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     in_shopping_lists = relationship("ShoppingListItem", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     restrictions = relationship("ProfileIngredientRestriction", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
@@ -240,6 +241,20 @@ class IngredientNutrient(Base):
 
     __table_args__ = (
         CheckConstraint("nutrient_amount >= 0", name="chk_nutrient_amount"),
+    )
+
+
+class IngredientUnitConversion(Base):
+    __tablename__ = "ingredient_unit_conversion"
+
+    ingredient_id = Column(Integer, ForeignKey("ingredient.ingredient_id", ondelete="CASCADE"), primary_key=True)
+    unit = Column(String(30), primary_key=True)
+    grams_per_unit = Column(Numeric(10, 2), nullable=False)
+
+    ingredient = relationship("Ingredient", back_populates="unit_conversions")
+
+    __table_args__ = (
+        CheckConstraint("grams_per_unit > 0", name="chk_grams_per_unit"),
     )
 
 

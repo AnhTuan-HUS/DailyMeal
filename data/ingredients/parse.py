@@ -74,6 +74,29 @@ RIGHT_KEYS = [
     "prolin_mg", "serin_mg"
 ]
 
+CORE_10_NUTRIENTS = [
+    "energy_kcal",
+    "protein_g",
+    "carb_g",
+    "fat_g",
+    "fiber_g",
+    "sodium_mg",
+    "calcium_mg",
+    "iron_mg",
+    "sugar_total_g",
+    "cholesterol_mg",
+]
+
+METADATA_COLS = [
+    "stt",
+    "code",
+    "name_vi",
+    "name_en",
+    "group_id",
+    "group_name",
+    "waste_rate_percent",
+]
+
 
 def tcvn3_to_unicode(text):
     """Chuyển đổi chuỗi ký tự mã TCVN3 (ABC) sang bảng mã Unicode dựng sẵn chuẩn tiếng Việt."""
@@ -203,10 +226,11 @@ def dataframe_to_markdown_fallback(df):
     return "\n".join(lines)
 
 
-def parse_nutrition_pdf(pdf_path, output_md_path):
+def parse_nutrition_pdf(pdf_path, output_md_path, core_only=True):
     """
-    Đọc và phân tách toàn bộ 526 nguyên liệu trong Bảng thành phần thực phẩm (BTP 2007).
+    Đọc và phân tách nguyên liệu trong Bảng thành phần thực phẩm (BTP 2007).
     Hỗ trợ PyMuPDF (tốc độ cao) và tự động fallback sang pdfplumber nếu cần.
+    Khi `core_only=True`, chỉ giữ 7 cột metadata + 10 chỉ tiêu dinh dưỡng cốt lõi.
     """
     if not os.path.exists(pdf_path):
         base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -255,6 +279,9 @@ def parse_nutrition_pdf(pdf_path, output_md_path):
     # Sắp xếp theo STT chuẩn
     records.sort(key=lambda x: x["stt"])
     df = pd.DataFrame(records)
+    if core_only:
+        selected_cols = [c for c in METADATA_COLS + CORE_10_NUTRIENTS if c in df.columns]
+        df = df[selected_cols]
 
     # Xuất ra file Markdown
     os.makedirs(os.path.dirname(os.path.abspath(output_md_path)), exist_ok=True)
