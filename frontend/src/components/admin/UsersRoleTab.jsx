@@ -7,7 +7,7 @@
  *     theo `user_id` + `role_id` và lưu lại bảng các tài khoản vừa cập nhật trong phiên để thao tác nhanh.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Info, RefreshCw, ShieldCheck, UserCog } from 'lucide-react'
+import { RefreshCw, ShieldCheck, UserCog } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { ROLE_LABELS } from '@/services/authApi'
@@ -241,17 +241,6 @@ export default function UsersRoleTab() {
           </button>
         </div>
       </form>
-
-      {!directorySupported && (
-        <div className="rbac-info-banner" role="note">
-          <Info size={16} aria-hidden="true" />
-          <span>
-            Máy chủ hiện hỗ trợ gán vai trò trực tiếp theo <code>user_id</code> (
-            <code>PATCH /api/v1/users/&#123;user_id&#125;/role</code>). Danh sách đầy đủ tài khoản sẽ tự động hiển thị
-            khi Backend bổ sung endpoint <code>GET /api/v1/users</code>.
-          </span>
-        </div>
-      )}
 
       {/* Bảng người dùng (toàn bộ nếu BE có GET /users, hoặc danh sách vừa cập nhật trong phiên) */}
       {(directorySupported || displayedUsers.length > 0) && (
