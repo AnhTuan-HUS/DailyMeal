@@ -5,11 +5,13 @@
  * danh sách đi chợ với ngân sách động (`calculateGroceryBudget`) và hồ sơ khẩu vị gia đình.
  */
 import { useState, useMemo } from 'react'
+import { CalendarDays, ChefHat, Search, ShoppingCart, Users } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { roleOf, prefLabel } from '../utils/family'
 import { getCurrentWeekDates } from '@/utils/date'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import BrandLogo from '@/components/common/BrandLogo'
 import RecipeCard from '@/components/recipe/RecipeCard'
 import dishFallback from '@/assets/dish-fallback.svg'
 
@@ -72,7 +74,10 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
               placeholder="Tìm món ăn, nguyên liệu, công thức..."
               aria-label="Tìm món ăn"
             />
-            <button type="submit">⌕ Tìm món</button>
+            <button type="submit" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Search size={15} strokeWidth={2.2} aria-hidden="true" />
+              Tìm món
+            </button>
           </form>
         </div>
       </section>
@@ -80,28 +85,28 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       {/* ── Quick links ── */}
       <div className="quick-links" role="list">
         <button className="quick" role="listitem" onClick={() => onNavigate('plan')}>
-          <span className="quick-icon">🗓️</span>
+          <span className="quick-icon" aria-hidden="true"><CalendarDays size={22} strokeWidth={2} /></span>
           <span>
             <strong>Lên thực đơn</strong>
             <small>Gợi ý bữa ăn theo tuần</small>
           </span>
         </button>
         <button className="quick" role="listitem" onClick={() => onNavigate('shopping')}>
-          <span className="quick-icon">🛒</span>
+          <span className="quick-icon" aria-hidden="true"><ShoppingCart size={22} strokeWidth={2} /></span>
           <span>
             <strong>Đi chợ</strong>
             <small>Danh sách nguyên liệu</small>
           </span>
         </button>
         <button className="quick" role="listitem" onClick={() => onNavigate('cook')}>
-          <span className="quick-icon">🍳</span>
+          <span className="quick-icon" aria-hidden="true"><ChefHat size={22} strokeWidth={2} /></span>
           <span>
             <strong>Vào bếp</strong>
             <small>Hướng dẫn chi tiết</small>
           </span>
         </button>
         <button className="quick" role="listitem" onClick={() => onNavigate('family')}>
-          <span className="quick-icon">👨‍👩‍👧</span>
+          <span className="quick-icon" aria-hidden="true"><Users size={22} strokeWidth={2} /></span>
           <span>
             <strong>Gia đình</strong>
             <small>Quản lý khẩu vị</small>
@@ -250,8 +255,8 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       {/* ── Footer ── */}
       <footer className="footer">
         <div>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 700, color: 'var(--wine)' }}>DailyMeal</div>
-          <div style={{ fontSize: 12, marginTop: 4 }}>Trợ lý lập mâm cơm gia đình Việt & Đi chợ thông minh.</div>
+          <BrandLogo size="preview" />
+          <div style={{ fontSize: 12, marginTop: 6 }}>Trợ lý lập mâm cơm gia đình Việt & Đi chợ thông minh.</div>
         </div>
         <div style={{ display: 'flex', gap: 14, fontSize: 12.5, alignItems: 'center' }}>
           <button type="button" className="link-btn" onClick={() => onNavigate('guide')}>Hướng dẫn sử dụng</button>
