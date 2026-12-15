@@ -11,7 +11,8 @@ from app.api.v1.endpoints import (
     ingredients,
     dish_types,
     recipes,
-    # recommendations,
+    recommendations,
+    chat,
     # available_ingredients,
     # shopping_lists,
 )
@@ -31,9 +32,13 @@ api_router.include_router(
 )
 
 api_router.include_router(
+    permissions.router, prefix="/permissions", tags=["1.4 Quyền hạn (Permissions)"]
+)
+
+api_router.include_router(
     eating_profiles.router,
     prefix="/eating-profiles",
-    tags=["1.4 Hồ sơ ăn uống (Eating Profiles)"],
+    tags=["1.5 Hồ sơ ăn uống (Eating Profiles)"],
 )
 
 # -------------------------------------------------------------
@@ -51,6 +56,24 @@ api_router.include_router(
 
 api_router.include_router(
     recipes.router, prefix="/recipes", tags=["2.3 Công thức món ăn (Recipes)"]
+)
+
+# -------------------------------------------------------------
+# Phân hệ 3: Gợi ý món ăn & Mâm cơm thông minh
+# -------------------------------------------------------------
+api_router.include_router(
+    recommendations.router,
+    prefix="/recommendations",
+    tags=["3. Gợi ý món ăn & Mâm cơm (Recommendations)"],
+)
+
+# -------------------------------------------------------------
+# Phân hệ 4: Trợ lý Chatbot AI (DailyMeal Assistant)
+# -------------------------------------------------------------
+api_router.include_router(
+    chat.router,
+    prefix="/chat",
+    tags=["4. Trợ lý Chatbot AI (Chat)"],
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
