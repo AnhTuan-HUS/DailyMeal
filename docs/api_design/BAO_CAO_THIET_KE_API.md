@@ -327,7 +327,8 @@
     {
       "role_id": 2,
       "role_name": "CONTENT_EDITOR",
-      "description": "Biên tập viên quản lý kho nguyên liệu và công thức món ăn"
+      "description": "Biên tập viên quản lý kho nguyên liệu và công thức món ăn",
+      "permissions": {"permission_id": "",}
     },
     {
       "role_id": 3,

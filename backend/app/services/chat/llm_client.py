@@ -14,12 +14,11 @@ class GeminiLLMClient:
 
     def __init__(self) -> None:
         self._client: Optional[genai.Client] = None
-        self._cached_api_key: Optional[str] = None
 
     @staticmethod
     def _ensure_api_key() -> str:
         api_key = (settings.GEMINI_API_KEY or "").strip()
-        if not api_key or api_key == "your_gemini_api_key_here":
+        if not api_key:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Chatbot chưa được cấu hình GEMINI_API_KEY trên máy chủ.",
@@ -40,7 +39,7 @@ class GeminiLLMClient:
     def _build_config(system_prompt: str) -> types.GenerateContentConfig:
         return types.GenerateContentConfig(
             system_instruction=system_prompt,
-            temperature=0.7,
+            temperature=0.3,
         )
 
     @staticmethod
@@ -48,6 +47,15 @@ class GeminiLLMClient:
         history: List[ChatMessageItem],
         user_message: str,
     ) -> List[types.Content]:
+        """Đóng gói các request-response trong cuôcj hội thoại
+
+        Args:
+            history (List[ChatMessageItem]): danh sách các hội thoại cũ
+            user_message (str): request hiện tại 
+
+        Returns:
+            List[types.Content]: 
+        """
         contents: List[types.Content] = []
         for item in history:
             gemini_role = "model" if item.role == "assistant" else "user"
@@ -71,6 +79,16 @@ class GeminiLLMClient:
         history: List[ChatMessageItem],
         user_message: str,
     ) -> Tuple[str, str]:
+        """Sinh câu trả lời tiếp theo dựa trên các ngữ cảnh lịch sử
+
+        Args:
+            system_prompt (str): promt hệ thống  
+            history (List[ChatMessageItem]): danh sách các hội thoại cũ
+            user_message (str): request hiện tại 
+
+        Returns:
+            Tuple[str, str]: response (reply_text, model_name)
+        """
         api_key = self.ensure_ready()
         model_name = settings.GEMINI_MODEL
         contents = self._build_contents(history=history, user_message=user_message)
@@ -114,6 +132,17 @@ class GeminiLLMClient:
         history: List[ChatMessageItem],
         user_message: str,
     ) -> AsyncGenerator[str, None]:
+        """
+        Sinh phản hồi dưới dạng stream dựa trên các ngữ cảnh lịch sử
+
+        Args:
+            system_prompt (str): prompt hệ thống
+            history (List[ChatMessageItem]): danh sách các hội thoại cũ
+            user_message (str): request hiện tại
+
+        Yields:
+            AsyncGenerator[str, None]: stream phản hồi
+        """
         api_key = self.ensure_ready()
         model_name = settings.GEMINI_MODEL
         contents = self._build_contents(history=history, user_message=user_message)
