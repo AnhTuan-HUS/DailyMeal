@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, Path
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.database import get_db
 from app.models import User
 from app.schemas.chat import (
     ChatMessageRequest,
@@ -23,11 +25,13 @@ SESSION_ID_PATTERN = r"^[a-zA-Z0-9_-]+$"
 )
 async def send_chat_message(
     payload: ChatMessageRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResponseEnvelope[ChatMessageResponse]:
     data = await chat_service.send_message(
         user_id=current_user.user_id,
         payload=payload,
+        db=db,
     )
     return ResponseEnvelope(
         success=True,
@@ -43,11 +47,13 @@ async def send_chat_message(
 )
 async def stream_chat_message(
     payload: ChatMessageRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> StreamingResponse:
     session_id, history, system_prompt = await chat_service.prepare_stream(
         user_id=current_user.user_id,
         payload=payload,
+        db=db,
     )
     return StreamingResponse(
         chat_service.stream_events(

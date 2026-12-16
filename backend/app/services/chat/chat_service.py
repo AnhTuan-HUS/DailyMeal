@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 import json
 import logging
-from typing import AsyncGenerator, Dict, List, Tuple
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 import uuid
 
 from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.chat import (
     ChatMessageItem,
@@ -30,6 +31,7 @@ class ChatService:
         self,
         user_id: int,
         payload: ChatMessageRequest,
+        db: Optional[AsyncSession] = None,
     ) -> ChatMessageResponse:
         await memory_store.check_rate_limit(user_id=user_id)
 
@@ -39,6 +41,7 @@ class ChatService:
         system_prompt = await context_builder.build_system_prompt(
             user_id=user_id,
             profile_ids=payload.profile_ids,
+            db=db,
         )
 
         reply_text, _ = await llm_client.generate_reply(
@@ -66,6 +69,7 @@ class ChatService:
         self,
         user_id: int,
         payload: ChatMessageRequest,
+        db: Optional[AsyncSession] = None,
     ) -> Tuple[str, List[ChatMessageItem], str]:
         await memory_store.check_rate_limit(user_id=user_id)
         llm_client.ensure_ready()
@@ -75,6 +79,7 @@ class ChatService:
         system_prompt = await context_builder.build_system_prompt(
             user_id=user_id,
             profile_ids=payload.profile_ids,
+            db=db,
         )
         return session_id, history, system_prompt
 
