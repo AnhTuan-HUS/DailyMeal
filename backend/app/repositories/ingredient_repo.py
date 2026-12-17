@@ -3,7 +3,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Ingredient, IngredientNutrient, Nutrient
+from app.models import Ingredient, IngredientNutrient, Nutrient, RecipeIngredient
 
 
 async def get_by_id(db: AsyncSession, ingredient_id: int) -> Optional[Ingredient]:
@@ -110,11 +110,17 @@ async def list_paginated(
     """
     filters = []
     if q and q.strip():
-        keyword = f"%{q.strip()}%"
+        escaped = (
+            q.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        keyword = f"%{escaped}%"
         filters.append(
             or_(
-                Ingredient.ingredient_name.ilike(keyword),
-                Ingredient.code.ilike(keyword),
+                Ingredient.ingredient_name.ilike(keyword, escape="\\"),
+                Ingredient.code.ilike(keyword, escape="\\"),
             )
         )
     if food_group and food_group.strip():
@@ -185,13 +191,34 @@ async def replace_nutrients(
         None
     """
     await db.execute(
-        delete(IngredientNutrient).where(
-            IngredientNutrient.ingredient_id == ingredient_id
-        )
+        delete(IngredientNutrient)
+        .where(IngredientNutrient.ingredient_id == ingredient_id)
+        .execution_options(synchronize_session="fetch")
     )
+    await db.flush()
+
     for item in nutrients:
         item.ingredient_id = ingredient_id
         db.add(item)
+
+
+async def is_used_in_any_recipe(db: AsyncSession, ingredient_id: int) -> bool:
+    """
+    Kiểm tra nguyên liệu có đang được sử dụng trong bất kỳ công thức món ăn nào hay không.
+
+    Đầu vào:
+        db (AsyncSession): Phiên kết nối CSDL bất đồng bộ.
+        ingredient_id (int): ID nguyên liệu cần kiểm tra.
+    Đầu ra:
+        bool: True nếu nguyên liệu đang được dùng trong `recipe_ingredient`, ngược lại False.
+    """
+    stmt = (
+        select(RecipeIngredient.recipe_id)
+        .where(RecipeIngredient.ingredient_id == ingredient_id)
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
 
 
 async def delete_ingredient(db: AsyncSession, ingredient: Ingredient) -> None:

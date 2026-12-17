@@ -136,8 +136,14 @@ async def list_paginated(
     """
     filters = []
     if q and q.strip():
-        keyword = f"%{q.strip()}%"
-        filters.append(Recipe.recipe_name.ilike(keyword))
+        escaped = (
+            q.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        keyword = f"%{escaped}%"
+        filters.append(Recipe.recipe_name.ilike(keyword, escape="\\"))
     if dish_type_id is not None:
         filters.append(Recipe.dish_type_id == dish_type_id)
     if cooking_method_id is not None:
@@ -221,7 +227,9 @@ async def replace_ingredients(
         None
     """
     await db.execute(
-        delete(RecipeIngredient).where(RecipeIngredient.recipe_id == recipe_id)
+        delete(RecipeIngredient)
+        .where(RecipeIngredient.recipe_id == recipe_id)
+        .execution_options(synchronize_session="fetch")
     )
     await db.flush()
 
@@ -246,7 +254,11 @@ async def replace_steps(
     Đầu ra:
         None
     """
-    await db.execute(delete(RecipeStep).where(RecipeStep.recipe_id == recipe_id))
+    await db.execute(
+        delete(RecipeStep)
+        .where(RecipeStep.recipe_id == recipe_id)
+        .execution_options(synchronize_session="fetch")
+    )
     await db.flush()
 
     for step in recipe_steps:

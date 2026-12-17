@@ -4,6 +4,9 @@ Tài liệu này hướng dẫn chi tiết cách gọi, truyền tham số và x
 
 - **Base URL (môi trường local):** `http://localhost:18000/api/v1/recipes`
 - **Giao diện test trực tiếp (Swagger UI):** `http://localhost:18000/docs`
+- **Xác thực & Phân quyền:**
+  - `GET` (xem danh sách, xem chi tiết): **Công khai** (không cần đăng nhập).
+  - `POST`, `PUT`, `DELETE`: Yêu cầu `Authorization: Bearer <access_token>` với vai trò **`ADMIN`** hoặc **`CONTENT_EDITOR`**.
 - **Định dạng dữ liệu:** `application/json` (UTF-8)
 - **Mã nguồn liên quan:**
   - Endpoint: `backend/app/api/v1/endpoints/recipes.py`
@@ -15,13 +18,13 @@ Tài liệu này hướng dẫn chi tiết cách gọi, truyền tham số và x
 
 ## Tổng Quan 5 API
 
-| STT | Method | Endpoint | Mục đích | HTTP thành công |
-| :-: | :--- | :--- | :--- | :---: |
-| 1 | `POST` | `/api/v1/recipes` | Thêm công thức món ăn mới kèm nguyên liệu và các bước làm | `201 Created` |
-| 2 | `GET` | `/api/v1/recipes` | Lấy danh sách công thức (tìm kiếm, lọc, phân trang) | `200 OK` |
-| 3 | `GET` | `/api/v1/recipes/{recipe_id}` | Xem chi tiết 1 công thức kèm nguyên liệu & các bước chế biến | `200 OK` |
-| 4 | `PUT` | `/api/v1/recipes/{recipe_id}` | Cập nhật thông tin & đồng bộ danh sách nguyên liệu / bước làm | `200 OK` |
-| 5 | `DELETE` | `/api/v1/recipes/{recipe_id}` | Xóa công thức món ăn khỏi hệ thống | `200 OK` |
+| STT | Method | Endpoint | Mục đích | Quyền hạn | HTTP thành công |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| 1 | `POST` | `/api/v1/recipes` | Thêm công thức món ăn mới kèm nguyên liệu và các bước làm | `ADMIN`, `CONTENT_EDITOR` | `201 Created` |
+| 2 | `GET` | `/api/v1/recipes` | Lấy danh sách công thức (tìm kiếm, lọc, phân trang) | Công khai | `200 OK` |
+| 3 | `GET` | `/api/v1/recipes/{recipe_id}` | Xem chi tiết 1 công thức kèm nguyên liệu & các bước chế biến | Công khai | `200 OK` |
+| 4 | `PUT` | `/api/v1/recipes/{recipe_id}` | Cập nhật thông tin & đồng bộ danh sách nguyên liệu / bước làm | `ADMIN`, `CONTENT_EDITOR` | `200 OK` |
+| 5 | `DELETE` | `/api/v1/recipes/{recipe_id}` | Xóa công thức món ăn khỏi hệ thống | `ADMIN`, `CONTENT_EDITOR` | `200 OK` |
 
 ---
 
@@ -77,6 +80,7 @@ Tạo mới một công thức trong bảng `recipe` và tự động chèn danh
 
 ```bash
 curl -X POST "http://localhost:18000/api/v1/recipes" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "recipe_name": "Thịt ba chỉ kho trứng cút",
@@ -239,6 +243,7 @@ Cho phép **cập nhật từng phần (partial update)**: chỉ truyền nhữn
 
 ```bash
 curl -X PUT "http://localhost:18000/api/v1/recipes/15" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "cooking_time": 40,
@@ -250,6 +255,7 @@ curl -X PUT "http://localhost:18000/api/v1/recipes/15" \
 
 ```bash
 curl -X PUT "http://localhost:18000/api/v1/recipes/15" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "ingredients": [
@@ -271,7 +277,8 @@ Xóa một công thức khỏi bảng `recipe`. Các bản ghi con trong `recipe
 #### Ví dụ gọi bằng `curl`
 
 ```bash
-curl -X DELETE "http://localhost:18000/api/v1/recipes/15"
+curl -X DELETE "http://localhost:18000/api/v1/recipes/15" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
 ```
 
 #### Ví dụ phản hồi thành công (`200 OK`)
@@ -292,6 +299,9 @@ curl -X DELETE "http://localhost:18000/api/v1/recipes/15"
 | HTTP Status | Nguyên nhân | Ví dụ `detail` trả về |
 | :---: | :--- | :--- |
 | `400 Bad Request` | `dish_type_id` / `cooking_method_id` không tồn tại; trùng `ingredient_id` hoặc `ingredient_id` không tồn tại; trùng `step_number`; hoặc gửi `null` cho trường bắt buộc khi `PUT`. | `"Các ingredient_id không tồn tại trong hệ thống: [999]"` |
+| `401 Unauthorized` | Thiếu header `Authorization`, token không hợp lệ, đã hết hạn hoặc đã đăng xuất (khi gọi `POST`/`PUT`/`DELETE`). | `"Token không hợp lệ hoặc đã hết hạn"` |
+| `403 Forbidden` | Người dùng đã đăng nhập nhưng không có vai trò `ADMIN` hoặc `CONTENT_EDITOR` (hoặc vai trò đã bị vô hiệu hóa). | `"Bạn không có quyền thực hiện thao tác này"` |
 | `404 Not Found` | `recipe_id` không tồn tại trong Database (khi gọi `GET/{id}`, `PUT/{id}`, `DELETE/{id}`). | `"Không tìm thấy công thức món ăn với ID 9999"` |
 | `409 Conflict` | Vi phạm ràng buộc toàn vẹn dữ liệu CSDL khi `commit` (race condition hoặc ràng buộc khóa ngoại). | `"Không thể tạo công thức món ăn do vi phạm ràng buộc dữ liệu"` |
 | `422 Unprocessable Entity` | Dữ liệu gửi lên vi phạm quy tắc Pydantic (thiếu trường bắt buộc, chuỗi chỉ toàn khoảng trắng, `cooking_time < 0`, `servings <= 0`, `quantity <= 0`, `step_number <= 0`, `page < 1`...). | Chi tiết lỗi validation từng trường do FastAPI tự sinh. |
+| `503 Service Unavailable` | Redis tạm thời gián đoạn khi kiểm tra token blacklist (khi gọi `POST`/`PUT`/`DELETE`). | `"Dịch vụ xác thực tạm thời gián đoạn, vui lòng thử lại sau"` |

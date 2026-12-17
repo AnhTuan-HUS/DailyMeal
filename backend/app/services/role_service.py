@@ -1,12 +1,10 @@
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services import user_service
 from app.repositories import permission_repo, role_repo
 
 from typing import List, Optional
 
-from app.models import Role
 from app.schemas.role_permission import (
     PermissionOut,
     RoleCreate,
@@ -17,51 +15,20 @@ from app.schemas.role_permission import (
 )
 
 
-async def _require_admin(db: AsyncSession, token: str) -> Role:
-    """
-    Xác thực người dùng từ token và kiểm tra quyền quản trị viên.
-
-    Args:
-        db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
-
-    Returns:
-        Đối tượng vai trò quản trị viên của người dùng hiện tại.
-    """
-    current_user = await user_service.get_current_user(db, token)
-    role = await role_repo.get_role_by_id(db, current_user.role_id)
-    if not role:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy quyền của người dùng!",
-        )
-
-    if not role.is_active or role.role_name.upper() != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Người dùng không có quyền admin!",
-        )
-
-    return role
-
-
 # lay list cac role
 async def list_role(
-    db: AsyncSession, token: str, include_inactive: bool = False
+    db: AsyncSession, include_inactive: bool = False
 ) -> List[RoleOut]:
     """
     Lấy danh sách vai trò trong hệ thống dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         include_inactive: Cờ cho phép hiển thị cả vai trò đã vô hiệu hóa.
 
     Returns:
         Danh sách các vai trò hiện có trong cơ sở dữ liệu.
     """
-    await _require_admin(db, token)
-
     # lấy list các role
     role_list = await role_repo.get_list_role(db, include_inactive=include_inactive)
 
@@ -69,20 +36,19 @@ async def list_role(
 
 
 # tạo 1 role mới
-async def create_role(db: AsyncSession, token: str, payload: RoleCreate) -> Optional[RoleOut]:
+async def create_role(
+    db: AsyncSession, payload: RoleCreate
+) -> Optional[RoleOut]:
     """
     Tạo một vai trò mới trong hệ thống dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         payload: Dữ liệu đầu vào chứa tên và mô tả vai trò cần tạo.
 
     Returns:
         Đối tượng vai trò vừa được tạo mới.
     """
-    await _require_admin(db, token)
-
     # kiểm tra trùng tên role hay k
     if await role_repo.check_role_exits(db, payload.role_name):
         raise HTTPException(
@@ -98,22 +64,19 @@ async def create_role(db: AsyncSession, token: str, payload: RoleCreate) -> Opti
 
 # cập nhật thông tin role
 async def update_role(
-    db: AsyncSession, token: str, role_id: int, payload: RoleUpdate
+    db: AsyncSession, role_id: int, payload: RoleUpdate
 ) -> Optional[RoleOut]:
     """
     Cập nhật tên và mô tả vai trò dành cho quản trị viên.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         role_id: Mã định danh của vai trò cần cập nhật.
         payload: Dữ liệu cập nhật gồm tên vai trò và mô tả mới.
 
     Returns:
         Đối tượng vai trò sau khi cập nhật thành công.
     """
-    await _require_admin(db, token)
-
     # kiểm tra role_id có tồn tại hay không
     target_role = await role_repo.get_role_by_id(db, role_id)
     if not target_role:
@@ -165,17 +128,14 @@ async def update_role(
 
 
 # xóa mềm role
-async def delete_role(db: AsyncSession, token: str, role_id: int) -> None:
+async def delete_role(db: AsyncSession, role_id: int) -> None:
     """
     Vô hiệu hóa một vai trò trong hệ thống bằng cách chuyển trạng thái hoạt động sang False.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         role_id: Mã định danh của vai trò cần vô hiệu hóa.
     """
-    await _require_admin(db, token)
-
     target_role = await role_repo.get_role_by_id(db, role_id)
     if not target_role:
         raise HTTPException(
@@ -205,20 +165,19 @@ async def delete_role(db: AsyncSession, token: str, role_id: int) -> None:
 
 
 # khôi phục role đã xóa mềm
-async def rollback_role(db: AsyncSession, token: str, role_id: int) -> Optional[RoleOut]:
+async def rollback_role(
+    db: AsyncSession, role_id: int
+) -> Optional[RoleOut]:
     """
     Khôi phục lại một vai trò đã bị xóa mềm bằng cách chuyển trạng thái hoạt động sang True.
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         role_id: Mã định danh của vai trò cần khôi phục.
 
     Returns:
         Đối tượng vai trò sau khi đã được khôi phục thành công.
     """
-    await _require_admin(db, token)
-
     target_role = await role_repo.get_role_by_id(db, role_id)
     if not target_role:
         raise HTTPException(
@@ -237,21 +196,18 @@ async def rollback_role(db: AsyncSession, token: str, role_id: int) -> Optional[
 
 # lấy danh sách quyền hạn của một vai trò
 async def get_role_permission(
-    db: AsyncSession, token: str, role_id: int
+    db: AsyncSession, role_id: int
 ) -> RoleWithPermissionsOut:
     """
     Lấy thông tin vai trò và danh sách quyền hạn đang hoạt động của vai trò đó (ADMIN).
 
     Args:
         db: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
-        token: Chuỗi JWT access token của người dùng hiện tại.
         role_id: Mã định danh của vai trò cần xem quyền hạn.
 
     Returns:
         Đối tượng RoleWithPermissionsOut gồm thông tin vai trò và danh sách quyền.
     """
-    await _require_admin(db, token)
-
     target_role = await role_repo.get_role_by_id(db, role_id)
     if not target_role or not target_role.is_active:
         raise HTTPException(
@@ -269,58 +225,15 @@ async def get_role_permission(
     )
 
 
-# gỡ một quyền hạn cụ thể khỏi vai trò
-async def remove_role_permission(
-    db: AsyncSession,
-    token: str,
-    role_id: int,
-    permission_id: int,
-) -> None:
-    """
-    Gỡ một quyền hạn cụ thể khỏi một vai trò (ADMIN).
-    """
-    await _require_admin(db, token)
-
-    if role_id <= 0 or permission_id <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="role_id và permission_id phải lớn hơn 0!",
-        )
-
-    target_role = await role_repo.get_role_by_id(db, role_id)
-    if not target_role or not target_role.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy vai trò!",
-        )
-
-    target_permission = await permission_repo.get_permission_by_id(db, permission_id)
-    if not target_permission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy quyền hạn!",
-        )
-
-    removed = await role_repo.remove_role_permission(db, role_id, permission_id)
-    if not removed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Quyền hạn này chưa được gán cho vai trò!",
-        )
-
-
 # gán đồng loạt quyền hạn cho một vai trò (ghi đè trong 1 transaction)
 async def assign_role_permissions(
     db: AsyncSession,
-    token: str,
     role_id: int,
     payload: RolePermissionsAssignRequest,
 ) -> RoleWithPermissionsOut:
     """
     Gán đồng loạt danh sách permission_id cho một vai trò (ADMIN).
     """
-    await _require_admin(db, token)
-
     if role_id <= 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -370,15 +283,12 @@ async def assign_role_permissions(
 # gỡ một quyền hạn cụ thể khỏi vai trò
 async def remove_role_permission(
     db: AsyncSession,
-    token: str,
     role_id: int,
     permission_id: int,
 ) -> None:
     """
     Gỡ một quyền hạn cụ thể khỏi một vai trò (ADMIN).
     """
-    await _require_admin(db, token)
-
     if role_id <= 0 or permission_id <= 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
