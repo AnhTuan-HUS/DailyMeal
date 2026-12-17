@@ -19,6 +19,7 @@ import MobileNav from '@/components/layout/MobileNav'
 import Topbar from '@/components/layout/Topbar'
 
 import HomePage from '@/pages/HomePage'
+import LandingPage from '@/pages/LandingPage'
 import RecipesPage from '@/pages/RecipesPage'
 import PlanPage from '@/pages/PlanPage'
 import ShoppingPage from '@/pages/ShoppingPage'
@@ -140,6 +141,16 @@ function Shell() {
   }, [route.page, isAuthenticated, blocked, openAuth])
 
   const current = blocked ? 'home' : route.page
+
+  // Khi khách chưa đăng nhập -> hiển thị Landing Page giới thiệu + AuthModal để đăng ký/đăng nhập vào trang chính
+  if (!isAuthenticated) {
+    return (
+      <>
+        <LandingPage />
+        <AuthModal />
+      </>
+    )
+  }
 
   return (
     <>

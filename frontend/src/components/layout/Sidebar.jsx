@@ -1,14 +1,16 @@
+import { CalendarDays, ChefHat, Heart, Home, Search, ShoppingCart, Users } from 'lucide-react'
+import BrandLogo from '@/components/common/BrandLogo'
 import { useAuth } from '@/context/AuthContext'
 import { getInitials } from '@/utils/user'
 
 const NAV_ITEMS = [
-  { page: 'home',     ico: '⌂', label: 'Trang chủ' },
-  { page: 'recipes',  ico: '⌕', label: 'Khám phá món ăn' },
-  { page: 'plan',     ico: '▤', label: 'Lên thực đơn' },
-  { page: 'shopping', ico: '🛒', label: 'Đi chợ' },
-  { page: 'cook',     ico: '♨', label: 'Vào bếp' },
-  { page: 'family',   ico: '♧', label: 'Gia đình' },
-  { page: 'saved',    ico: '♡', label: 'Món đã lưu' },
+  { page: 'home',     Icon: Home,         label: 'Trang chủ' },
+  { page: 'recipes',  Icon: Search,       label: 'Khám phá món ăn' },
+  { page: 'plan',     Icon: CalendarDays, label: 'Lên thực đơn' },
+  { page: 'shopping', Icon: ShoppingCart, label: 'Đi chợ' },
+  { page: 'cook',     Icon: ChefHat,      label: 'Vào bếp' },
+  { page: 'family',   Icon: Users,        label: 'Gia đình' },
+  { page: 'saved',    Icon: Heart,        label: 'Món đã lưu' },
 ]
 
 export default function Sidebar({ activePage, onNavigate }) {
@@ -17,26 +19,30 @@ export default function Sidebar({ activePage, onNavigate }) {
   return (
     <aside className="sidebar">
       {/* Brand */}
-      <div className="brand" role="button" tabIndex={0} onClick={() => onNavigate('home')} style={{ cursor: 'pointer' }}>
-        <div className="brand-mark">♨</div>
-        <div>
-          <div className="brand-name">DailyMeal</div>
-          <div className="brand-tag">Bữa cơm ngon, hạnh phúc hơn</div>
-        </div>
+      <div
+        className="brand"
+        role="button"
+        tabIndex={0}
+        aria-label="DailyMeal — Hôm nay ăn gì, về trang chủ"
+        onClick={() => onNavigate('home')}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigate('home') } }}
+        style={{ cursor: 'pointer' }}
+      >
+        <BrandLogo size="sidebar" />
       </div>
 
       {/* Điều hướng chính */}
       <div className="nav-group">
         <div className="nav-label">Không gian của bạn</div>
         <nav className="nav" aria-label="Điều hướng chính">
-          {NAV_ITEMS.map(item => (
+          {NAV_ITEMS.map(({ page, Icon, label }) => (
             <button
-              key={item.page + item.label}
-              className={activePage === item.page ? 'active' : ''}
-              onClick={() => onNavigate(item.page)}
+              key={page + label}
+              className={activePage === page ? 'active' : ''}
+              onClick={() => onNavigate(page)}
             >
-              <span className="ico">{item.ico}</span>
-              <span className="nav-text">{item.label}</span>
+              <span className="ico" aria-hidden="true"><Icon size={18} strokeWidth={2} /></span>
+              <span className="nav-text">{label}</span>
             </button>
           ))}
         </nav>

@@ -3,7 +3,8 @@
  * @description Trang Lên thực đơn tuần (7 ngày × 3 bữa) đồng bộ thời gian thực với Trang chủ
  * và kho công thức PostgreSQL từ `AppContext`, hỗ trợ đổi món, tạo lại thực đơn và đẩy nguyên liệu sang Đi chợ.
  */
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
@@ -11,9 +12,9 @@ import { getCurrentWeekDates } from '@/utils/date'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 const MEAL_TYPES = [
-  { key: 'breakfast', label: 'Bữa sáng', tag: 'SÁNG', dot: '#c45b3d' },
-  { key: 'lunch',     label: 'Bữa trưa',  tag: 'TRƯA', dot: '#66835c' },
-  { key: 'dinner',    label: 'Bữa tối',   tag: 'TỐI',  dot: '#64252c' },
+  { key: 'breakfast', label: 'Bữa sáng', tag: 'SÁNG', dot: '#d97236' },
+  { key: 'lunch',     label: 'Bữa trưa',  tag: 'TRƯA', dot: '#3d8f61' },
+  { key: 'dinner',    label: 'Bữa tối',   tag: 'TỐI',  dot: '#2e7d52' },
 ]
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
@@ -66,6 +67,13 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return dow === 0 ? 6 : dow - 1
   })
   const [showIngredients, setShowIngredients] = useState(false)
+  const weekScrollRef = useRef(null)
+
+  function scrollWeekOverview(dir) {
+    const el = weekScrollRef.current
+    if (!el) return
+    el.scrollBy({ left: dir * 244, behavior: 'smooth' })
+  }
 
   const activePool = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
   const resolveDish = id => dishCache[id] || activePool.find(d => d.id === id) || activePool[0]
@@ -248,10 +256,32 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
 
       <div className="plan-week-overview">
         <div className="overview-header">
-          <h4 className="plan-section-title">Tổng quan 7 ngày trong tuần</h4>
-          <span className="overview-hint">Bấm vào từng ngày để xem chi tiết mâm cơm</span>
+          <div>
+            <h4 className="plan-section-title">Tổng quan 7 ngày trong tuần</h4>
+            <span className="overview-hint">Vuốt ngang hoặc bấm mũi tên · Bấm vào từng ngày để xem chi tiết mâm cơm</span>
+          </div>
+          <div className="overview-controls" aria-label="Cuộn danh sách 7 ngày">
+            <button
+              type="button"
+              className="overview-nav-btn"
+              onClick={() => scrollWeekOverview(-1)}
+              aria-label="Vuốt sang trái"
+              title="Xem các ngày trước"
+            >
+              <ChevronLeft size={18} strokeWidth={2.2} />
+            </button>
+            <button
+              type="button"
+              className="overview-nav-btn"
+              onClick={() => scrollWeekOverview(1)}
+              aria-label="Vuốt sang phải"
+              title="Xem các ngày tiếp theo"
+            >
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
-        <div className="plan-week-grid">
+        <div className="plan-week-grid" ref={weekScrollRef}>
           {resolvedPlan.map((dayMeals, i) => {
             const stats = getDayStats(dayMeals)
             const isActive = i === activeDay
