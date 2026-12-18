@@ -1,20 +1,24 @@
+/**
+ * @file pages/SavedPage.jsx
+ * @description Trang Bộ sưu tập món ăn đã lưu (Saved Favorites Collection Page).
+ * Hỗ trợ thống kê thời gian/calo trung bình, tìm kiếm, sắp xếp, lọc theo loại món, cảnh báo nguyên liệu dị ứng
+ * theo hồ sơ gia đình và đẩy nhanh nguyên liệu sang giỏ Đi chợ.
+ */
 import { useState, useMemo } from 'react'
-import { dishes, dishTypes } from '@/data/dishes'
+import { dishes as fallbackDishes, dishTypes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import dishFallback from '@/assets/dish-fallback.svg'
 
 export default function SavedPage({ onShowRecipe, onNavigate }) {
-  const { saved, toggleSave, addIngredient, members, mealProfile } = useApp()
+  const { savedDishes: allSavedDishes, catalogDishes, toggleSave, addBulkIngredients, members, mealProfile } = useApp()
   const toast = useToast()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [activeType, setActiveType] = useState('all') // 'all', 'man', 'canh', 'rau', 'quick'
   const [sortBy, setSortBy] = useState('default') // 'default', 'time-asc', 'cal-asc', 'name-asc'
 
-  // Danh sách tất cả món đã lưu
-  const allSavedDishes = useMemo(() => {
-    return dishes.filter(d => saved.has(d.id))
-  }, [saved])
+  const suggestionPool = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
 
   // Tính toán cảnh báo khẩu vị gia đình (dị ứng, món hạn chế)
   function getDishWarnings(dish) {
@@ -42,7 +46,7 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
 
   // Đếm số món theo từng phân loại để hiển thị trên badge
   const counts = useMemo(() => {
-    const res = { all: allSavedDishes.length, man: 0, canh: 0, rau: 0, quick: 0 }
+    const res = { all: allSavedDishes.length, sang: 0, man: 0, canh: 0, rau: 0, quick: 0 }
     allSavedDishes.forEach(d => {
       if (d.type && res[d.type] !== undefined) res[d.type]++
       if (d.time <= 30) res.quick++
@@ -102,26 +106,20 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
   // Thao tác: Đẩy tất cả nguyên liệu của các món đang hiển thị sang Đi chợ
   function pushAllToShopping() {
     if (filteredDishes.length === 0) return
-    let count = 0
-    const added = new Set()
-    filteredDishes.forEach(dish => {
-      dish.ingredients.forEach(ing => {
-        const key = ing.toLowerCase().trim()
-        if (!added.has(key)) {
-          added.add(key)
-          addIngredient(ing)
-          count++
-        }
-      })
-    })
-    toast(`Đã thêm ${count} nguyên liệu của ${filteredDishes.length} món vào Đi chợ!`)
+    const raw = filteredDishes.flatMap(d => d.ingredients)
+    const { addedCount, skippedFromFridge } = addBulkIngredients(raw)
+    toast(
+      skippedFromFridge > 0
+        ? `Đã thêm ${addedCount} nguyên liệu vào Đi chợ (trừ ${skippedFromFridge} món sẵn trong tủ lạnh)!`
+        : `Đã thêm ${addedCount} nguyên liệu của ${filteredDishes.length} món vào Đi chợ!`
+    )
   }
 
   // Thao tác: Thêm nguyên liệu 1 món vào Đi chợ
   function pushDishToShopping(dish, e) {
     e.stopPropagation()
-    dish.ingredients.forEach(ing => addIngredient(ing))
-    toast(`Đã thêm ${dish.ingredients.length} nguyên liệu của "${dish.name}" vào Đi chợ!`)
+    const { addedCount } = addBulkIngredients(dish.ingredients)
+    toast(`Đã thêm ${addedCount} nguyên liệu của "${dish.name}" vào Đi chợ!`)
   }
 
   return (
@@ -253,8 +251,8 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
                     alt={dish.name}
                     loading="lazy"
                     onError={e => {
-                      e.target.src =
-                        'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80'
+                      e.currentTarget.onerror = null
+                      e.currentTarget.src = dishFallback
                     }}
                   />
                   <span className="pill">{dish.category}</span>
@@ -374,9 +372,13 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
           <div className="saved-suggestions">
             <h5 className="saved-suggestions-title">Gợi ý món ăn ngon cho gia đình:</h5>
             <div className="saved-suggestions-grid">
-              {dishes.slice(0, 3).map(dish => (
+              {suggestionPool.slice(0, 3).map(dish => (
                 <div key={dish.id} className="saved-suggestion-card">
-                  <img src={dish.img} alt={dish.name} />
+                  <img
+                    src={dish.img}
+                    alt={dish.name}
+                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                  />
                   <div className="saved-suggestion-info">
                     <h6>{dish.name}</h6>
                     <span>◷ {dish.time}p · {dish.cal}</span>
@@ -385,7 +387,7 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
                     type="button"
                     className="btn-quick-save"
                     onClick={() => {
-                      toggleSave(dish.id)
+                      toggleSave(dish.id, dish)
                       toast(`Đã lưu "${dish.name}" vào bộ sưu tập!`)
                     }}
                   >

@@ -1,26 +1,53 @@
-import { useState } from 'react'
-import { dishes } from '@/data/dishes'
-import { roleOf, prefLabel } from '../utils/family'
+/**
+ * @file pages/HomePage.jsx
+ * @description Trang chủ tổng quan (Dashboard Home Page) của ứng dụng DailyMeal.
+ * Đồng bộ dữ liệu thời gian thực từ `AppContext`: thực đơn tuần thực tế (`weekPlan`), ngày tháng hiện tại,
+ * danh sách đi chợ và hồ sơ khẩu vị gia đình.
+ */
+import { useState, useMemo } from 'react'
+import { dishes as fallbackDishes } from '@/data/dishes'
+import { prefLabel } from '../utils/family'
+import { getCurrentWeekDates } from '@/utils/date'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import RecipeCard from '@/components/recipe/RecipeCard'
+import dishFallback from '@/assets/dish-fallback.svg'
 
-const DAYS = [
-  ['T2', '21'], ['T3', '22'], ['T4', '23'],
-  ['T5', '24'], ['T6', '25'], ['T7', '26'], ['CN', '27'],
-]
-
-const TODAY_MEALS = [
-  { label: 'Bữa sáng', dish: dishes[6], time: '20 phút' },
-  { label: 'Bữa trưa', dish: dishes[0], time: '45 phút' },
-  { label: 'Bữa tối',  dish: dishes[1], time: '30 phút' },
-]
+const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 export default function HomePage({ onNavigate, onShowRecipe }) {
   const toast = useToast()
-  const { ingredients, checked, checkIngredient, members } = useApp()
-  const [activeDay, setActiveDay] = useState(2)
+  const {
+    catalogDishes,
+    totalRecipesCount,
+    dishCache,
+    ingredients,
+    checked,
+    checkIngredient,
+    members,
+    weekPlan,
+  } = useApp()
+  const dates = useMemo(() => getCurrentWeekDates(), [])
+  const [activeDay, setActiveDay] = useState(() => {
+    const dow = new Date().getDay()
+    return dow === 0 ? 6 : dow - 1
+  })
   const [heroQuery, setHeroQuery] = useState('')
+
+  const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
+  const findDish = id => dishCache[id] || activeCatalog.find(d => d.id === id) || activeCatalog[0]
+
+  const safeWeekPlan = Array.isArray(weekPlan) ? weekPlan : []
+  const selectedDayPlan = safeWeekPlan[activeDay] || safeWeekPlan[0] || {
+    breakfast: activeCatalog[0]?.id,
+    lunch: activeCatalog[1]?.id || activeCatalog[0]?.id,
+    dinner: activeCatalog[2]?.id || activeCatalog[0]?.id,
+  }
+  const dayMeals = [
+    { label: 'Bữa sáng', dish: findDish(selectedDayPlan?.breakfast) },
+    { label: 'Bữa trưa', dish: findDish(selectedDayPlan?.lunch) },
+    { label: 'Bữa tối',  dish: findDish(selectedDayPlan?.dinner) },
+  ]
 
   function handleHeroSearch(e) {
     e.preventDefault()
@@ -132,7 +159,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         <div className="section-head">
           <div>
             <h3>Gợi ý cho bữa ăn hôm nay</h3>
-            <p>Món ngon được chọn riêng cho khẩu vị căn bếp của bạn</p>
+            <p>Món ngon được chọn từ kho {totalRecipesCount.toLocaleString('vi-VN')} công thức bếp Việt</p>
           </div>
           <button className="text-link" onClick={() => onNavigate('recipes')}>
             <span>Xem tất cả món</span>
@@ -141,7 +168,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         </div>
 
         <div className="recipes home-full-recipes">
-          {dishes.slice(0, 3).map(d => (
+          {activeCatalog.slice(0, 3).map(d => (
             <RecipeCard key={d.id} dish={d} onShowRecipe={onShowRecipe} />
           ))}
         </div>
@@ -154,25 +181,26 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             <div className="week-plan-title-wrap">
               <div className="week-plan-badge">THỰC ĐƠN TUẦN</div>
               <h3>Thực đơn tuần này</h3>
-              <p>21/04 – 27/04 · Gợi ý cân bằng dinh dưỡng cho gia đình</p>
+              <p>{dates[0]} – {dates[6]} · Gợi ý cân bằng dinh dưỡng cho gia đình</p>
             </div>
 
             {/* Thanh chọn ngày T2 - CN */}
             <div className="week-strip-wrap">
               <div className="week-strip" role="tablist" aria-label="Các ngày trong tuần">
-                {DAYS.map(([label, date], i) => (
+                {SHORT_DAYS.map((label, i) => (
                   <button
                     key={i}
+                    type="button"
                     role="tab"
                     aria-selected={activeDay === i}
                     className={`day${activeDay === i ? ' active' : ''}`}
                     onClick={() => {
                       setActiveDay(i)
-                      toast(`Đã chọn ngày ${label} (${date}/04)`)
+                      toast(`Đã chọn ngày ${label} (${dates[i]})`)
                     }}
                   >
                     <b>{label}</b>
-                    <span>{date}/04</span>
+                    <span>{dates[i]}</span>
                   </button>
                 ))}
               </div>
@@ -186,10 +214,18 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
 
           {/* 3 Bữa ăn (Sáng, Trưa, Tối) xếp ngang trong 3 cột cân đối */}
           <div className="today-meals-grid">
-            {TODAY_MEALS.map((m, i) => (
+            {dayMeals.map((m, i) => (
               <div className="meal-card-horizontal" key={i}>
                 <div className="meal-card-img-wrap">
-                  <img src={m.dish.img} alt={m.dish.name} loading="lazy" />
+                  <img
+                    src={m.dish.img}
+                    alt={m.dish.name}
+                    loading="lazy"
+                    onError={e => {
+                      e.currentTarget.onerror = null
+                      e.currentTarget.src = dishFallback
+                    }}
+                  />
                   <span className="meal-card-badge">{m.label}</span>
                 </div>
                 <div className="meal-card-body">
@@ -200,7 +236,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                         <circle cx="12" cy="12" r="10" />
                         <polyline points="12 6 12 12 16 14" />
                       </svg>
-                      {m.time}
+                      {m.dish.time} phút
                     </span>
                     <span className="meal-card-cal">~{m.dish.cal || 300} kcal</span>
                   </div>
@@ -237,7 +273,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <div className="section-head">
             <div>
               <h3 id="shopping-heading">Danh sách đi chợ</h3>
-              <p>Nguyên liệu chuẩn bị cho các bữa ăn sắp tới</p>
+              <p>Nguyên liệu cần chuẩn bị ({ingredients.length - checked.size}/{ingredients.length} món chưa mua)</p>
             </div>
             <button className="text-link" onClick={() => onNavigate('shopping')}>
               <span>Mở danh sách</span>
@@ -246,23 +282,27 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           </div>
 
           <div className="shopping-list">
-            {ingredients.slice(0, 6).map((item, i) => (
-              <label key={i} className={`shop-item${checked.has(i) ? ' checked' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={checked.has(i)}
-                  onChange={e => checkIngredient(i, e.target.checked)}
-                />
-                <span className="shop-item-name">{item[0]}</span>
-                <span className="shop-qty-badge">{item[1]}</span>
-              </label>
-            ))}
+            {ingredients.length === 0 ? (
+              <p className="empty-state" style={{ padding: '14px 0' }}>Giỏ đi chợ đang trống.</p>
+            ) : (
+              ingredients.slice(0, 6).map((item, i) => (
+                <label key={i} className={`shop-item${checked.has(i) ? ' checked' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked.has(i)}
+                    onChange={e => checkIngredient(i, e.target.checked)}
+                  />
+                  <span className="shop-item-name">{item[0]}</span>
+                  <span className="shop-qty-badge">{item[1]}</span>
+                </label>
+              ))
+            )}
           </div>
 
           <div className="budget">
             <div>
-              <small>Chi phí dự kiến</small>
-              <strong>135.000đ</strong>
+              <small>Tiến độ chuẩn bị</small>
+              <strong>Đã mua {checked.size}/{ingredients.length} món</strong>
             </div>
             <button className="primary budget-btn" onClick={() => onNavigate('shopping')}>
               <span>Đi chợ ngay</span>
@@ -323,7 +363,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <div className="footer-links">
             <button type="button" onClick={() => onNavigate('guide')}>Hướng dẫn sử dụng</button>
             <span className="footer-dot">·</span>
-            <button type="button" onClick={() => onNavigate('account')}>Quyền riêng tư</button>
+            <button type="button" onClick={() => toast('Bảo mật: Dữ liệu thực đơn & khẩu vị gia đình của bạn được bảo vệ an toàn.')}>Quyền riêng tư</button>
             <span className="footer-dot">·</span>
             <button type="button" onClick={() => onNavigate('account')}>Điều khoản</button>
             <span className="footer-dot">·</span>

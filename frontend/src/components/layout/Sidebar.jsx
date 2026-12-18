@@ -1,5 +1,4 @@
 import { useAuth } from '@/context/AuthContext'
-import { ROLE_LABELS } from '@/services/authApi'
 import { getInitials } from '@/utils/user'
 
 const NAV_ITEMS = [
@@ -94,14 +93,7 @@ export default function Sidebar({ activePage, onNavigate }) {
         onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onNavigate('home')}
         style={{ cursor: 'pointer' }}
       >
-        <div className="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2a5 5 0 0 1 5 5c0 .7-.1 1.4-.4 2h.4a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4h.4A5 5 0 0 1 12 2z" />
-            <path d="M8 17v4" />
-            <path d="M12 17v4" />
-            <path d="M16 17v4" />
-          </svg>
-        </div>
+        <div className="brand-mark" aria-hidden="true">♨</div>
         <div>
           <div className="brand-name">DailyMeal</div>
           <div className="brand-tag">Bữa cơm ngon, hạnh phúc hơn</div>
@@ -127,36 +119,42 @@ export default function Sidebar({ activePage, onNavigate }) {
 
       {/* Thông tin User ở chân Sidebar */}
       {isAuthenticated ? (
-        <div
-          className="sidebar-bottom"
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigate('profile')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onNavigate('profile')}
-          title="Bấm để mở hồ sơ cá nhân và cài đặt"
-        >
-          <div className="avatar">{getInitials(user.fullName)}</div>
-          <div className="user-info">
-            <div className="user-name">{user.fullName}</div>
-            <div className="user-role">{ROLE_LABELS[user.role] || 'Thành viên'}</div>
+        <div className="sidebar-footer">
+          <div
+            className={`sidebar-bottom ${activePage === 'profile' ? 'is-active' : ''}`}
+            role="button"
+            tabIndex={0}
+            onClick={() => onNavigate('profile')}
+            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onNavigate('profile')}
+            title="Bấm để mở hồ sơ cá nhân"
+          >
+            <div className="avatar">
+              {user.avatarUrl ? <img src={user.avatarUrl} alt={user.fullName} className="avatar-img" /> : getInitials(user.fullName)}
+            </div>
+            <div className="user-info">
+              <div className="user-name">{user.fullName}</div>
+              <div className="user-role">Hồ sơ cá nhân</div>
+            </div>
+            <span className="sidebar-user-arrow" aria-hidden="true">›</span>
           </div>
-          <span className="sidebar-user-arrow" aria-hidden="true">›</span>
         </div>
       ) : (
-        <div
-          className="sidebar-bottom sidebar-guest"
-          role="button"
-          tabIndex={0}
-          onClick={() => openAuth('login')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openAuth('login')}
-          title="Bấm để đăng nhập hoặc đăng ký"
-        >
-          <div className="avatar">DM</div>
-          <div className="user-info">
-            <div className="user-name">Đăng nhập</div>
-            <div className="user-role">Đồng bộ dữ liệu của bạn</div>
+        <div className="sidebar-footer">
+          <div
+            className="sidebar-bottom sidebar-guest"
+            role="button"
+            tabIndex={0}
+            onClick={() => openAuth('login')}
+            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openAuth('login')}
+            title="Bấm để đăng nhập hoặc đăng ký"
+          >
+            <div className="avatar">DM</div>
+            <div className="user-info">
+              <div className="user-name">Đăng nhập</div>
+              <div className="user-role">Đồng bộ dữ liệu của bạn</div>
+            </div>
+            <span className="sidebar-user-arrow" aria-hidden="true">›</span>
           </div>
-          <span className="sidebar-user-arrow" aria-hidden="true">›</span>
         </div>
       )}
     </aside>

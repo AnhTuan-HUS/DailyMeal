@@ -1,8 +1,17 @@
-import { useState, useEffect, useRef } from 'react'
-import { dishes } from '@/data/dishes'
+/**
+ * @file pages/CookPage.jsx
+ * @description Trang Cùng vào bếp (Hands-free Cooking Companion Page) kết nối trực tiếp `GET /api/v1/recipes/{id}`:
+ *   1. Nấu theo món, đồng bộ định lượng nguyên liệu & từng bước chế biến thực tế từ PostgreSQL kèm Đồng hồ hẹn giờ.
+ *   2. Điều phối song song 2 bếp hoàn thành mâm cơm trong 30 phút.
+ *   3. Cẩm nang cứu món lỡ tay & bảng quy đổi đơn vị đong nêm dân dã.
+ */
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { dishes as fallbackDishes } from '@/data/dishes'
+import { recipesApi } from '@/services'
+import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import dishFallback from '@/assets/dish-fallback.svg'
 
-// Danh mục cẩm nang cứu món
 const RESCUE_TIPS = [
   {
     id: 'salty',
@@ -72,7 +81,6 @@ const RESCUE_TIPS = [
   },
 ]
 
-// Bảng quy đổi đơn vị dân dã
 const UNIT_CONVERSIONS = [
   { name: '1 Thìa canh (muỗng canh)', value: '~15 ml', note: 'Khoảng 1 thìa ăn phở' },
   { name: '1 Thìa cà phê', value: '~5 ml', note: 'Thìa nhỏ khuấy cà phê' },
@@ -84,37 +92,80 @@ const UNIT_CONVERSIONS = [
 
 export default function CookPage({ activeRecipeId, onShowRecipe }) {
   const toast = useToast()
+  const {
+    catalogDishes,
+    dishCache,
+    registerDishInCache,
+    saved,
+    savedDishes,
+    toggleSave,
+    addBulkIngredients,
+  } = useApp()
 
-  // Chế độ xem: 'recipe' (Chi tiết công thức & Timer), 'timeline' (2 bếp 30p), 'rescue' (Cứu món)
   const [activeTab, setActiveTab] = useState('recipe')
+  const defaultId = activeRecipeId || savedDishes[0]?.id || catalogDishes[0]?.id || fallbackDishes[0].id
+  const [prevActiveId, setPrevActiveId] = useState(activeRecipeId)
+  const [selectedDishId, setSelectedDishId] = useState(defaultId)
+  const [fetchedDish, setFetchedDish] = useState(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
 
-  // Món đang chọn nấu
-  const [selectedDishId, setSelectedDishId] = useState(activeRecipeId || dishes[0].id)
-  const selectedDish = dishes.find(d => d.id === selectedDishId) || dishes[0]
+  const selectedDish =
+    (fetchedDish?.id === selectedDishId ? fetchedDish : null) ||
+    dishCache[selectedDishId] ||
+    catalogDishes.find(d => d.id === selectedDishId) ||
+    fallbackDishes[0]
 
-  // Trạng thái các bước nấu đã xong
   const [doneSteps, setDoneSteps] = useState({})
-
-  // Bộ đếm thời gian nấu (Timer)
-  const [timerSeconds, setTimerSeconds] = useState(selectedDish.time * 60)
+  const [timerSeconds, setTimerSeconds] = useState((selectedDish?.time || 20) * 60)
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const timerRef = useRef(null)
-
-  // Chế độ chữ lớn (Hands-free view)
   const [isLargeText, setIsLargeText] = useState(false)
 
-  // Đồng bộ khi prop activeRecipeId thay đổi từ ngoài
-  useEffect(() => {
-    if (activeRecipeId) {
-      setSelectedDishId(activeRecipeId)
-      const d = dishes.find(item => item.id === activeRecipeId)
-      if (d) setTimerSeconds(d.time * 60)
-      setDoneSteps({})
-      setIsTimerRunning(false)
-    }
-  }, [activeRecipeId])
+  if (activeRecipeId && activeRecipeId !== prevActiveId) {
+    setPrevActiveId(activeRecipeId)
+    setSelectedDishId(activeRecipeId)
+    const cached = dishCache[activeRecipeId]
+    if (cached) setTimerSeconds((cached.time || 20) * 60)
+    setDoneSteps({})
+    setIsTimerRunning(false)
+  }
 
-  // Xử lý Timer chạy từng giây
+  // Gọi trực tiếp `GET /api/v1/recipes/{id}` để nạp đầy đủ nguyên liệu định lượng và các bước nấu chi tiết
+  useEffect(() => {
+    if (!selectedDishId) return
+    let active = true
+    recipesApi
+      .get(selectedDishId)
+      .then(detail => {
+        if (!active || !detail) return
+        setFetchedDish(detail)
+        registerDishInCache(detail)
+        setTimerSeconds(prev => (isTimerRunning ? prev : (detail.time || 20) * 60))
+      })
+      .catch(() => {
+        // Fallback giữ dữ liệu hiện có trong cache
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedDishId, registerDishInCache, isTimerRunning])
+
+  // Danh sách chip chọn món nhanh (món đang mở + món đã lưu + món gợi ý tiêu biểu)
+  const quickDishes = useMemo(() => {
+    const map = new Map()
+    if (selectedDish?.id) map.set(selectedDish.id, selectedDish)
+    savedDishes.forEach(d => {
+      if (d?.id && map.size < 10) map.set(d.id, d)
+    })
+    catalogDishes.forEach(d => {
+      if (d?.id && map.size < 10) map.set(d.id, d)
+    })
+    return Array.from(map.values())
+  }, [selectedDish, savedDishes, catalogDishes])
+
   useEffect(() => {
     if (isTimerRunning) {
       timerRef.current = setInterval(() => {
@@ -134,35 +185,45 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
     return () => clearInterval(timerRef.current)
   }, [isTimerRunning, selectedDish.name, toast])
 
-  // Chuyển món
   function handleSelectDish(dish) {
+    setLoadingDetail(!dishCache[dish.id]?.rawIngredients)
     setSelectedDishId(dish.id)
-    setTimerSeconds(dish.time * 60)
+    setTimerSeconds((dish.time || 20) * 60)
     setIsTimerRunning(false)
     setDoneSteps({})
     if (onShowRecipe) onShowRecipe(dish.id)
   }
 
-  // Tích chọn bước hoàn thành
   function toggleStep(idx) {
     setDoneSteps(prev => ({ ...prev, [idx]: !prev[idx] }))
   }
 
-  // Timer controls
   function startPauseTimer() {
-    if (timerSeconds === 0) setTimerSeconds(selectedDish.time * 60)
+    if (timerSeconds === 0) setTimerSeconds((selectedDish.time || 20) * 60)
     setIsTimerRunning(prev => !prev)
   }
 
   function resetTimer() {
     setIsTimerRunning(false)
-    setTimerSeconds(selectedDish.time * 60)
+    setTimerSeconds((selectedDish.time || 20) * 60)
   }
 
   function addMinutes(mins) {
     setTimerSeconds(prev => prev + mins * 60)
     toast(`Đã cộng thêm ${mins} phút`)
   }
+
+  function handlePushDishIngredients() {
+    const source = selectedDish.rawIngredients?.length > 0 ? selectedDish.rawIngredients : selectedDish.ingredients
+    const { addedCount } = addBulkIngredients(source)
+    toast(
+      addedCount > 0
+        ? `Đã thêm ${addedCount} nguyên liệu của "${selectedDish.name}" vào Đi chợ!`
+        : `Các nguyên liệu của "${selectedDish.name}" đã có sẵn trong giỏ Đi chợ.`
+    )
+  }
+
+  const isSaved = saved.has(selectedDish.id)
 
   const formatTimer = secs => {
     const m = Math.floor(secs / 60)
@@ -172,7 +233,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
 
   return (
     <section id="page-cook" className={`cook-page${isLargeText ? ' is-large-text' : ''}`}>
-
       {/* ── Toolbar điều hướng 3 chế độ vào bếp ── */}
       <div className="cook-toolbar">
         <div className="cook-nav-tabs" role="tablist">
@@ -218,7 +278,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
           <div className="cook-dish-selector">
             <span className="selector-label">Chọn món nấu:</span>
             <div className="selector-chips">
-              {dishes.map(d => (
+              {quickDishes.map(d => (
                 <button
                   key={d.id}
                   className={`dish-chip${d.id === selectedDish.id ? ' active' : ''}`}
@@ -231,12 +291,23 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
             </div>
           </div>
 
+          {loadingDetail && (
+            <div className="panel" style={{ padding: '12px 16px', marginBottom: 12 }}>
+              <span className="pf-muted">Đang đồng bộ chi tiết công thức từ máy chủ...</span>
+            </div>
+          )}
+
           {/* Chi tiết món & Bộ đếm Timer */}
           <div className="cook-main-card">
             {/* Cột trái: Thông tin món & Timer */}
             <div className="cook-left-col">
               <div className="cook-media-wrap">
-                <img src={selectedDish.img} alt={selectedDish.name} className="cook-dish-img" />
+                <img
+                  src={selectedDish.img}
+                  alt={selectedDish.name}
+                  className="cook-dish-img"
+                  onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                />
                 <span className="cook-cat-pill">{selectedDish.category}</span>
               </div>
 
@@ -247,6 +318,25 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
                   <span className="cook-info-chip">Thời gian: <strong>{selectedDish.time} phút</strong></span>
                   <span className="cook-info-chip">Năng lượng: <strong>{selectedDish.cal}</strong></span>
                   <span className="cook-info-chip">Khẩu phần: <strong>{selectedDish.servings} người</strong></span>
+                  {selectedDish.dishTypeLabel && (
+                    <span className="cook-info-chip">Phân loại: <strong>{selectedDish.dishTypeLabel}</strong></span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn-plan-outline"
+                    onClick={() => {
+                      toggleSave(selectedDish.id, selectedDish)
+                      toast(isSaved ? 'Đã bỏ lưu món ăn' : `Đã lưu "${selectedDish.name}" vào bộ sưu tập`)
+                    }}
+                  >
+                    {isSaved ? '♥ Đã lưu yêu thích' : '♡ Lưu công thức'}
+                  </button>
+                  <button type="button" className="btn-plan-outline" onClick={handlePushDishIngredients}>
+                    + Đẩy nguyên liệu sang Đi chợ
+                  </button>
                 </div>
               </div>
 
@@ -338,7 +428,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
             </p>
           </div>
 
-          {/* Thước đo thời gian */}
           <div className="gantt-container">
             <div className="gantt-axis">
               <span className="axis-label">0p</span>
@@ -351,52 +440,39 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
               <span className="axis-label">35p</span>
             </div>
 
-            {/* Hàng 0: Nồi cơm điện */}
             <div className="gantt-row">
               <div className="gantt-row-head">
                 <strong>Nồi cơm</strong>
                 <small>Tự động</small>
               </div>
               <div className="gantt-track">
-                <div
-                  className="gantt-bar bar-rice"
-                  style={{ left: '0%', width: '100%' }}
-                >
+                <div className="gantt-bar bar-rice" style={{ left: '0%', width: '100%' }}>
                   <span className="bar-title">0–35p: Vo gạo, cắm nồi cơm điện (Cơm chín giữ ấm)</span>
                 </div>
               </div>
             </div>
 
-            {/* Hàng 1: Sơ chế dùng chung */}
             <div className="gantt-row">
               <div className="gantt-row-head">
                 <strong>Sơ chế</strong>
                 <small>Bàn bếp</small>
               </div>
               <div className="gantt-track">
-                <div
-                  className="gantt-bar bar-prep"
-                  style={{ left: '0%', width: '15%' }}
-                >
+                <div className="gantt-bar bar-prep" style={{ left: '0%', width: '15%' }}>
                   <span className="bar-title">0–5p: Nhặt rau, thái thịt, ướp gia vị</span>
                 </div>
               </div>
             </div>
 
-            {/* Hàng 2: Bếp 1 - Món mặn (Nấu chậm riu riu) */}
             <div className="gantt-row">
               <div className="gantt-row-head">
                 <strong>Bếp 1</strong>
                 <small>Món kho / om</small>
               </div>
               <div className="gantt-track">
-                <div
-                  className="gantt-bar bar-main"
-                  style={{ left: '15%', width: '58%' }}
-                >
-                  <span className="bar-title">5–25p: Đảo săn thịt cá $\rightarrow$ Thêm nước màu, đậy vung kho lửa nhỏ riu riu</span>
+                <div className="gantt-bar bar-main" style={{ left: '15%', width: '58%' }}>
+                  <span className="bar-title">5–25p: Đảo săn thịt cá → Thêm nước màu, đậy vung kho lửa nhỏ riu riu</span>
                 </div>
-                {/* Điểm trích nhánh khẩu vị */}
                 <div
                   className="gantt-branch-marker"
                   style={{ left: '60%' }}
@@ -407,46 +483,34 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
               </div>
             </div>
 
-            {/* Hàng 3: Bếp 2 - Canh & Xào (Nấu nhanh lửa lớn) */}
             <div className="gantt-row">
               <div className="gantt-row-head">
                 <strong>Bếp 2</strong>
                 <small>Canh & Xào</small>
               </div>
               <div className="gantt-track">
-                <div
-                  className="gantt-bar bar-soup"
-                  style={{ left: '15%', width: '30%' }}
-                >
+                <div className="gantt-bar bar-soup" style={{ left: '15%', width: '30%' }}>
                   <span className="bar-title">5–15p: Đun canh, múc ra bát</span>
                 </div>
-                <div
-                  className="gantt-bar bar-veg"
-                  style={{ left: '46%', width: '15%' }}
-                >
+                <div className="gantt-bar bar-veg" style={{ left: '46%', width: '15%' }}>
                   <span className="bar-title">15–20p: Xào rau lửa lớn</span>
                 </div>
               </div>
             </div>
 
-            {/* Hàng 4: Bày mâm */}
             <div className="gantt-row">
               <div className="gantt-row-head">
                 <strong>Lên mâm</strong>
                 <small>Dọn ăn</small>
               </div>
               <div className="gantt-track">
-                <div
-                  className="gantt-bar bar-done"
-                  style={{ left: '73%', width: '15%' }}
-                >
+                <div className="gantt-bar bar-done" style={{ left: '73%', width: '15%' }}>
                   <span className="bar-title">25–28p: Dọn cơm nóng</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Hướng dẫn chi tiết từng chặng */}
           <div className="timeline-stages-grid">
             <div className="stage-card">
               <span className="stage-step-tag">CHẶNG 1 · 0–5 PHÚT</span>
@@ -484,7 +548,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
             </p>
           </div>
 
-          {/* Lưới các thẻ cứu món */}
           <div className="rescue-cards-grid">
             {RESCUE_TIPS.map(tip => (
               <div key={tip.id} className="rescue-card">
@@ -505,7 +568,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
             ))}
           </div>
 
-          {/* Bảng quy đổi đơn vị dân dã */}
           <div className="unit-conversion-card">
             <h4>Bảng quy đổi đơn vị đong nêm dân dã bếp Việt</h4>
             <div className="unit-grid">
@@ -520,7 +582,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe }) {
           </div>
         </div>
       )}
-
     </section>
   )
 }
