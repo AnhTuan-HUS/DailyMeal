@@ -128,153 +128,88 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   for (let p = startP; p <= endP; p++) pageNumbers.push(p)
 
   return (
-    <section id="page-recipes" className="recipes-page">
-      {/* Mô tả ngắn gọn dưới tiêu đề Topbar */}
-      <p className="recipes-lead">
-        {usingFallback
-          ? 'Đang hiển thị bộ công thức mẫu (máy chủ tạm ngắt kết nối)'
-          : `Tìm thấy ${meta.total_items.toLocaleString('vi-VN')} công thức món Việt từ cơ sở dữ liệu`}
-      </p>
-
-      {/* Thanh tìm kiếm và các bộ lọc tinh gọn */}
-      <div className="recipes-toolbar">
-        <div className="recipes-search-wrap">
-          <svg
-            className="recipes-search-icon"
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            id="catalogSearch"
-            type="search"
-            value={query}
-            onChange={e => {
-              setLoading(true)
-              setQuery(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Tìm tên món ăn (VD: thịt kho, canh chua, gà chiên...)"
-            aria-label="Tìm tên món ăn hoặc nguyên liệu"
-          />
-          {query && (
-            <button
-              className="recipes-search-clear"
-              onClick={() => {
-                setLoading(true)
-                setQuery('')
-                setPage(1)
-              }}
-              aria-label="Xóa tìm kiếm"
-              type="button"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          )}
+    <section id="page-recipes">
+      <div className="section-head">
+        <div>
+          <h3>Khám phá món ăn</h3>
+          <p>
+            {usingFallback
+              ? 'Đang hiển thị bộ công thức mẫu (máy chủ tạm ngắt kết nối)'
+              : `Tìm thấy ${meta.total_items.toLocaleString('vi-VN')} công thức món Việt từ cơ sở dữ liệu`}
+          </p>
         </div>
-
-        <div className="recipes-filters">
-          <select
-            id="methodFilter"
-            className="recipes-select"
-            value={methodId}
-            onChange={e => {
-              setLoading(true)
-              setMethodId(e.target.value)
-              setPage(1)
-            }}
-            aria-label="Lọc theo cách chế biến"
-          >
-            <option value="all">Mọi cách chế biến</option>
-            {COOKING_METHODS.map(cm => (
-              <option key={cm.cooking_method_id} value={String(cm.cooking_method_id)}>
-                {cm.method_name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            id="timeFilter"
-            className="recipes-select"
-            value={maxTime}
-            onChange={e => {
-              setLoading(true)
-              setMaxTime(e.target.value)
-              setPage(1)
-            }}
-            aria-label="Lọc theo thời gian"
-          >
-            <option value="all">Mọi thời gian</option>
-            <option value="15">Siêu tốc ≤ 15 phút</option>
-            <option value="30">Dưới 30 phút</option>
-            <option value="45">Dưới 45 phút</option>
-            <option value="60">Dưới 60 phút</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Hàng danh mục loại món ăn dạng pill (đồng bộ DB /api/v1/dish-types) & trạng thái */}
-      <div className="recipes-subbar">
-        <div className="recipes-chips" role="tablist" aria-label="Bộ lọc loại món ăn">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={dishTypeId === 'all'}
-            className={`recipes-chip${dishTypeId === 'all' ? ' active' : ''}`}
-            onClick={() => {
-              setLoading(true)
-              setDishTypeId('all')
-              setPage(1)
-            }}
-          >
-            Tất cả món
+        {hasActiveFilter && (
+          <button type="button" className="btn-plan-outline" onClick={resetFilters}>
+            Đặt lại bộ lọc
           </button>
-          {apiDishTypes.map(dt => (
-            <button
-              key={dt.dish_type_id}
-              type="button"
-              role="tab"
-              aria-selected={dishTypeId === String(dt.dish_type_id)}
-              className={`recipes-chip${dishTypeId === String(dt.dish_type_id) ? ' active' : ''}`}
-              onClick={() => {
-                setLoading(true)
-                setDishTypeId(String(dt.dish_type_id))
-                setPage(1)
-              }}
-            >
-              {dt.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="recipes-status">
-          <span className="recipes-count">
-            <strong>{meta.total_items.toLocaleString('vi-VN')}</strong> món ăn{hasActiveFilter ? ' phù hợp' : ''}
-            {totalPages > 1 && (
-              <span className="recipes-page-hint"> · Trang {meta.page}/{totalPages.toLocaleString('vi-VN')}</span>
-            )}
-          </span>
-          {hasActiveFilter && (
-            <button type="button" className="recipes-reset-btn" onClick={resetFilters}>
-              Đặt lại bộ lọc
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Danh sách thẻ món ăn */}
+      <div className="catalog-toolbar">
+        <input
+          id="catalogSearch"
+          value={query}
+          onChange={e => {
+            setLoading(true)
+            setQuery(e.target.value)
+            setPage(1)
+          }}
+          placeholder="⌕  Tìm tên món ăn (VD: thịt kho, canh chua, gà chiên...)"
+        />
+
+        <select
+          id="dishTypeFilter"
+          value={dishTypeId}
+          onChange={e => {
+            setLoading(true)
+            setDishTypeId(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="all">
+            Tất cả loại món{apiDishTypes.length > 0 ? ` (${apiDishTypes.length})` : ''}
+          </option>
+          {apiDishTypes.map(dt => (
+            <option key={dt.dish_type_id} value={String(dt.dish_type_id)}>
+              {dt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          id="methodFilter"
+          value={methodId}
+          onChange={e => {
+            setLoading(true)
+            setMethodId(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="all">Mọi cách chế biến</option>
+          {COOKING_METHODS.map(cm => (
+            <option key={cm.cooking_method_id} value={String(cm.cooking_method_id)}>
+              {cm.method_name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          id="timeFilter"
+          value={maxTime}
+          onChange={e => {
+            setLoading(true)
+            setMaxTime(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="all">Mọi thời gian</option>
+          <option value="15">Siêu tốc ≤ 15 phút</option>
+          <option value="30">Dưới 30 phút</option>
+          <option value="45">Dưới 45 phút</option>
+          <option value="60">Dưới 60 phút</option>
+        </select>
+      </div>
+
       {loading ? (
         <div className="panel" style={{ padding: '32px 20px', textAlign: 'center' }}>
           <p className="pf-muted">Đang tải danh sách công thức món ăn...</p>
@@ -287,67 +222,74 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             ))}
           </div>
 
-          {/* ── Thanh chuyển trang (Pagination Controls) ── */}
           {totalPages > 1 && (
-            <nav className="recipes-pagination" aria-label="Phân trang danh sách món ăn">
-              <button
-                type="button"
-                className="recipes-page-btn recipes-page-prev"
-                disabled={page <= 1}
-                onClick={() => changePage(page - 1)}
-              >
-                <span aria-hidden="true">&larr;</span>
-                <span>Trang trước</span>
-              </button>
-
-              <div className="recipes-page-numbers">
+            <div
+              className="catalog-pagination"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                marginTop: 22,
+              }}
+            >
+              <span className="pf-muted">
+                Trang <strong>{meta.page}</strong> / {totalPages.toLocaleString('vi-VN')} ({meta.total_items.toLocaleString('vi-VN')} món)
+              </span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-plan-outline"
+                  disabled={page <= 1}
+                  onClick={() => changePage(page - 1)}
+                >
+                  ← Trước
+                </button>
                 {startP > 1 && (
                   <>
-                    <button type="button" className="recipes-page-num" onClick={() => changePage(1)}>1</button>
-                    {startP > 2 && <span className="recipes-page-hint" style={{ padding: '0 4px' }}>…</span>}
+                    <button type="button" className="mini-btn" onClick={() => changePage(1)}>1</button>
+                    {startP > 2 && <span className="pf-muted">…</span>}
                   </>
                 )}
                 {pageNumbers.map(p => (
                   <button
                     key={p}
                     type="button"
-                    className={`recipes-page-num${p === page ? ' active' : ''}`}
+                    className={p === page ? 'primary' : 'mini-btn'}
+                    style={p === page ? { padding: '7px 13px', borderRadius: 10 } : undefined}
                     onClick={() => changePage(p)}
-                    aria-current={p === page ? 'page' : undefined}
-                    aria-label={`Trang ${p}`}
                   >
                     {p}
                   </button>
                 ))}
                 {endP < totalPages && (
                   <>
-                    {endP < totalPages - 1 && <span className="recipes-page-hint" style={{ padding: '0 4px' }}>…</span>}
-                    <button type="button" className="recipes-page-num" onClick={() => changePage(totalPages)}>
+                    {endP < totalPages - 1 && <span className="pf-muted">…</span>}
+                    <button type="button" className="mini-btn" onClick={() => changePage(totalPages)}>
                       {totalPages}
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="btn-plan-outline"
+                  disabled={page >= totalPages}
+                  onClick={() => changePage(page + 1)}
+                >
+                  Sau →
+                </button>
               </div>
-
-              <button
-                type="button"
-                className="recipes-page-btn recipes-page-next"
-                disabled={page >= totalPages}
-                onClick={() => changePage(page + 1)}
-              >
-                <span>Trang sau</span>
-                <span aria-hidden="true">&rarr;</span>
-              </button>
-            </nav>
+            </div>
           )}
         </>
       ) : (
-        <div className="recipes-empty">
-          <div className="recipes-empty-icon">&#9906;</div>
-          <h4>Chưa có món ăn phù hợp với tiêu chí đang chọn</h4>
-          <p>Thử thay đổi từ khóa hoặc chọn danh mục khác để khám phá thêm món ngon nhé</p>
+        <div className="panel" style={{ padding: '28px 20px', textAlign: 'center' }}>
+          <p className="empty-state" style={{ marginBottom: 12 }}>
+            Chưa có món ăn phù hợp với tiêu chí đang chọn.
+          </p>
           {hasActiveFilter && (
-            <button type="button" className="recipes-reset-btn" onClick={resetFilters}>
+            <button type="button" className="btn-plan-outline" onClick={resetFilters}>
               Xem lại toàn bộ món ăn
             </button>
           )}

@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
-import authBg from '@/assets/auth-bg.jpg'
+import authBg from '@/assets/landing-hero-meal.jpg'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
