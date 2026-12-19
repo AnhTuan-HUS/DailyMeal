@@ -9,13 +9,46 @@ import { initialIngredients, familyMembers, initialMealProfile, initialHistory, 
 import { recipesApi } from '@/services'
 import { useAuth } from '@/context/AuthContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
+import { getWeekKey } from '@/utils/date'
 
 const AppContext = createContext(null)
 
 const NOTIF_STORAGE_KEY = 'dm_notifications_v1'
 const SAVED_STORAGE_KEY = 'dm_saved_recipe_ids_v1'
 const WEEK_PLAN_STORAGE_KEY = 'dm_week_plan_ids_v1'
+const WEEK_PLANS_BY_KEY_STORAGE = 'dm_week_plans_by_key_v1'
+const FRIDGE_STORAGE_KEY = 'dm_fridge_items_v1'
 const MEAL_KEYS = ['breakfast', 'lunch', 'dinner']
+
+function createEmptyWeekPlan() {
+  return Array.from({ length: 7 }, () => ({ breakfast: null, lunch: null, dinner: null }))
+}
+
+function loadInitialWeekPlansByKey() {
+  try {
+    const raw = localStorage.getItem(WEEK_PLANS_BY_KEY_STORAGE)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return {}
+}
+
+function loadInitialFridgeItems() {
+  try {
+    const raw = localStorage.getItem(FRIDGE_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed.map(x => String(x || '').trim()).filter(Boolean)
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return []
+}
 
 const SEED_NOTIFICATIONS = [
   {
@@ -173,6 +206,9 @@ export function AppProvider({ children }) {
   // Kho món ăn đồng bộ từ PostgreSQL (`/api/v1/recipes`), fallback sang `fallbackDishes` khi chưa tải xong
   const [catalogDishes, setCatalogDishes] = useState(fallbackDishes)
   const [totalRecipesCount, setTotalRecipesCount] = useState(fallbackDishes.length)
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogError, setCatalogError] = useState('')
+  const [lastPlanSavedAt, setLastPlanSavedAt] = useState('')
   const [dishCache, setDishCache] = useState(() => {
     const map = {}
     fallbackDishes.forEach(d => {
@@ -181,8 +217,11 @@ export function AppProvider({ children }) {
     return map
   })
 
+  const currentWeekKey = useMemo(() => getWeekKey(0), [])
   const [saved, setSaved] = useState(loadInitialSavedIds)
   const [weekPlan, setWeekPlan] = useState(loadInitialWeekPlanIds)
+  const [weekPlansByKey, setWeekPlansByKey] = useState(loadInitialWeekPlansByKey)
+  const [fridgeItems, setFridgeItems] = useState(loadInitialFridgeItems)
   const [ingredients, setIngredients] = useState(initialIngredients)
   const [checked, setChecked] = useState(new Set())
   const [members, setMembers] = useState(familyMembers)
@@ -206,18 +245,25 @@ export function AppProvider({ children }) {
       const allValid =
         Array.isArray(prev) &&
         prev.length === 7 &&
-        prev.every(day => idSet.has(day?.breakfast) && idSet.has(day?.lunch) && idSet.has(day?.dinner))
+        prev.every(day =>
+          day &&
+          MEAL_KEYS.every(k => day[k] == null || idSet.has(day[k]))
+        )
       return allValid ? prev : buildWeekPlanIds(items)
     })
   }, [])
 
   // Nạp danh sách món ăn thật từ Backend PostgreSQL ngay khi khởi động ứng dụng
   const reloadCatalog = useCallback(async () => {
+    setCatalogLoading(true)
+    setCatalogError('')
     try {
       const res = await recipesApi.list({ page: 1, limit: 60 })
       applyCatalogResult(res)
     } catch {
-      // Giữ nguyên dữ liệu dự phòng khi máy chủ chưa sẵn sàng
+      setCatalogError('Không thể kết nối máy chủ công thức, đang dùng dữ liệu dự phòng.')
+    } finally {
+      setCatalogLoading(false)
     }
   }, [applyCatalogResult])
 
@@ -226,9 +272,16 @@ export function AppProvider({ children }) {
     recipesApi
       .list({ page: 1, limit: 60 })
       .then(res => {
-        if (active) applyCatalogResult(res)
+        if (!active) return
+        applyCatalogResult(res)
+        setCatalogError('')
+        setCatalogLoading(false)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!active) return
+        setCatalogError('Chưa kết nối được kho công thức trực tuyến, đang dùng dữ liệu dự phòng.')
+        setCatalogLoading(false)
+      })
     return () => {
       active = false
     }
@@ -274,6 +327,22 @@ export function AppProvider({ children }) {
       // Bỏ qua lỗi bộ nhớ
     }
   }, [weekPlan])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WEEK_PLANS_BY_KEY_STORAGE, JSON.stringify(weekPlansByKey))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [weekPlansByKey])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FRIDGE_STORAGE_KEY, JSON.stringify(fridgeItems))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [fridgeItems])
 
   useEffect(() => {
     try {
@@ -362,63 +431,205 @@ export function AppProvider({ children }) {
       .filter(Boolean)
   }, [saved, dishCache, catalogDishes])
 
-  /** Đổi ngẫu nhiên 1 bữa trong kế hoạch thực đơn tuần (tránh lặp trong tuần và tránh dị ứng gia đình). */
-  const swapWeekMeal = useCallback((dayIdx, mealKey) => {
-    setWeekPlan(prev => {
-      const next = prev.map(d => ({ ...d }))
-      const currentId = next[dayIdx]?.[mealKey]
-      const usedInWeek = new Set()
-      next.forEach(day => {
-        MEAL_KEYS.forEach(k => {
-          if (day?.[k]) usedInWeek.add(day[k])
+  const getPlanForWeek = useCallback(
+    (weekKey = currentWeekKey) => {
+      if (!weekKey || weekKey === currentWeekKey) return weekPlan
+      const stored = weekPlansByKey[weekKey]
+      return Array.isArray(stored) && stored.length === 7 ? stored : createEmptyWeekPlan()
+    },
+    [currentWeekKey, weekPlan, weekPlansByKey]
+  )
+
+  const mutateWeekByKey = useCallback(
+    (weekKey, updater) => {
+      const targetKey = weekKey || currentWeekKey
+      const now = new Date()
+      const savedStamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      setLastPlanSavedAt(savedStamp)
+      if (targetKey === currentWeekKey) {
+        setWeekPlan(prev => updater(prev))
+      } else {
+        setWeekPlansByKey(prev => {
+          const base =
+            Array.isArray(prev[targetKey]) && prev[targetKey].length === 7
+              ? prev[targetKey]
+              : createEmptyWeekPlan()
+          return { ...prev, [targetKey]: updater(base) }
         })
-      })
-      const dayFamilies = new Set(
-        MEAL_KEYS.filter(k => k !== mealKey)
-          .map(k => catalogDishes.find(d => d.id === next[dayIdx]?.[k]))
-          .filter(Boolean)
-          .map(dishFamilyKey)
-      )
-
-      const others = catalogDishes.filter(d => d.id !== currentId)
-      const safeOthers = others.filter(d => getDishAllergyMatches(d, members).length === 0)
-      const safeFreshWeek = safeOthers.filter(
-        d => !usedInWeek.has(d.id) && !dayFamilies.has(dishFamilyKey(d))
-      )
-      const safeFreshDay = safeOthers.filter(d => !dayFamilies.has(dishFamilyKey(d)))
-
-      const pool =
-        safeFreshWeek.length > 0
-          ? safeFreshWeek
-          : safeFreshDay.length > 0
-            ? safeFreshDay
-            : safeOthers.length > 0
-              ? safeOthers
-              : others
-
-      if (pool.length > 0) {
-        next[dayIdx][mealKey] = pool[Math.floor(Math.random() * pool.length)].id
       }
-      return next
-    })
-  }, [catalogDishes, members])
+    },
+    [currentWeekKey]
+  )
+
+  /** Đổi ngẫu nhiên 1 bữa trong kế hoạch thực đơn tuần (tránh lặp trong tuần và tránh dị ứng gia đình). */
+  const swapWeekMeal = useCallback(
+    (dayIdx, mealKey, weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        const currentId = next[dayIdx]?.[mealKey]
+        const usedInWeek = new Set()
+        next.forEach(day => {
+          MEAL_KEYS.forEach(k => {
+            if (day?.[k]) usedInWeek.add(day[k])
+          })
+        })
+        const dayFamilies = new Set(
+          MEAL_KEYS.filter(k => k !== mealKey)
+            .map(k => catalogDishes.find(d => d.id === next[dayIdx]?.[k]))
+            .filter(Boolean)
+            .map(dishFamilyKey)
+        )
+
+        const others = catalogDishes.filter(d => d.id !== currentId)
+        const safeOthers = others.filter(d => getDishAllergyMatches(d, members).length === 0)
+        const safeFreshWeek = safeOthers.filter(
+          d => !usedInWeek.has(d.id) && !dayFamilies.has(dishFamilyKey(d))
+        )
+        const safeFreshDay = safeOthers.filter(d => !dayFamilies.has(dishFamilyKey(d)))
+
+        const pool =
+          safeFreshWeek.length > 0
+            ? safeFreshWeek
+            : safeFreshDay.length > 0
+              ? safeFreshDay
+              : safeOthers.length > 0
+                ? safeOthers
+                : others
+
+        if (pool.length > 0) {
+          next[dayIdx][mealKey] = pool[Math.floor(Math.random() * pool.length)].id
+        }
+        return next
+      })
+    },
+    [catalogDishes, currentWeekKey, members, mutateWeekByKey]
+  )
 
   /** Đặt đích danh một món ăn vào bữa đã chọn trong kế hoạch tuần. */
-  const setWeekMeal = useCallback((dayIdx, mealKey, dishId) => {
-    if (!dishId) return
-    setWeekPlan(prev => {
-      const next = prev.map(d => ({ ...d }))
-      if (next[dayIdx]) {
-        next[dayIdx][mealKey] = dishId
-      }
-      return next
-    })
-  }, [])
+  const setWeekMeal = useCallback(
+    (dayIdx, mealKey, dishId, weekKey = currentWeekKey) => {
+      if (!dishId) return
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        if (next[dayIdx]) {
+          next[dayIdx][mealKey] = dishId
+        }
+        return next
+      })
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Xóa món khỏi 1 bữa ăn (đặt về trạng thái trống `null`). */
+  const removeWeekMeal = useCallback(
+    (dayIdx, mealKey, weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        if (next[dayIdx]) {
+          next[dayIdx][mealKey] = null
+        }
+        return next
+      })
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Xóa toàn bộ 3 bữa của một ngày. */
+  const clearDayMeals = useCallback(
+    (dayIdx, weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        if (next[dayIdx]) {
+          next[dayIdx] = { breakfast: null, lunch: null, dinner: null }
+        }
+        return next
+      })
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Làm trống thực đơn của tuần đang xem để tự lên từ đầu. */
+  const clearWeekMeals = useCallback(
+    (weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, () => createEmptyWeekPlan())
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Gợi ý nhanh 3 bữa cân bằng cho một ngày đang trống hoặc muốn làm mới. */
+  const suggestDayMeals = useCallback(
+    (dayIdx, weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        const generated = buildWeekPlanIds(catalogDishes, members)
+        const usedInOtherDays = new Set()
+        next.forEach((d, idx) => {
+          if (idx === dayIdx) return
+          MEAL_KEYS.forEach(k => {
+            if (d?.[k]) usedInOtherDays.add(d[k])
+          })
+        })
+        const safePool = catalogDishes.filter(d => getDishAllergyMatches(d, members).length === 0)
+        const working = safePool.length >= 3 ? safePool : catalogDishes
+        const pickedFamilies = new Set()
+        const dayObj = { ...next[dayIdx] }
+
+        MEAL_KEYS.forEach((k, slotIndex) => {
+          const fresh = working.filter(
+            d => !usedInOtherDays.has(d.id) && !pickedFamilies.has(dishFamilyKey(d))
+          )
+          const fallbackCandidate = generated[dayIdx % 7]?.[k] || working[slotIndex % working.length]?.id
+          if (fresh.length > 0) {
+            const chosen = fresh[Math.floor(Math.random() * fresh.length)]
+            dayObj[k] = chosen.id
+            usedInOtherDays.add(chosen.id)
+            pickedFamilies.add(dishFamilyKey(chosen))
+          } else {
+            dayObj[k] = fallbackCandidate || null
+          }
+        })
+        next[dayIdx] = dayObj
+        return next
+      })
+    },
+    [catalogDishes, currentWeekKey, members, mutateWeekByKey]
+  )
 
   /** Tạo mới toàn bộ kế hoạch 7 ngày × 3 bữa từ kho công thức CSDL. */
-  const regenerateWeekPlan = useCallback(() => {
-    setWeekPlan(buildWeekPlanIds(catalogDishes, members))
-  }, [catalogDishes, members])
+  const regenerateWeekPlan = useCallback(
+    (weekKey = currentWeekKey) => {
+      mutateWeekByKey(weekKey, () => buildWeekPlanIds(catalogDishes, members))
+    },
+    [catalogDishes, currentWeekKey, members, mutateWeekByKey]
+  )
+
+  const toggleFridgeItem = useCallback(rawName => {
+    const clean = String(rawName || '').trim()
+    if (!clean) return false
+    const key = clean.toLowerCase()
+    let added = false
+    setFridgeItems(prev => {
+      const exists = prev.some(item => item.toLowerCase() === key)
+      if (exists) {
+        return prev.filter(item => item.toLowerCase() !== key)
+      }
+      added = true
+      return [...prev, clean]
+    })
+    return added
+  }, [])
+
+  const addFridgeItem = useCallback(rawName => {
+    const clean = String(rawName || '').trim()
+    if (!clean) return
+    const key = clean.toLowerCase()
+    setFridgeItems(prev => (prev.some(item => item.toLowerCase() === key) ? prev : [...prev, clean]))
+  }, [])
+
+  const removeFridgeItem = useCallback(rawName => {
+    const key = String(rawName || '').trim().toLowerCase()
+    setFridgeItems(prev => prev.filter(item => item.toLowerCase() !== key))
+  }, [])
 
   const checkIngredient = useCallback((idx, val) => {
     setChecked(prev => {
@@ -441,16 +652,18 @@ export function AppProvider({ children }) {
   }, [pushNotification])
 
   /**
-   * Thêm hàng loạt nguyên liệu của món ăn / thực đơn vào giỏ Đi chợ (tự động lọc trùng tên nguyên liệu).
+   * Thêm hàng loạt nguyên liệu của món ăn / thực đơn vào giỏ Đi chợ (tự động lọc trùng & loại trừ đồ sẵn trong tủ lạnh).
    */
-  const addBulkIngredients = useCallback(rawList => {
-    if (!Array.isArray(rawList) || rawList.length === 0) {
-      return { addedCount: 0, skippedFromFridge: 0 }
-    }
-    let addedCount = 0
-    setIngredients(prev => {
-      const existingNames = new Set(prev.map(it => String(it[0] || '').toLowerCase().trim()))
+  const addBulkIngredients = useCallback(
+    rawList => {
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        return { addedCount: 0, skippedFromFridge: 0 }
+      }
+      const fridgeKeys = new Set(fridgeItems.map(f => f.toLowerCase().trim()))
+      const existingNames = new Set(ingredients.map(it => String(it[0] || '').toLowerCase().trim()))
       const appended = []
+      let skippedFromFridge = 0
+
       rawList.forEach(entry => {
         if (!entry) return
         let name = ''
@@ -467,21 +680,35 @@ export function AppProvider({ children }) {
         } else if (typeof entry === 'object') {
           name = (entry.ingredient_name || entry.name || '').trim()
           const qNum = Number(entry.quantity)
-          const qStr = Number.isFinite(qNum) ? (Number.isInteger(qNum) ? String(qNum) : String(Number(qNum.toFixed(2)))) : ''
+          const qStr = Number.isFinite(qNum)
+            ? (Number.isInteger(qNum) ? String(qNum) : String(Number(qNum.toFixed(2))))
+            : ''
           qty = [qStr, entry.unit].filter(Boolean).join(' ') || '1 phần'
           stall = entry.market_stall
         }
         const key = name.toLowerCase()
-        if (name && !existingNames.has(key)) {
+        if (!name) return
+        const inFridge =
+          fridgeKeys.has(key) ||
+          (key.length >= 3 &&
+            Array.from(fridgeKeys).some(fk => fk.length >= 3 && (key.includes(fk) || fk.includes(key))))
+        if (inFridge) {
+          skippedFromFridge++
+          return
+        }
+        if (!existingNames.has(key)) {
           existingNames.add(key)
           appended.push(stall ? [name, qty, stall] : [name, qty])
-          addedCount++
         }
       })
-      return appended.length > 0 ? [...prev, ...appended] : prev
-    })
-    return { addedCount, skippedFromFridge: 0 }
-  }, [])
+
+      if (appended.length > 0) {
+        setIngredients(prev => [...prev, ...appended])
+      }
+      return { addedCount: appended.length, skippedFromFridge }
+    },
+    [fridgeItems, ingredients]
+  )
 
   const removeIngredient = useCallback(idx => {
     setIngredients(prev => prev.filter((_, i) => i !== idx))
@@ -535,6 +762,9 @@ export function AppProvider({ children }) {
       value={{
         catalogDishes,
         totalRecipesCount,
+        catalogLoading,
+        catalogError,
+        lastPlanSavedAt,
         dishCache,
         registerDishInCache,
         reloadCatalog,
@@ -542,9 +772,19 @@ export function AppProvider({ children }) {
         savedDishes,
         toggleSave,
         weekPlan,
+        currentWeekKey,
+        getPlanForWeek,
         swapWeekMeal,
         setWeekMeal,
+        removeWeekMeal,
+        clearDayMeals,
+        clearWeekMeals,
+        suggestDayMeals,
         regenerateWeekPlan,
+        fridgeItems,
+        toggleFridgeItem,
+        addFridgeItem,
+        removeFridgeItem,
         ingredients,
         checked,
         checkIngredient,

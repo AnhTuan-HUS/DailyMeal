@@ -27,7 +27,17 @@ const STALL_ACCENT = {
  */
 export default function ShoppingPage() {
   const toast  = useToast()
-  const { ingredients, checked, checkIngredient, addIngredient, removeIngredient, clearChecked } = useApp()
+  const {
+    ingredients,
+    checked,
+    checkIngredient,
+    addIngredient,
+    removeIngredient,
+    clearChecked,
+    fridgeItems,
+    addFridgeItem,
+    removeFridgeItem,
+  } = useApp()
   const inputRef = useRef()
   const suggestBoxRef = useRef(null)
 
@@ -112,17 +122,19 @@ export default function ShoppingPage() {
 
   function handleFridgeCheck(e) {
     if (e) e.preventDefault()
-    const val = fridgeInput.trim().toLowerCase()
+    const raw = fridgeInput.trim()
+    const val = raw.toLowerCase()
     if (!val) {
       toast('Nhập tên món nhà bạn đã có sẵn nhé')
       return
     }
+    addFridgeItem(raw)
     const foundIdx = ingredients.findIndex(item => item[0].toLowerCase().includes(val))
     if (foundIdx !== -1) {
       checkIngredient(foundIdx, true)
-      toast(`Đã gạch bớt "${ingredients[foundIdx][0]}" vì tủ lạnh nhà bạn đã có sẵn!`)
+      toast(`Đã gạch bớt "${ingredients[foundIdx][0]}" và lưu vào tủ lạnh để tránh mua thừa!`)
     } else {
-      toast(`Đã ghi nhận "${fridgeInput.trim()}" có sẵn trong tủ lạnh`)
+      toast(`Đã ghi nhận "${raw}" có sẵn trong tủ lạnh`)
     }
     setFridgeInput('')
   }
@@ -285,6 +297,24 @@ export default function ShoppingPage() {
             Đã có sẵn
           </button>
         </form>
+
+        {fridgeItems.length > 0 && (
+          <div className="shop-fridge-tags" aria-label="Nguyên liệu đang có sẵn trong tủ lạnh">
+            <span className="shop-fridge-tags-label">Đang có trong tủ lạnh:</span>
+            {fridgeItems.map(item => (
+              <span key={item} className="shop-fridge-chip">
+                {item}
+                <button
+                  type="button"
+                  aria-label={`Bỏ ${item} khỏi tủ lạnh`}
+                  onClick={() => removeFridgeItem(item)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   )
