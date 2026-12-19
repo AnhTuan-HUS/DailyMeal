@@ -58,6 +58,9 @@ class EatingProfile(Base):
 
     profile_id = Column(Integer, primary_key=True, index=True)
     profile_name = Column(String(100), nullable=False)
+    birth_year = Column(Integer, nullable=True)
+    sex = Column(String(10), nullable=True)
+    activity_level = Column(String(20), default="LIGHT", server_default="LIGHT", nullable=False)
     is_child = Column(Boolean, default=False, nullable=False)
     is_elderly = Column(Boolean, default=False, nullable=False)
     spice_level = Column(Integer, default=2, nullable=False)
@@ -68,6 +71,9 @@ class EatingProfile(Base):
     restrictions = relationship("ProfileIngredientRestriction", back_populates="profile", cascade="all, delete-orphan", passive_deletes=True)
 
     __table_args__ = (
+        CheckConstraint("birth_year IS NULL OR (birth_year >= 1900 AND birth_year <= 2100)", name="chk_eating_profile_birth_year"),
+        CheckConstraint("sex IS NULL OR sex IN ('MALE', 'FEMALE')", name="chk_eating_profile_sex"),
+        CheckConstraint("activity_level IN ('LIGHT', 'MODERATE', 'HEAVY')", name="chk_eating_profile_activity_level"),
         CheckConstraint("spice_level >= 0 AND spice_level <= 5", name="chk_eating_profile_spice"),
     )
 

@@ -44,10 +44,7 @@ export default function ShoppingPage() {
 
   useEffect(() => {
     const keyword = searchText.trim()
-    if (!keyword) {
-      setSuggestions([])
-      return
-    }
+    if (!keyword) return
     let active = true
     const timer = setTimeout(() => {
       ingredientsApi
@@ -165,7 +162,9 @@ export default function ShoppingPage() {
           className="shop-input"
           value={searchText}
           onChange={e => {
-            setSearchText(e.target.value)
+            const val = e.target.value
+            setSearchText(val)
+            if (!val.trim()) setSuggestions([])
             setShowSuggestions(true)
           }}
           onFocus={() => setShowSuggestions(true)}
