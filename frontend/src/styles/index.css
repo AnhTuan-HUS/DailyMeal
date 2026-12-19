@@ -9297,3 +9297,956 @@ html.is-compact .panel { padding: 14px 16px; }
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   The Smart Grocery Journal — Centered Editorial Sheet
+   ============================================================ */
+.sj-page {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-bottom: 52px;
+}
+
+/* A. Editorial Intro + Progress */
+.sj-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 236px;
+  gap: 32px;
+  align-items: center;
+}
+
+.sj-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--wine);
+  margin-bottom: 6px;
+}
+
+.sj-title {
+  font-family: var(--font-serif);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.12;
+  color: var(--ink);
+  margin: 0;
+}
+
+.sj-lead {
+  margin: 10px 0 18px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 520px;
+}
+
+.sj-progress-wrap {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sj-progress-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sj-progress-text strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sj-sync-note {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--wine);
+}
+
+.sj-progress-bar {
+  width: 100%;
+  height: 3.5px;
+  background: rgba(28, 38, 32, 0.11);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.sj-progress-fill {
+  height: 100%;
+  background: var(--wine);
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+
+.sj-intro-photo {
+  width: 236px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e4eae1;
+}
+
+.sj-intro-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* B. Centered Journal Sheet */
+.sj-journal {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: visible;
+}
+
+.sj-toolbar {
+  padding: 16px 26px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sj-mobile-progress {
+  display: none;
+}
+
+.sj-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sj-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.sj-filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sj-filter-tabs button {
+  border: none;
+  background: transparent;
+  padding: 4px 0 6px;
+  border-bottom: 2px solid transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.sj-filter-tabs button:hover {
+  color: var(--ink);
+}
+
+.sj-filter-tabs button.is-active {
+  color: var(--wine);
+  border-bottom-color: var(--wine);
+}
+
+.sj-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.sj-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--wine);
+  color: #ffffff;
+  border: 1px solid var(--wine);
+  border-radius: 8px;
+  padding: 8px 15px;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.sj-btn-primary:hover {
+  background: var(--wine2);
+  border-color: var(--wine2);
+}
+
+.sj-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #fafbf7;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.sj-btn-ghost:hover,
+.sj-btn-ghost.is-open {
+  border-color: var(--wine);
+  color: var(--wine);
+  background: var(--sand);
+}
+
+.sj-btn-outline {
+  border: 1px solid var(--wine);
+  background: #ffffff;
+  color: var(--wine);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sj-btn-outline:hover {
+  background: var(--wine);
+  color: #ffffff;
+}
+
+.sj-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-bottom: 1.5px solid var(--wine);
+  background: transparent;
+  padding: 2px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--wine);
+}
+
+.sj-link-action:hover {
+  color: var(--rust);
+  border-bottom-color: var(--rust);
+}
+
+.sj-icon-close {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+}
+
+.sj-icon-close:hover {
+  background: var(--sand);
+  color: var(--ink);
+}
+
+/* Drawers: Tủ lạnh & Thêm nguyên liệu */
+.sj-drawer,
+.sj-add-sheet {
+  padding: 18px 26px;
+  background: #fafbf7;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sj-sheet-backdrop {
+  display: none;
+}
+
+.sj-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sj-drawer-head strong {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.sj-drawer-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sj-fridge-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sj-fridge-form input {
+  flex: 1 1 240px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.sj-fridge-form input:focus {
+  border-color: var(--wine);
+}
+
+.sj-fridge-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.sj-fridge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--sand);
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wine);
+}
+
+.sj-fridge-chip button {
+  border: none;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  color: var(--wine);
+}
+
+.sj-add-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 86px 104px 164px auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.sj-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sj-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sj-field input,
+.sj-field select {
+  width: 100%;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.sj-field input:focus,
+.sj-field select:focus {
+  border-color: var(--wine);
+}
+
+.sj-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sj-input-ico {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.sj-input-box input {
+  padding-left: 33px;
+}
+
+.sj-add-submit button {
+  height: 39px;
+  white-space: nowrap;
+}
+
+.sj-suggest-box {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(28, 38, 32, 0.12);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.sj-suggest-status {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.sj-suggest-status.is-warn {
+  color: var(--rust);
+}
+
+.sj-suggest-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+}
+
+.sj-suggest-row:last-child {
+  border-bottom: none;
+}
+
+.sj-suggest-row:hover {
+  background: #fafbf7;
+}
+
+.sj-suggest-row strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sj-suggest-row span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sj-suggest-row small {
+  font-size: 11px;
+  color: var(--wine);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Nội dung danh sách biên tập bên trong Tờ sổ */
+.sj-empty {
+  padding: 56px 26px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sj-empty h2 {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  color: var(--ink);
+  margin: 0;
+}
+
+.sj-empty p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 440px;
+  line-height: 1.6;
+}
+
+.sj-empty-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.sj-body {
+  padding: 12px 26px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.sj-all-done {
+  padding: 24px 0 6px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  color: var(--wine);
+}
+
+.sj-all-done p {
+  margin: 0;
+}
+
+.sj-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sj-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.sj-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: none;
+  border-bottom: 1px solid rgba(28, 38, 32, 0.14);
+  background: transparent;
+  padding: 10px 0;
+  text-align: left;
+  color: var(--ink);
+}
+
+.sj-group-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.sj-group-head h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+.sj-group-head:hover h2 {
+  color: var(--wine);
+}
+
+.sj-group-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sj-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.sj-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.12s ease;
+}
+
+.sj-row:last-child {
+  border-bottom: none;
+}
+
+.sj-row:hover {
+  background: #fafbf7;
+}
+
+.sj-row-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sj-check-hit {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 38px;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  width: 100%;
+}
+
+.sj-circle {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 1.75px solid #a6b7aa;
+  background: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sj-check-hit:hover .sj-circle {
+  border-color: var(--wine);
+}
+
+.sj-circle.is-checked {
+  background: var(--wine);
+  border-color: var(--wine);
+}
+
+.sj-item-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.sj-meal-context {
+  padding-left: 34px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.sj-meal-context > span:first-child {
+  margin-right: 4px;
+}
+
+.sj-meal-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wine);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sj-meal-link:hover {
+  color: var(--rust);
+}
+
+.sj-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sj-qty-btn {
+  border: 1px solid transparent;
+  background: #f6f8f3;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 10px;
+  border-radius: 6px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sj-qty-btn:hover {
+  border-color: var(--line);
+  background: var(--sand);
+}
+
+.sj-qty-edit {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sj-qty-edit input {
+  width: 80px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--wine);
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+
+.sj-qty-edit select {
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.sj-qty-save,
+.sj-qty-cancel {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sj-qty-save {
+  border: none;
+  background: var(--wine);
+  color: #ffffff;
+}
+
+.sj-qty-cancel {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+}
+
+.sj-del-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.42;
+  border-radius: 7px;
+  transition: opacity 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.sj-row:hover .sj-del-btn,
+.sj-del-btn:focus-visible {
+  opacity: 1;
+}
+
+.sj-del-btn:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.sj-confirm-del {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sj-del-yes {
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+
+.sj-del-no {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+
+/* F. Completed Items */
+.sj-completed {
+  border-top: 2px solid var(--line);
+  padding-top: 14px;
+}
+
+.sj-completed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+.sj-completed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sj-completed-toggle:hover {
+  color: var(--ink);
+}
+
+.sj-clear-done {
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sj-clear-done:hover {
+  color: #dc2626;
+}
+
+.sj-done-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sj-done-copy small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sj-row.is-done .sj-item-name {
+  color: var(--muted);
+  text-decoration: line-through;
+  font-weight: 500;
+}
+
+.sj-done-qty {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Responsive — Smart Grocery Journal */
+@media (max-width: 860px) {
+  .sj-intro {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .sj-intro-photo {
+    width: 100%;
+    max-width: 320px;
+  }
+  .sj-add-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sj-field-name,
+  .sj-add-submit {
+    grid-column: 1 / -1;
+  }
+  .sj-add-submit button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .sj-page {
+    gap: 18px;
+  }
+  .sj-intro-photo {
+    display: none;
+  }
+  .sj-progress-wrap {
+    display: none;
+  }
+  .sj-toolbar {
+    position: sticky;
+    top: 56px;
+    z-index: 25;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(8px);
+    padding: 12px 16px;
+    border-radius: 10px 10px 0 0;
+  }
+  .sj-mobile-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .sj-toolbar-actions {
+    width: 100%;
+  }
+  .sj-toolbar-actions button {
+    flex: 1;
+  }
+  .sj-body {
+    padding: 10px 16px 20px;
+  }
+  .sj-del-btn {
+    opacity: 0.78;
+  }
+  .sj-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(20, 28, 22, 0.45);
+  }
+  .sj-add-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 115;
+    background: #ffffff;
+    border-radius: 18px 18px 0 0;
+    padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(20, 28, 22, 0.16);
+    max-height: 86vh;
+    overflow-y: auto;
+  }
+}
+
+

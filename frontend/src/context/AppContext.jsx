@@ -18,7 +18,39 @@ const SAVED_STORAGE_KEY = 'dm_saved_recipe_ids_v1'
 const WEEK_PLAN_STORAGE_KEY = 'dm_week_plan_ids_v1'
 const WEEK_PLANS_BY_KEY_STORAGE = 'dm_week_plans_by_key_v1'
 const FRIDGE_STORAGE_KEY = 'dm_fridge_items_v1'
+const GROCERY_ITEMS_STORAGE_KEY = 'dm_grocery_items_v1'
+const GROCERY_CHECKED_STORAGE_KEY = 'dm_grocery_checked_v1'
 const MEAL_KEYS = ['breakfast', 'lunch', 'dinner']
+
+function loadInitialGroceryItems() {
+  try {
+    const raw = localStorage.getItem(GROCERY_ITEMS_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        return parsed.filter(it => Array.isArray(it) && String(it[0] || '').trim())
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return initialIngredients
+}
+
+function loadInitialGroceryChecked() {
+  try {
+    const raw = localStorage.getItem(GROCERY_CHECKED_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.map(Number).filter(n => Number.isInteger(n) && n >= 0))
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return new Set()
+}
 
 function createEmptyWeekPlan() {
   return Array.from({ length: 7 }, () => ({ breakfast: null, lunch: null, dinner: null }))
@@ -222,8 +254,8 @@ export function AppProvider({ children }) {
   const [weekPlan, setWeekPlan] = useState(loadInitialWeekPlanIds)
   const [weekPlansByKey, setWeekPlansByKey] = useState(loadInitialWeekPlansByKey)
   const [fridgeItems, setFridgeItems] = useState(loadInitialFridgeItems)
-  const [ingredients, setIngredients] = useState(initialIngredients)
-  const [checked, setChecked] = useState(new Set())
+  const [ingredients, setIngredients] = useState(loadInitialGroceryItems)
+  const [checked, setChecked] = useState(loadInitialGroceryChecked)
   const [members, setMembers] = useState(familyMembers)
   const [mealProfile, setMealProfile] = useState(initialMealProfile)
   const [history, setHistory] = useState(initialHistory)
@@ -343,6 +375,22 @@ export function AppProvider({ children }) {
       // Bỏ qua lỗi bộ nhớ
     }
   }, [fridgeItems])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GROCERY_ITEMS_STORAGE_KEY, JSON.stringify(ingredients))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [ingredients])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GROCERY_CHECKED_STORAGE_KEY, JSON.stringify(Array.from(checked)))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [checked])
 
   useEffect(() => {
     try {
@@ -710,6 +758,18 @@ export function AppProvider({ children }) {
     [fridgeItems, ingredients]
   )
 
+  const updateIngredient = useCallback((idx, patch = {}) => {
+    setIngredients(prev =>
+      prev.map((item, i) => {
+        if (i !== idx) return item
+        const nextName = patch.name !== undefined ? String(patch.name).trim() || item[0] : item[0]
+        const nextQty = patch.qty !== undefined ? String(patch.qty).trim() || '1 phần' : item[1]
+        const nextGroup = patch.marketStall !== undefined ? patch.marketStall : item[2]
+        return nextGroup ? [nextName, nextQty, nextGroup] : [nextName, nextQty]
+      })
+    )
+  }, [])
+
   const removeIngredient = useCallback(idx => {
     setIngredients(prev => prev.filter((_, i) => i !== idx))
     setChecked(prev => {
@@ -790,6 +850,7 @@ export function AppProvider({ children }) {
         checkIngredient,
         addIngredient,
         addBulkIngredients,
+        updateIngredient,
         removeIngredient,
         clearChecked,
         members,
