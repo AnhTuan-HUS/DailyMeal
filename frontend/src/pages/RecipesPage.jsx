@@ -1,13 +1,11 @@
 /**
  * @file pages/RecipesPage.jsx
  * @description Trang Khám phá món ăn (Interactive Food Explorer — Eldorado Stone Editorial × DailyMeal).
- * Kết nối trực tiếp API PostgreSQL (`/api/v1/recipes`, `/api/v1/dish-types`, `/api/v1/ingredients`),
- * kết hợp bộ lọc Server (q, dish_type_id, cooking_method_id, max_cook_time) với lọc/sắp xếp
- * Client minh bạch cho các tiêu chí chưa có tham số API (đa nguyên liệu, cận dưới thời gian, độ khó, nhu cầu).
+ * Tinh gọn chiều cao Hero & nhóm nguyên liệu để người dùng tiếp cận nhanh kho công thức,
+ * đồng nhất lưới 12 thẻ món ăn chuẩn xác và tối ưu trải nghiệm bộ lọc Accordion.
  */
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import {
-  ArrowDown,
   ArrowRight,
   Check,
   ChevronDown,
@@ -31,6 +29,7 @@ import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import {
   COOKING_METHODS,
+  DISH_TYPE_TO_UI_GROUP,
   dishTypesApi,
   ingredientsApi,
   recipesApi,
@@ -39,49 +38,49 @@ import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 
-const PAGE_LIMIT = 11
+const PAGE_LIMIT = 12
 
-/** 6 nhóm nguyên liệu trực quan cho Section 02 ("Bạn đang có gì trong căn bếp?") */
+/** 6 nhóm nguyên liệu trực quan cho Khu vực 2 ("Bạn đang có gì trong căn bếp?") */
 const INGREDIENT_GROUPS = [
   {
     id: 'meat',
     label: 'Thịt',
-    sub: 'Ba chỉ, bò, gà, sườn',
+    sub: 'Ba chỉ, bò, gà',
     photo: feastPhoto,
     keywords: ['thịt', 'ba chỉ', 'bò', 'gà', 'heo', 'lợn', 'sườn', 'chân giò', 'vịt'],
   },
   {
     id: 'fish',
     label: 'Cá',
-    sub: 'Cá hồi, cá lóc, cá thu',
+    sub: 'Cá hồi, cá lóc',
     photo: slidePhoto2,
     keywords: ['cá', 'cá hồi', 'cá thu', 'cá lóc', 'cá diêu hồng', 'cá chép', 'cá basa'],
   },
   {
     id: 'egg',
     label: 'Trứng',
-    sub: 'Trứng gà, trứng vịt, cút',
+    sub: 'Trứng gà, vịt, cút',
     photo: slidePhoto3,
     keywords: ['trứng', 'trứng gà', 'trứng vịt', 'trứng cút'],
   },
   {
     id: 'veggie',
     label: 'Rau củ',
-    sub: 'Rau muống, cải, cà chua',
+    sub: 'Rau muống, cà chua',
     photo: bowlPhoto,
     keywords: ['rau', 'cải', 'cà chua', 'bí', 'bầu', 'mướp', 'cà rốt', 'khoai', 'nấm', 'đậu cô ve', 'dưa'],
   },
   {
     id: 'seafood',
     label: 'Hải sản',
-    sub: 'Tôm, mực, nghêu, cua',
+    sub: 'Tôm, mực, nghêu',
     photo: slidePhoto4,
     keywords: ['tôm', 'mực', 'cua', 'ghẹ', 'nghêu', 'sò', 'hàu', 'bạch tuộc'],
   },
   {
     id: 'legumes',
     label: 'Đậu & Hạt',
-    sub: 'Đậu hũ, lạc, hạt sen',
+    sub: 'Đậu hũ, lạc, sen',
     photo: slidePhoto5,
     keywords: ['đậu', 'đậu hũ', 'đậu phụ', 'lạc', 'đậu phộng', 'hạt sen', 'vừng', 'mè'],
   },
@@ -125,34 +124,28 @@ const NEED_OPTIONS = [
   { id: 'veg', label: 'Món chay / Ít đạm' },
 ]
 
+/** 3 Bộ sưu tập nổi bật nhất (ngắn gọn, dẫn thẳng bộ lọc thật) */
 const FOOD_COLLECTIONS = [
   {
     id: 'col-family',
     title: 'Bữa cơm gia đình',
-    subtitle: 'Những món mặn & canh truyền thống sum vầy mỗi tối',
+    subtitle: 'Món mặn & canh sum vầy mỗi tối',
     photo: heroMealPhoto,
     preset: { need: 'family', timeRange: 'all', methodId: 'all' },
   },
   {
     id: 'col-quick',
     title: 'Bữa tối nhanh gọn',
-    subtitle: 'Chuẩn bị và hoàn thành dưới 30 phút cho ngày bận rộn',
+    subtitle: 'Hoàn thành nhẹ nhàng trong 15–30 phút',
     photo: slidePhoto2,
     preset: { need: 'quick', timeRange: '15-30', methodId: 'all' },
   },
   {
     id: 'col-braise',
     title: 'Kho & Rim đưa cơm',
-    subtitle: 'Hương vị đậm đà khó cưỡng, nấu một lần ăn trọn cả mâm',
+    subtitle: 'Đậm đà truyền thống cho cả nhà',
     photo: feastPhoto,
     preset: { methodId: '1', timeRange: 'all', need: 'all' },
-  },
-  {
-    id: 'col-light',
-    title: 'Thanh mát nhẹ bụng',
-    subtitle: 'Canh ngọt lành và các món rau xanh cân bằng dinh dưỡng',
-    photo: bowlPhoto,
-    preset: { need: 'light', timeRange: 'all', methodId: 'all' },
   },
 ]
 
@@ -192,13 +185,10 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
   const hay = getDishSearchHaystack(dish)
   const mins = Number(dish?.time) || 20
 
-  // Từ khóa bổ sung (khi API server chỉ tìm trên recipe_name hoặc offline mode)
-  if (extraQuery) {
-    if (!hay.includes(extraQuery.toLowerCase())) return false
+  if (extraQuery && !hay.includes(extraQuery.toLowerCase())) {
+    return false
   }
 
-  // Nhóm nguyên liệu đã chọn (match bất kỳ nhóm nào người dùng đang tích, hoặc TẤT CẢ?
-  // Với nhiều nhóm: ưu tiên khớp ít nhất 1 nguyên liệu thuộc MỖI nhóm đã chọn để kết hợp đúng tinh thần)
   if (selectedGroups.length > 0) {
     const matchesEveryGroup = selectedGroups.every(groupId => {
       const grp = INGREDIENT_GROUPS.find(g => g.id === groupId)
@@ -207,7 +197,6 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
     if (!matchesEveryGroup) return false
   }
 
-  // Nguyên liệu cụ thể đã chọn (phải chứa tất cả nguyên liệu cụ thể đã pick)
   if (selectedIngredients.length > 0) {
     const matchesAllSelected = selectedIngredients.every(ingName =>
       hay.includes(ingName.toLowerCase())
@@ -215,7 +204,6 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
     if (!matchesAllSelected) return false
   }
 
-  // Khoảng thời gian 2 đầu
   if (timeRange !== 'all') {
     const range = TIME_RANGES.find(r => r.id === timeRange)
     if (range) {
@@ -224,12 +212,10 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
     }
   }
 
-  // Độ khó suy từ thời gian nấu
-  if (difficulty !== 'all') {
-    if (getDishDifficulty(mins).id !== difficulty) return false
+  if (difficulty !== 'all' && getDishDifficulty(mins).id !== difficulty) {
+    return false
   }
 
-  // Nhu cầu ăn uống
   if (need === 'quick' && mins > 25) return false
   if (need === 'light') {
     const isLight =
@@ -243,10 +229,7 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
     const isExplicitVeg = /chay|đậu hũ|đậu phụ|rau|nấm|salad/.test(hay)
     if (hasMeatOrFish && !isExplicitVeg) return false
   }
-  if (need === 'family') {
-    const isFamily = dish?.servings >= 2
-    if (!isFamily) return false
-  }
+  if (need === 'family' && dish?.servings < 2) return false
 
   return true
 }
@@ -255,7 +238,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const { registerDishInCache, saved, toggleSave } = useApp()
   const toast = useToast()
 
-  // Bộ lọc chính & tìm kiếm
   const [query, setQuery] = useState(initialQuery)
   const [debouncedQ, setDebouncedQ] = useState(initialQuery.trim())
   const [dishTypeId, setDishTypeId] = useState('all')
@@ -269,7 +251,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const [ingSearch, setIngSearch] = useState('')
   const [page, setPage] = useState(1)
 
-  // Trạng thái Accordion & Drawer mobile
   const [openAccordions, setOpenAccordions] = useState({
     type: true,
     time: true,
@@ -280,7 +261,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   })
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
 
-  // Dữ liệu từ API
   const [apiDishTypes, setApiDishTypes] = useState([])
   const [apiIngredients, setApiIngredients] = useState([])
   const [rawApiItems, setRawApiItems] = useState([])
@@ -290,7 +270,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const [usingFallback, setUsingFallback] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
 
-  // Debounce từ khóa tìm kiếm 260ms
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQ(query.trim())
@@ -298,7 +277,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     return () => clearTimeout(timer)
   }, [query])
 
-  // Nạp danh mục Loại món ăn & Nguyên liệu từ API thực tế
   useEffect(() => {
     let active = true
     dishTypesApi
@@ -322,10 +300,10 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     }
   }, [])
 
-  // Xác định khi nào cần bật chế độ Hybrid lọc thêm phía client
+  const hasIngredientFilters = selectedGroups.length > 0 || selectedIngredients.length > 0
+
   const hasClientSideFilters =
-    selectedGroups.length > 0 ||
-    selectedIngredients.length > 0 ||
+    hasIngredientFilters ||
     timeRange === '15-30' ||
     timeRange === '30-60' ||
     timeRange === 'over60' ||
@@ -333,15 +311,13 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     need !== 'all' ||
     sortBy !== 'relevant'
 
-  // Tải danh sách món ăn từ API thật (`GET /api/v1/recipes`)
+  // Khi lọc theo tên/thời gian/nhu cầu vẫn đẩy `q` lên Server thu hẹp toàn kho 2.496+ món;
+  // chỉ bỏ `q` khỏi SQL khi người dùng đang lọc theo nhiều nguyên liệu để khớp cả trong `rawIngredients`.
   useEffect(() => {
     let active = true
     const selectedTimeObj = TIME_RANGES.find(t => t.id === timeRange)
     const serverParams = {
-      // Nếu người dùng đang chọn nguyên liệu hoặc tìm từ khóa tổng quát,
-      // vẫn ưu tiên gửi `q` khi không bật lọc đa nguyên liệu; nếu kết hợp lọc nguyên liệu client-side,
-      // tải tập rộng (`limit: 100`) để khớp cả trong tên món lẫn danh sách nguyên liệu.
-      q: debouncedQ && !hasClientSideFilters ? debouncedQ : undefined,
+      q: debouncedQ && !hasIngredientFilters ? debouncedQ : undefined,
       dish_type_id: dishTypeId !== 'all' ? Number(dishTypeId) : undefined,
       cooking_method_id: methodId !== 'all' ? Number(methodId) : undefined,
       max_cook_time: selectedTimeObj?.maxApi,
@@ -371,9 +347,8 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     return () => {
       active = false
     }
-  }, [debouncedQ, dishTypeId, methodId, timeRange, page, hasClientSideFilters, registerDishInCache, reloadTick])
+  }, [debouncedQ, dishTypeId, methodId, timeRange, page, hasClientSideFilters, hasIngredientFilters, registerDishInCache, reloadTick])
 
-  // Danh sách nguyên liệu chi tiết gợi ý từ dữ liệu thật
   const ingredientSuggestions = useMemo(() => {
     const base = apiIngredients.length > 0 ? apiIngredients : FALLBACK_INGREDIENTS
     const qLower = ingSearch.trim().toLowerCase()
@@ -381,16 +356,16 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     return filtered.slice(0, 14)
   }, [apiIngredients, ingSearch])
 
-  // Áp dụng lọc & sắp xếp kết quả hiển thị
   const processedResults = useMemo(() => {
     const sourcePool = usingFallback ? fallbackDishes : rawApiItems
 
-    // Khi dùng fallback offline, lọc đủ cả điều kiện server trên dữ liệu cục bộ
     let filtered = sourcePool.filter(dish => {
       if (usingFallback) {
         if (dishTypeId !== 'all') {
           const dt = apiDishTypes.find(d => String(d.dish_type_id) === dishTypeId)
-          if (dt && dish.dish_type_id && Number(dish.dish_type_id) !== Number(dishTypeId)) return false
+          const mappedGroup = dt ? DISH_TYPE_TO_UI_GROUP[dt.dish_type_name] : null
+          if (dish.dish_type_id && Number(dish.dish_type_id) !== Number(dishTypeId)) return false
+          if (!dish.dish_type_id && mappedGroup && dish.type !== mappedGroup) return false
         }
         if (methodId !== 'all' && dish.cooking_method_id && Number(dish.cooking_method_id) !== Number(methodId)) {
           return false
@@ -403,7 +378,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         timeRange,
         difficulty,
         need,
-        extraQuery: hasClientSideFilters || usingFallback ? debouncedQ : '',
+        extraQuery: hasIngredientFilters || usingFallback ? debouncedQ : '',
       })
     })
 
@@ -439,6 +414,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     difficulty,
     need,
     hasClientSideFilters,
+    hasIngredientFilters,
     debouncedQ,
     sortBy,
     page,
@@ -458,7 +434,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const hasAnyFilter = activeFilterCount > 0 || sortBy !== 'relevant'
 
   const resetAllFilters = useCallback(() => {
-    setLoading(true)
+    if (!usingFallback) setLoading(true)
     setQuery('')
     setDebouncedQ('')
     setDishTypeId('all')
@@ -470,7 +446,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     setSelectedGroups([])
     setSelectedIngredients([])
     setPage(1)
-  }, [])
+  }, [usingFallback])
 
   function toggleGroup(groupId) {
     setPage(1)
@@ -496,7 +472,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   }
 
   function applyCollection(collection) {
-    setLoading(true)
+    if (!usingFallback) setLoading(true)
     setQuery('')
     setDebouncedQ('')
     setDishTypeId('all')
@@ -537,7 +513,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const endP = Math.min(processedResults.totalPages, startP + 4)
   for (let p = startP; p <= endP; p++) pageNumbers.push(p)
 
-  // Xây dựng danh sách chip điều kiện đang bật
   const activeChips = []
   if (debouncedQ) activeChips.push({ key: 'q', label: `Từ khóa: "${debouncedQ}"`, onRemove: () => { setQuery(''); setDebouncedQ(''); setPage(1) } })
   selectedGroups.forEach(gid => {
@@ -568,23 +543,17 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     activeChips.push({ key: 'nd', label: nd?.label || need, onRemove: () => { setNeed('all'); setPage(1) } })
   }
 
-  const showFeaturedFirst = processedResults.currentPage === 1 && processedResults.items.length >= 4
-
   return (
     <section id="page-recipes" className="exp-page">
-      {/* ── SECTION 01: IMMERSIVE FOOD HERO (Cảm hứng Eldorado Stone) ── */}
-      <section className="exp-hero" aria-label="Giới thiệu khám phá món ăn">
+      {/* ── KHU VỰC 1: HERO TINH GỌN (~225px) + THANH TÌM KIẾM TRUNG TÂM ── */}
+      <section className="exp-hero" aria-label="Tìm kiếm và khám phá món ăn">
         <img src={heroKitchenPhoto} alt="" className="exp-hero-bg" />
         <div className="exp-hero-scrim" aria-hidden="true" />
-
-        <div className="exp-hero-top">
-          <span className="exp-breadcrumb">DAILYMEAL &nbsp;/&nbsp; KHÁM PHÁ MÓN ĂN &nbsp;/&nbsp; KHO CÔNG THỨC VIỆT</span>
-        </div>
 
         <div className="exp-hero-card">
           <h2>Khám phá thế giới món ngon.</h2>
           <p>
-            Từ những nguyên liệu quen thuộc đến những hương vị mới. Tìm cảm hứng cho bữa ăn tiếp theo của bạn.
+            Từ những nguyên liệu quen thuộc đến những hương vị mới cho bữa cơm tiếp theo.
           </p>
           <form
             className="exp-hero-search"
@@ -602,36 +571,40 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                 setQuery(e.target.value)
                 setPage(1)
               }}
-              placeholder="Bạn đang muốn nấu món gì?"
+              placeholder="Bạn đang muốn nấu món gì? (tên món, nguyên liệu...)"
               aria-label="Tìm kiếm món ăn hoặc nguyên liệu"
             />
+            {query && (
+              <button
+                type="button"
+                className="exp-hero-clear"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => {
+                  setQuery('')
+                  setDebouncedQ('')
+                  setPage(1)
+                }}
+              >
+                <X size={14} strokeWidth={2.2} />
+              </button>
+            )}
             <button type="submit" className="exp-hero-cta">
-              Khám phá
+              Tìm món
             </button>
           </form>
         </div>
-
-        <button
-          type="button"
-          className="exp-hero-scroll-btn"
-          aria-label="Cuộn xuống khám phá theo nguyên liệu"
-          onClick={() => scrollToElement('explore-ingredients')}
-        >
-          <ArrowDown size={18} strokeWidth={1.8} />
-        </button>
       </section>
 
-      {/* ── SECTION 02: DISCOVER BY INGREDIENTS ── */}
+      {/* ── KHU VỰC 2: CHỌN NGUYÊN LIỆU GỌN (~92px) ── */}
       <section id="explore-ingredients" className="exp-section" aria-labelledby="ing-heading">
-        <div className="exp-sec-head">
+        <div className="exp-sec-head exp-sec-head--compact">
           <div>
             <span className="exp-eyebrow">CHỌN TỪ TỦ LẠNH</span>
             <h3 id="ing-heading">Bạn đang có gì trong căn bếp?</h3>
-            <p>Chạm để chọn một hoặc nhiều nhóm nguyên liệu — danh sách món bên dưới tự động cập nhật ngay.</p>
           </div>
           {selectedGroups.length > 0 && (
             <button type="button" className="text-link" onClick={() => setSelectedGroups([])}>
-              Bỏ chọn ({selectedGroups.length})
+              Bỏ chọn tất cả ({selectedGroups.length})
             </button>
           )}
         </div>
@@ -651,7 +624,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                 <div className="exp-ing-scrim" aria-hidden="true" />
                 {isSelected && (
                   <span className="exp-ing-check" aria-hidden="true">
-                    <Check size={13} strokeWidth={2.8} />
+                    <Check size={12} strokeWidth={3} />
                   </span>
                 )}
                 <div className="exp-ing-copy">
@@ -664,9 +637,8 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         </div>
       </section>
 
-      {/* ── SECTION 03 & 04: FIND YOUR PERFECT DISH + EXPLORE RECIPES ── */}
+      {/* ── KHU VỰC 3: KHO CÔNG THỨC — BỘ LỌC ACCORDION & LƯỚI 12 MÓN ĐỒNG NHẤT ── */}
       <div id="explore-results" className="exp-workspace">
-        {/* Mobile toggle bar */}
         <div className="exp-mobile-bar">
           <button
             type="button"
@@ -674,13 +646,13 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             onClick={() => setMobileFilterOpen(v => !v)}
           >
             <SlidersHorizontal size={15} strokeWidth={2} />
-            Bộ lọc thông minh {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
+            Bộ lọc {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
           </button>
-          <span className="exp-count-label">{processedResults.totalItems.toLocaleString('vi-VN')} món</span>
+          <span className="exp-count-label">{processedResults.totalItems.toLocaleString('vi-VN')} kết quả</span>
         </div>
 
-        {/* Cột trái: Accordion Filter Rail tối giản kiểu Eldorado Stone */}
-        <aside className={`exp-filter-rail${mobileFilterOpen ? ' is-open' : ''}`} aria-label="Bộ lọc tìm món ăn">
+        {/* Cột trái: Accordion Filter Sidebar (bỏ ô tìm kiếm lặp, thêm badge đếm số lọc mỗi nhóm) */}
+        <aside className={`exp-filter-rail${mobileFilterOpen ? ' is-open' : ''}`} aria-label="Bộ lọc món ăn">
           <div className="exp-rail-mobile-head">
             <strong>Bộ lọc món ăn</strong>
             <button type="button" aria-label="Đóng bộ lọc" onClick={() => setMobileFilterOpen(false)}>
@@ -688,20 +660,16 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             </button>
           </div>
 
-          <div className="exp-rail-search">
-            <Search size={14} strokeWidth={2} aria-hidden="true" />
-            <input
-              value={query}
-              onChange={e => {
-                setQuery(e.target.value)
-                setPage(1)
-              }}
-              placeholder="Tìm tên món, nguyên liệu..."
-              aria-label="Lọc theo từ khóa"
-            />
+          <div className="exp-rail-head-desktop">
+            <span>BỘ LỌC</span>
+            {hasAnyFilter && (
+              <button type="button" className="exp-clear-link" onClick={resetAllFilters}>
+                Xóa tất cả
+              </button>
+            )}
           </div>
 
-          {/* Accordion 1: Loại món */}
+          {/* 1. Loại món */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -709,8 +677,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.type}
               onClick={() => toggleAccordion('type')}
             >
-              <span>Loại món ăn</span>
-              <ChevronDown size={16} className={openAccordions.type ? 'is-open' : ''} />
+              <span>
+                Loại món ăn
+                {dishTypeId !== 'all' && <em className="exp-acc-badge">1</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.type ? 'is-open' : ''} />
             </button>
             {openAccordions.type && (
               <div className="exp-acc-body">
@@ -735,7 +706,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )}
           </div>
 
-          {/* Accordion 2: Thời gian chế biến */}
+          {/* 2. Thời gian chế biến */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -743,8 +714,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.time}
               onClick={() => toggleAccordion('time')}
             >
-              <span>Thời gian chế biến</span>
-              <ChevronDown size={16} className={openAccordions.time ? 'is-open' : ''} />
+              <span>
+                Thời gian chế biến
+                {timeRange !== 'all' && <em className="exp-acc-badge">1</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.time ? 'is-open' : ''} />
             </button>
             {openAccordions.time && (
               <div className="exp-acc-body">
@@ -762,7 +736,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )}
           </div>
 
-          {/* Accordion 3: Phương pháp chế biến */}
+          {/* 3. Cách chế biến */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -770,8 +744,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.method}
               onClick={() => toggleAccordion('method')}
             >
-              <span>Cách chế biến</span>
-              <ChevronDown size={16} className={openAccordions.method ? 'is-open' : ''} />
+              <span>
+                Cách chế biến
+                {methodId !== 'all' && <em className="exp-acc-badge">1</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.method ? 'is-open' : ''} />
             </button>
             {openAccordions.method && (
               <div className="exp-acc-body">
@@ -796,7 +773,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )}
           </div>
 
-          {/* Accordion 4: Nguyên liệu chi tiết */}
+          {/* 4. Nguyên liệu chi tiết */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -804,8 +781,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.ingredients}
               onClick={() => toggleAccordion('ingredients')}
             >
-              <span>Nguyên liệu chi tiết</span>
-              <ChevronDown size={16} className={openAccordions.ingredients ? 'is-open' : ''} />
+              <span>
+                Nguyên liệu chi tiết
+                {selectedIngredients.length > 0 && <em className="exp-acc-badge">{selectedIngredients.length}</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.ingredients ? 'is-open' : ''} />
             </button>
             {openAccordions.ingredients && (
               <div className="exp-acc-body">
@@ -817,26 +797,39 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                   placeholder="Tìm nguyên liệu..."
                   aria-label="Tìm nguyên liệu chi tiết"
                 />
-                <div className="exp-ing-pills-wrap">
-                  {ingredientSuggestions.map(name => {
-                    const active = selectedIngredients.includes(name)
-                    return (
+                {selectedIngredients.length > 0 && (
+                  <div className="exp-ing-selected-row">
+                    {selectedIngredients.map(name => (
                       <button
                         key={name}
                         type="button"
-                        className={`exp-mini-chip${active ? ' is-active' : ''}`}
+                        className="exp-mini-chip is-active"
                         onClick={() => toggleIngredient(name)}
                       >
-                        {name}
+                        {name} ×
                       </button>
-                    )
-                  })}
+                    ))}
+                  </div>
+                )}
+                <div className="exp-ing-pills-wrap">
+                  {ingredientSuggestions
+                    .filter(name => !selectedIngredients.includes(name))
+                    .map(name => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="exp-mini-chip"
+                        onClick={() => toggleIngredient(name)}
+                      >
+                        + {name}
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Accordion 5: Độ khó */}
+          {/* 5. Độ khó */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -844,8 +837,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.difficulty}
               onClick={() => toggleAccordion('difficulty')}
             >
-              <span>Độ khó</span>
-              <ChevronDown size={16} className={openAccordions.difficulty ? 'is-open' : ''} />
+              <span>
+                Độ khó
+                {difficulty !== 'all' && <em className="exp-acc-badge">1</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.difficulty ? 'is-open' : ''} />
             </button>
             {openAccordions.difficulty && (
               <div className="exp-acc-body">
@@ -863,7 +859,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )}
           </div>
 
-          {/* Accordion 6: Nhu cầu ăn uống */}
+          {/* 6. Nhu cầu ăn uống */}
           <div className="exp-acc-item">
             <button
               type="button"
@@ -871,8 +867,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               aria-expanded={openAccordions.need}
               onClick={() => toggleAccordion('need')}
             >
-              <span>Nhu cầu ăn uống</span>
-              <ChevronDown size={16} className={openAccordions.need ? 'is-open' : ''} />
+              <span>
+                Nhu cầu ăn uống
+                {need !== 'all' && <em className="exp-acc-badge">1</em>}
+              </span>
+              <ChevronDown size={15} className={openAccordions.need ? 'is-open' : ''} />
             </button>
             {openAccordions.need && (
               <div className="exp-acc-body">
@@ -890,14 +889,18 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )}
           </div>
 
-          {hasAnyFilter && (
-            <button type="button" className="exp-rail-reset" onClick={resetAllFilters}>
-              Xóa tất cả bộ lọc
+          {mobileFilterOpen && (
+            <button
+              type="button"
+              className="primary exp-mobile-apply"
+              onClick={() => setMobileFilterOpen(false)}
+            >
+              Xem {processedResults.totalItems.toLocaleString('vi-VN')} kết quả
             </button>
           )}
         </aside>
 
-        {/* Cột phải: Thanh tiện ích Active Chips + Sắp xếp + Lưới kết quả */}
+        {/* Cột phải: Kết quả "Món ngon dành cho bạn" */}
         <div className="exp-results-col">
           <div className="exp-results-header">
             <div>
@@ -927,7 +930,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             </div>
           </div>
 
-          {/* Hàng Active Filter Chips giống phong cách Eldorado Stone */}
           {activeChips.length > 0 && (
             <div className="exp-active-bar" role="region" aria-label="Điều kiện đang lọc">
               <div className="exp-active-chips">
@@ -951,11 +953,10 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
 
           {hasClientSideFilters && !usingFallback && !errorMsg && (
             <p className="exp-scope-note">
-              Đang lọc & sắp xếp trên tập {rawApiItems.length} công thức thực tế trả về từ máy chủ cho các tiêu chí nâng cao.
+              Đang lọc &amp; sắp xếp trên tập {rawApiItems.length} công thức thực tế từ máy chủ cho các tiêu chí nâng cao.
             </p>
           )}
 
-          {/* 4 Trạng thái: Error / Loading Skeleton / Empty / Results */}
           {errorMsg && !usingFallback ? (
             <div className="exp-state-box">
               <Utensils size={28} strokeWidth={1.6} aria-hidden="true" />
@@ -981,7 +982,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
           ) : loading ? (
             <div className="exp-results-grid" aria-busy="true" aria-label="Đang tải công thức">
               {Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className={`exp-skeleton-card${idx === 0 ? ' exp-card--featured' : ''}`}>
+                <div key={idx} className="exp-skeleton-card">
                   <div className="exp-skel-img" />
                   <div className="exp-skel-line exp-skel-line--sm" />
                   <div className="exp-skel-line exp-skel-line--lg" />
@@ -1009,7 +1010,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                   const imgSrc = sanitizeFoodImageUrl(dish.img, dish.id)
                   const diff = getDishDifficulty(dish.time)
                   const ingLine = getMainIngredientsSummary(dish)
-                  const isFeatured = showFeaturedFirst && idx === 0
 
                   return (
                     <article
@@ -1017,7 +1017,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                       role="button"
                       tabIndex={0}
                       aria-label={`Xem công thức ${cleanName}`}
-                      className={`exp-card${isFeatured ? ' exp-card--featured' : ''}`}
+                      className="exp-card"
                       onClick={() => onShowRecipe(dish.id)}
                       onKeyDown={e => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -1036,7 +1036,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                             e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
                           }}
                         />
-                        {isFeatured && <span className="exp-card-badge">MÓN NỔI BẬT</span>}
                         <button
                           type="button"
                           className={`exp-save-sq${isSaved ? ' is-saved' : ''}`}
@@ -1106,17 +1105,16 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         </div>
       </div>
 
-      {/* ── SECTION 05: FOOD COLLECTIONS (Cảm hứng banner ảnh Eldorado Stone) ── */}
+      {/* ── KHU VỰC 4: 3 BỘ SƯU TẬP CHỦ ĐỀ NỔI BẬT ── */}
       <section className="exp-section exp-collections-sec" aria-labelledby="col-heading">
-        <div className="exp-sec-head">
+        <div className="exp-sec-head exp-sec-head--compact">
           <div>
             <span className="exp-eyebrow">BỘ SƯU TẬP CHỦ ĐỀ</span>
             <h3 id="col-heading">Cảm hứng cho từng bữa cơm nhà</h3>
-            <p>Chọn nhanh một chủ đề để lọc ngay những công thức phù hợp từ kho dữ liệu.</p>
           </div>
         </div>
 
-        <div className="exp-col-grid">
+        <div className="exp-col-grid exp-col-grid--three">
           {FOOD_COLLECTIONS.map(col => (
             <button
               key={col.id}
