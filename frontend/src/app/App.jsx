@@ -166,7 +166,7 @@ function Shell() {
           )}
           {current === 'plan' && <PlanPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'shopping' && <ShoppingPage onShowRecipe={showRecipe} onNavigate={navigate} />}
-          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} />}
+          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'family' && <FamilyPage onShowRecipe={showRecipe} />}
           {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'account' && <AccountPage onNavigate={navigate} />}
