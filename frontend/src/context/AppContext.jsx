@@ -88,24 +88,62 @@ function loadInitialSavedIds() {
 }
 
 /**
- * Sinh kế hoạch thực đơn 7 ngày × 3 bữa cân bằng từ danh sách món ăn hiện có.
+ * Lấy từ khóa chủ đề đầu tên món (VD: "cánh gà", "thịt kho") để tránh lặp cùng một món nhiều biến thể trong ngày.
+ */
+function dishFamilyKey(dish) {
+  return String(dish?.name || '')
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .join(' ')
+}
+
+/**
+ * Sinh kế hoạch thực đơn 7 ngày × 3 bữa đa dạng & cân bằng dinh dưỡng từ danh sách món ăn hiện có.
  */
 function buildWeekPlanIds(pool) {
   const safePool = Array.isArray(pool) && pool.length > 0 ? pool : fallbackDishes
   const used = new Set()
   const plan = []
 
+  const pickCandidate = (candidates, usedFamilies) => {
+    const freshFamily = candidates.filter(d => !usedFamilies.has(dishFamilyKey(d)))
+    const list = freshFamily.length > 0 ? freshFamily : candidates
+    return list[Math.floor(Math.random() * list.length)]
+  }
+
   for (let day = 0; day < 7; day++) {
     const dayEntry = {}
+    const dayFamilies = new Set()
+
     for (const key of MEAL_KEYS) {
       let candidates = safePool.filter(d => !used.has(d.id))
       if (candidates.length === 0) {
         used.clear()
         candidates = [...safePool]
       }
-      const picked = candidates[Math.floor(Math.random() * candidates.length)]
+
+      let preferred = candidates
+      if (key === 'breakfast') {
+        const fastOrLight = candidates.filter(
+          d => (Number(d.time) || 30) <= 30 || /(bún|phở|cháo|miến|xôi|bánh|trứng)/i.test(d.name || '')
+        )
+        if (fastOrLight.length > 0) preferred = fastOrLight
+      } else if (key === 'dinner') {
+        const soupOrVeg = candidates.filter(
+          d => d.type === 'canh' || d.type === 'rau' || /(canh|súp|xào|luộc|gỏi|nộm|rau)/i.test(d.name || '')
+        )
+        if (soupOrVeg.length > 0) preferred = soupOrVeg
+      } else if (key === 'lunch') {
+        const mainSavory = candidates.filter(d => d.type === 'man')
+        if (mainSavory.length > 0) preferred = mainSavory
+      }
+
+      const picked = pickCandidate(preferred, dayFamilies)
       dayEntry[key] = picked.id
       used.add(picked.id)
+      dayFamilies.add(dishFamilyKey(picked))
     }
     plan.push(dayEntry)
   }
@@ -172,7 +210,7 @@ export function AppProvider({ children }) {
   // Nạp danh sách món ăn thật từ Backend PostgreSQL ngay khi khởi động ứng dụng
   const reloadCatalog = useCallback(async () => {
     try {
-      const res = await recipesApi.list({ page: 1, limit: 36 })
+      const res = await recipesApi.list({ page: 1, limit: 60 })
       applyCatalogResult(res)
     } catch {
       // Giữ nguyên dữ liệu dự phòng khi máy chủ chưa sẵn sàng
@@ -182,7 +220,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     let active = true
     recipesApi
-      .list({ page: 1, limit: 36 })
+      .list({ page: 1, limit: 60 })
       .then(res => {
         if (active) applyCatalogResult(res)
       })

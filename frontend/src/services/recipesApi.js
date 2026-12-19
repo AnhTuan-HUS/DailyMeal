@@ -5,6 +5,61 @@
  */
 import { http } from './http'
 import dishFallback from '@/assets/dish-fallback.svg'
+import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
+import slidePhoto2 from '@/assets/landing-hero-slide-2.jpg'
+import slidePhoto3 from '@/assets/landing-hero-slide-3.jpg'
+import slidePhoto4 from '@/assets/landing-hero-slide-4.jpg'
+import slidePhoto5 from '@/assets/landing-hero-slide-5.jpg'
+import ctaBowlPhoto from '@/assets/landing-cta-bowl.jpg'
+
+const FOOD_FALLBACK_PHOTOS = [
+  heroMealPhoto,
+  slidePhoto2,
+  slidePhoto3,
+  slidePhoto4,
+  slidePhoto5,
+  ctaBowlPhoto,
+]
+
+export function getFoodFallbackPhoto(id) {
+  const idx = Math.abs(Number(id) || 0) % FOOD_FALLBACK_PHOTOS.length
+  return FOOD_FALLBACK_PHOTOS[idx] || dishFallback
+}
+
+const UNCLEAN_VIDEO_THUMB_RE = /(ytimg\.com|youtube\.com|youtu\.be|ggpht\.com|tiktokcdn|fbcdn|\/maxresdefault\.|\/hqdefault\.|\/mqdefault\.|\/sddefault\.)/i
+
+export function sanitizeFoodImageUrl(url, id) {
+  const raw = String(url || '').trim()
+  if (!raw || UNCLEAN_VIDEO_THUMB_RE.test(raw)) {
+    return getFoodFallbackPhoto(id)
+  }
+  return raw
+}
+
+export function stripDishEmoji(text) {
+  return String(text || '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+function inferCategoryLabel(dishName, dbMethodName, dishTypeLabel) {
+  const lower = String(dishName || '').toLowerCase()
+  if (/(chiên|rán|giòn|tẩm bột)/.test(lower)) return 'Món chiên / Rán'
+  if (/(nướng|quay|áp chảo)/.test(lower)) return 'Món nướng / Áp chảo'
+  if (/(\bxào\b|rang)/.test(lower)) return 'Món xào / Rang'
+  if (/(\bkho\b|\brim\b|om\b)/.test(lower)) return 'Kho / Rim'
+  if (/(canh|súp|cháo|lẩu)/.test(lower)) return 'Món canh / Súp'
+  if (/(gỏi|nộm|trộn|salad)/.test(lower)) return 'Nộm / Gỏi'
+  if (/(luộc|hấp)/.test(lower)) return 'Luộc / Hấp'
+  if (/(bún|phở|miến|mì|hủ tiếu|xôi|bánh)/.test(lower)) return 'Món nước & Bún phở'
+  return dbMethodName || dishTypeLabel || 'Món gia đình'
+}
+
+function capitalizeFirst(str) {
+  if (!str) return ''
+  return str.charAt(0).toUpperCase() + str.slice(1)
+}
 
 /** Từ điển ánh xạ mã loại món ăn trong CSDL (`dish_type_name`) sang nhãn hiển thị tiếng Việt. */
 export const DISH_TYPE_VI_LABELS = {
@@ -73,10 +128,11 @@ export function normalizeRecipe(apiRecipe) {
   }
 
   const id = apiRecipe.recipe_id ?? apiRecipe.id
-  const name = (apiRecipe.recipe_name ?? apiRecipe.name ?? 'Món ăn gia đình').trim()
+  const name = stripDishEmoji(apiRecipe.recipe_name ?? apiRecipe.name ?? 'Món ăn gia đình') || 'Món ăn gia đình'
   const dishTypeName = apiRecipe.dish_type?.dish_type_name || 'main'
   const dishTypeLabel = DISH_TYPE_VI_LABELS[dishTypeName] || dishTypeName
   const methodName = apiRecipe.cooking_method?.method_name || ''
+  const resolvedCategory = inferCategoryLabel(name, methodName, dishTypeLabel)
   const time = Number(apiRecipe.cooking_time ?? apiRecipe.time ?? 20) || 20
   const servings = Number(apiRecipe.servings ?? 2) || 2
 
@@ -102,17 +158,17 @@ export function normalizeRecipe(apiRecipe) {
     stepTexts = ['Sơ chế sạch nguyên liệu, chế biến chín tới và nêm nếm vừa khẩu vị gia đình.']
   }
 
-  const rawDesc = (apiRecipe.description || '').trim()
+  const rawDesc = stripDishEmoji(apiRecipe.description || '')
   let desc = rawDesc
   if (!desc || desc.toLowerCase() === name.toLowerCase()) {
     const sampleIngs = rawIngredients
       .slice(0, 3)
-      .map(i => i?.ingredient_name)
+      .map(i => i?.ingredient_name?.trim())
       .filter(Boolean)
     desc =
       sampleIngs.length > 0
-        ? `${dishTypeLabel}${methodName ? ` (${methodName})` : ''} kết hợp ${sampleIngs.join(', ')}.`
-        : `${dishTypeLabel} thơm ngon, dễ chuẩn bị trong ${time} phút cho bữa cơm nhà.`
+        ? `${capitalizeFirst(sampleIngs.join(', '))}.`
+        : `${resolvedCategory} dễ làm tại nhà, hoàn thành trong khoảng ${time} phút.`
   }
 
   const methodFactor = apiRecipe.cooking_method_id === 5 ? 95 : apiRecipe.cooking_method_id === 1 ? 70 : 40
@@ -122,17 +178,17 @@ export function normalizeRecipe(apiRecipe) {
     id,
     recipe_id: id,
     name,
-    category: methodName || dishTypeLabel,
+    category: resolvedCategory,
     dishTypeLabel,
     dishTypeName,
     dish_type_id: apiRecipe.dish_type_id ?? apiRecipe.dish_type?.dish_type_id ?? 1,
-    cooking_method_id: apiRecipe.cooking_method_id ?? apiRecipe.cooking_method?.cooking_method_id ?? 1,
-    cookingMethodName: methodName,
+    cooking_method_id: apiRecipe.cooking_method_id ?? apiRecipe.dish_type?.cooking_method_id ?? apiRecipe.cooking_method?.cooking_method_id ?? 1,
+    cookingMethodName: resolvedCategory,
     type: DISH_TYPE_TO_UI_GROUP[dishTypeName] || 'man',
     time,
     servings,
     cal: apiRecipe.cal || `${estKcal} kcal`,
-    img: apiRecipe.image_url || apiRecipe.img || dishFallback,
+    img: sanitizeFoodImageUrl(apiRecipe.image_url || apiRecipe.img, id),
     image_url: apiRecipe.image_url || '',
     sourceUrl: apiRecipe.source_url || '',
     desc,
