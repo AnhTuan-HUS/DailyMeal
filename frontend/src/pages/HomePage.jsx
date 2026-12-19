@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Clock,
   Heart,
+  RefreshCw,
   Search,
   Users,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { getCurrentWeekDates } from '@/utils/date'
+import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
@@ -144,6 +146,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     checked,
     members,
     weekPlan,
+    swapWeekMeal,
     saved,
     toggleSave,
   } = useApp()
@@ -164,51 +167,54 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     dinner: activeCatalog[2]?.id || activeCatalog[0]?.id,
   }
 
-  // KHU VỰC 3: Bữa cơm hôm nay từ thực đơn thật
+  // KHU VỰC 3: Đúng 3 bữa thật của ngày đang chọn từ `weekPlan`
   const todayTable = useMemo(() => {
     const breakfastDish = findDish(selectedDayPlan?.breakfast)
     const lunchDish = findDish(selectedDayPlan?.lunch)
     const dinnerDish = findDish(selectedDayPlan?.dinner)
+    const isViewingToday = activeDay === todayIdx
 
-    const mainSlot =
-      upcomingKey === 'dinner'
-        ? { role: 'Bữa tối hôm nay', dish: dinnerDish }
-        : upcomingKey === 'breakfast'
-          ? { role: 'Bữa sáng hôm nay', dish: breakfastDish }
-          : { role: 'Bữa trưa hôm nay', dish: lunchDish }
-
-    const usedIds = new Set([mainSlot.dish?.id])
-    const sideCandidates = []
-
-    const tryPush = (role, d) => {
-      if (d && !usedIds.has(d.id)) {
-        sideCandidates.push({ role, dish: d })
-        usedIds.add(d.id)
-      }
+    const slotMap = {
+      breakfast: { role: 'Bữa sáng', dish: breakfastDish },
+      lunch: { role: 'Bữa trưa', dish: lunchDish },
+      dinner: { role: 'Bữa tối', dish: dinnerDish },
+    }
+    const leadSlot = slotMap[upcomingKey] || slotMap.dinner
+    const mainSlot = {
+      slotKey: upcomingKey,
+      role: isViewingToday ? `${leadSlot.role} hôm nay` : leadSlot.role,
+      dish: leadSlot.dish,
     }
 
-    tryPush('Bữa sáng', breakfastDish)
-    tryPush('Bữa trưa', lunchDish)
-    tryPush('Bữa tối', dinnerDish)
+    const sides = ['breakfast', 'lunch', 'dinner']
+      .filter(key => key !== upcomingKey && slotMap[key]?.dish)
+      .map(key => ({
+        slotKey: key,
+        role: slotMap[key].role,
+        dish: slotMap[key].dish,
+      }))
 
-    const balanceVeg =
-      activeCatalog.find(d => !usedIds.has(d.id) && (d.type === 'rau' || d.type === 'canh')) ||
-      activeCatalog.find(d => !usedIds.has(d.id))
-    if (balanceVeg && sideCandidates.length < 3) {
-      sideCandidates.push({
-        role: balanceVeg.type === 'canh' ? 'Món canh' : 'Món rau',
-        dish: balanceVeg,
+    const usedIds = new Set(
+      [mainSlot.dish?.id, ...sides.map(s => s.dish?.id)].filter(Boolean)
+    )
+
+    const allergyHits = []
+    ;[breakfastDish, lunchDish, dinnerDish].forEach(d => {
+      getDishAllergyMatches(d, members).forEach(hit => {
+        if (!allergyHits.some(x => x.allergy === hit.allergy && x.memberName === hit.memberName)) {
+          allergyHits.push(hit)
+        }
       })
-      usedIds.add(balanceVeg.id)
-    }
+    })
 
     return {
       mainSlot,
-      sides: sideCandidates.slice(0, 3),
+      sides,
       usedIds,
+      allergyHits,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDayPlan, activeCatalog, dishCache, upcomingKey])
+  }, [selectedDayPlan, activeCatalog, dishCache, upcomingKey, activeDay, todayIdx, members])
 
   // KHU VỰC 4A: 3 món khám phá bất đối xứng (50% / 25% / 25%) không trùng Khu vực 3
   const tasteDishes = useMemo(() => {
@@ -223,18 +229,13 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const todayRealPlan = safeWeekPlan[todayIdx] || selectedDayPlan
   const upcomingDish = findDish(todayRealPlan?.[upcomingKey])
 
-  const allergyList = useMemo(() => {
-    const seen = new Set()
-    members.forEach(m => {
-      if (Array.isArray(m.allergies)) {
-        m.allergies.forEach(a => {
-          const clean = String(a || '').trim()
-          if (clean) seen.add(clean)
-        })
-      }
-    })
-    return [...seen]
-  }, [members])
+  const allergyList = useMemo(() => getUniqueAllergies(members), [members])
+
+  function handleQuickSwap(e, slotKey) {
+    e.stopPropagation()
+    swapWeekMeal(activeDay, slotKey)
+    toast('Đã đổi sang món khác từ kho công thức')
+  }
 
   function handleHeroSearch(e) {
     e.preventDefault()
@@ -307,7 +308,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                 </button>
               ))}
             </div>
-            <button type="button" className="ed-text-cta" onClick={() => onNavigate('plan')}>
+            <button type="button" className="ed-text-cta ed-text-cta--rule" onClick={() => onNavigate('plan')}>
               Chỉnh sửa thực đơn <ArrowRight size={14} strokeWidth={2} />
             </button>
           </div>
@@ -338,20 +339,31 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                 <div className="ed-table-scrim" aria-hidden="true" />
                 <div className="ed-table-lead-top">
                   <span className="ed-photo-tag">{todayTable.mainSlot.role}</span>
-                  <button
-                    type="button"
-                    className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
-                    onClick={e => handleSaveDish(e, mainDish)}
-                    aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
-                  >
-                    <Heart size={15} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
-                  </button>
+                  <div className="ed-lead-top-actions">
+                    <button
+                      type="button"
+                      className="ed-sq-swap"
+                      onClick={e => handleQuickSwap(e, todayTable.mainSlot.slotKey)}
+                      aria-label={`Đổi món ${todayTable.mainSlot.role}`}
+                      title="Đổi nhanh món khác"
+                    >
+                      <RefreshCw size={14} strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
+                      onClick={e => handleSaveDish(e, mainDish)}
+                      aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
+                    >
+                      <Heart size={15} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
                 </div>
                 <div className="ed-table-lead-copy">
                   <h4>{cleanName}</h4>
                   <span className="ed-meta-single">
                     <Clock size={13} strokeWidth={2} aria-hidden="true" />
-                    {mainDish.time} phút
+                    {mainDish.category} · {mainDish.time} phút · {mainDish.cal}
                   </span>
                 </div>
               </article>
@@ -360,34 +372,44 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
 
           <div className="ed-table-side">
             <div className="ed-table-list">
-              {todayTable.sides.map((item, idx) => {
+              {todayTable.sides.map(item => {
                 const cleanName = stripDishEmoji(item.dish.name)
                 return (
-                  <article
-                    key={`${item.dish.id}-${idx}`}
-                    className="ed-table-item"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${item.role}: ${cleanName}`}
-                    onClick={() => onShowRecipe(item.dish.id)}
-                    onKeyDown={e => openRecipeKey(e, item.dish.id)}
-                  >
-                    <div className="ed-table-thumb">
-                      <img
-                        src={sanitizeFoodImageUrl(item.dish.img, item.dish.id)}
-                        alt={cleanName}
-                        loading="lazy"
-                        onError={e => {
-                          e.currentTarget.onerror = null
-                          e.currentTarget.src = sanitizeFoodImageUrl('', item.dish.id)
-                        }}
-                      />
-                    </div>
-                    <div className="ed-table-item-copy">
-                      <span className="ed-item-role">{item.role}</span>
-                      <h5>{cleanName}</h5>
-                      <span className="ed-item-meta">{item.dish.time} phút</span>
-                    </div>
+                  <article key={item.slotKey} className="ed-table-item">
+                    <button
+                      type="button"
+                      className="ed-table-item-trigger"
+                      aria-label={`${item.role}: ${cleanName}`}
+                      onClick={() => onShowRecipe(item.dish.id)}
+                    >
+                      <div className="ed-table-thumb">
+                        <img
+                          src={sanitizeFoodImageUrl(item.dish.img, item.dish.id)}
+                          alt={cleanName}
+                          loading="lazy"
+                          onError={e => {
+                            e.currentTarget.onerror = null
+                            e.currentTarget.src = sanitizeFoodImageUrl('', item.dish.id)
+                          }}
+                        />
+                      </div>
+                      <div className="ed-table-item-copy">
+                        <span className="ed-item-role">{item.role}</span>
+                        <h5>{cleanName}</h5>
+                        <span className="ed-item-meta">
+                          {item.dish.category} · {item.dish.time} phút · {item.dish.cal}
+                        </span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className="ed-item-swap"
+                      aria-label={`Đổi món ${item.role}`}
+                      title="Đổi sang món khác"
+                      onClick={e => handleQuickSwap(e, item.slotKey)}
+                    >
+                      Đổi món
+                    </button>
                   </article>
                 )
               })}
@@ -397,7 +419,15 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
               <div className="ed-table-foot-inline">
                 <Users size={13} strokeWidth={2} aria-hidden="true" />
                 <span>{members.length} thành viên</span>
-                {allergyList.length > 0 && (
+                {todayTable.allergyHits.length > 0 ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="ed-allergy-note">
+                      <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+                      Ngày này có món chạm dị ứng ({todayTable.allergyHits[0].allergy})
+                    </span>
+                  </>
+                ) : allergyList.length > 0 ? (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="ed-allergy-note">
@@ -405,7 +435,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                       Kiêng: {allergyList.join(', ')}
                     </span>
                   </>
-                )}
+                ) : null}
               </div>
               <button type="button" className="ed-inline-link" onClick={() => onNavigate('family')}>
                 Khẩu vị gia đình →
@@ -443,51 +473,63 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           ))}
         </div>
 
-        <div className="ed-taste-showcase">
-          {tasteDishes.map((dish, idx) => {
-            const cleanName = stripDishEmoji(dish.name)
-            const isSaved = saved.has(dish.id)
-            const isLead = idx === 0
-            return (
-              <article
-                key={dish.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`Xem công thức ${cleanName}`}
-                className={`ed-showcase-item${isLead ? ' is-lead' : ''}`}
-                onClick={() => onShowRecipe(dish.id)}
-                onKeyDown={e => openRecipeKey(e, dish.id)}
-              >
-                <div className="ed-showcase-media">
-                  <img
-                    src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                    alt={cleanName}
-                    loading="lazy"
-                    onError={e => {
-                      e.currentTarget.onerror = null
-                      e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
-                    onClick={e => handleSaveDish(e, dish)}
-                    aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
-                  >
-                    <Heart size={14} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-                <div className="ed-showcase-copy">
-                  <h4>{cleanName}</h4>
-                  <span className="ed-item-meta">
-                    <Clock size={12} strokeWidth={2} aria-hidden="true" />
-                    {dish.time} phút
-                  </span>
-                </div>
-              </article>
-            )
-          })}
-        </div>
+        {tasteDishes.length > 0 ? (
+          <div className="ed-taste-showcase">
+            {tasteDishes.map((dish, idx) => {
+              const cleanName = stripDishEmoji(dish.name)
+              const isSaved = saved.has(dish.id)
+              const isLead = idx === 0
+              return (
+                <article
+                  key={dish.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Xem công thức ${cleanName}`}
+                  className={`ed-showcase-item${isLead ? ' is-lead' : ''}`}
+                  onClick={() => onShowRecipe(dish.id)}
+                  onKeyDown={e => openRecipeKey(e, dish.id)}
+                >
+                  <div className="ed-showcase-media">
+                    <img
+                      src={sanitizeFoodImageUrl(dish.img, dish.id)}
+                      alt={cleanName}
+                      loading="lazy"
+                      onError={e => {
+                        e.currentTarget.onerror = null
+                        e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
+                      onClick={e => handleSaveDish(e, dish)}
+                      aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
+                    >
+                      <Heart size={14} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
+                  <div className="ed-showcase-copy">
+                    <h4>{cleanName}</h4>
+                    {isLead && dish.desc && (
+                      <p className="ed-showcase-desc">{dish.desc}</p>
+                    )}
+                    <span className="ed-item-meta">
+                      <Clock size={12} strokeWidth={2} aria-hidden="true" />
+                      {dish.category} · {dish.time} phút
+                    </span>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="ed-taste-empty">
+            <p>Chưa có món phù hợp với bộ lọc này trong nhóm gợi ý nhanh.</p>
+            <button type="button" className="ed-text-cta ed-text-cta--rule" onClick={() => onNavigate('recipes')}>
+              Xem toàn bộ kho món <ArrowRight size={14} strokeWidth={2} />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* ── SECTION CUỐI: MỌI THỨ CHO CĂN BẾP CỦA BẠN (2 khối ảnh lớn cân đối) ── */}
@@ -541,12 +583,11 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             role="button"
             tabIndex={0}
             aria-label="Trợ lý vào bếp"
-            onClick={() => (upcomingDish?.id ? onShowRecipe(upcomingDish.id) : onNavigate('cook'))}
+            onClick={() => onNavigate('cook')}
             onKeyDown={e => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                if (upcomingDish?.id) onShowRecipe(upcomingDish.id)
-                else onNavigate('cook')
+                onNavigate('cook')
               }
             }}
           >

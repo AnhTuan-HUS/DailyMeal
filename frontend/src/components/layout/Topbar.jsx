@@ -221,7 +221,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm breadcrumb gọn cho trang Khám phá & Lên thực đơn, hoặc lời chào / tiêu đề cho các trang còn lại */}
+      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
       {activePage === 'recipes' || activePage === 'plan' ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
@@ -230,9 +230,17 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
             <span>{activePage === 'recipes' ? 'Khám phá món ăn' : 'Lên thực đơn'}</span>
           </nav>
         </div>
+      ) : activePage === 'home' ? (
+        <div className="topbar-intro-wrap topbar-intro-wrap--home">
+          <div className="topbar-intro topbar-intro--home">
+            <h1 className="page-title">{title}</h1>
+            <span className="topbar-home-sep" aria-hidden="true">·</span>
+            <span className="topbar-home-date">{getTodayLabel()}</span>
+          </div>
+        </div>
       ) : (
         <div className="topbar-intro-wrap">
-          <div className={`topbar-intro${activePage === 'home' ? ' topbar-intro--home' : ''}`}>
+          <div className="topbar-intro">
             <div className="eyebrow">{eyebrow}</div>
             <h1 className="page-title">{title}</h1>
           </div>
