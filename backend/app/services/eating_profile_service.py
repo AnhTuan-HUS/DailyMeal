@@ -1,4 +1,5 @@
-from typing import List
+from datetime import date
+from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,9 +10,23 @@ from app.schemas.eating_profile import (
     EatingProfileCreate,
     EatingProfileOut,
     EatingProfileUpdate,
+    NON_NULLABLE_UPDATE_FIELDS,
     RestrictionItemIn,
     RestrictionItemOut,
 )
+
+
+def compute_age(birth_year: Optional[int]) -> Optional[int]:
+    """Tính tuổi hiện tại từ năm sinh; trả về None nếu hồ sơ cũ chưa có birth_year."""
+    if birth_year is None:
+        return None
+    return max(0, date.today().year - birth_year)
+
+
+def derive_age_flags(birth_year: int) -> Tuple[bool, bool]:
+    """Đồng bộ cặp cờ (is_child, is_elderly) từ birth_year: age < 12 và age >= 60."""
+    age = compute_age(birth_year)
+    return (age < 12, age >= 60)
 
 
 def map_profile_to_out(profile: EatingProfile) -> EatingProfileOut:
@@ -40,6 +55,10 @@ def map_profile_to_out(profile: EatingProfile) -> EatingProfileOut:
         profile_id=profile.profile_id,
         user_id=profile.user_id,
         profile_name=profile.profile_name,
+        birth_year=profile.birth_year,
+        age=compute_age(profile.birth_year),
+        sex=profile.sex,
+        activity_level=profile.activity_level,
         is_child=profile.is_child,
         is_elderly=profile.is_elderly,
         spice_level=profile.spice_level,
@@ -121,11 +140,16 @@ async def create_eating_profile(
     """
     await validate_restrictions(db, payload.restrictions)
 
+    is_child, is_elderly = derive_age_flags(payload.birth_year)
+
     new_profile = EatingProfile(
         user_id=user_id,
         profile_name=payload.profile_name,
-        is_child=payload.is_child,
-        is_elderly=payload.is_elderly,
+        birth_year=payload.birth_year,
+        sex=payload.sex,
+        activity_level=payload.activity_level,
+        is_child=is_child,
+        is_elderly=is_elderly,
         spice_level=payload.spice_level,
     )
     restriction_models = [
@@ -188,21 +212,26 @@ async def update_eating_profile(
     profile = await _get_owned_profile(db, profile_id, user_id)
 
     update_fields = payload.model_dump(exclude_unset=True, exclude={"restrictions"})
-    non_nullable_fields = {"profile_name", "is_child", "is_elderly", "spice_level"}
     for field_name, value in update_fields.items():
-        if field_name in non_nullable_fields and value is None:
+        if field_name in NON_NULLABLE_UPDATE_FIELDS and value is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Trường '{field_name}' không được phép nhận giá trị null",
             )
 
-    new_is_child = update_fields.get("is_child", profile.is_child)
-    new_is_elderly = update_fields.get("is_elderly", profile.is_elderly)
-    if new_is_child and new_is_elderly:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Một hồ sơ không thể đồng thời là trẻ nhỏ (is_child) và người lớn tuổi (is_elderly)",
-        )
+    effective_birth_year = update_fields.get("birth_year", profile.birth_year)
+    if effective_birth_year is not None:
+        synced_is_child, synced_is_elderly = derive_age_flags(effective_birth_year)
+        update_fields["is_child"] = synced_is_child
+        update_fields["is_elderly"] = synced_is_elderly
+    else:
+        new_is_child = update_fields.get("is_child", profile.is_child)
+        new_is_elderly = update_fields.get("is_elderly", profile.is_elderly)
+        if new_is_child and new_is_elderly:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Một hồ sơ không thể đồng thời là trẻ nhỏ (is_child) và người lớn tuổi (is_elderly)",
+            )
 
     if payload.restrictions is not None:
         await validate_restrictions(db, payload.restrictions)
