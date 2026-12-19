@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_TIMEOUT_SECONDS: float = 30.0
-    CHAT_SESSION_TTL_SECONDS: int = 86400  # 24 giờ
+    CHAT_SESSION_TTL_SECONDS: int = 3600  # 1 giờ
     CHAT_MAX_HISTORY_MESSAGES: int = (
         20  # Tối đa 20 tin nhắn (10 lượt hỏi-đáp) trong 1 phiên
     )
