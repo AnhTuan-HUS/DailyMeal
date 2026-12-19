@@ -192,3 +192,105 @@ def calculate_meal_target(
     meal_target["member_count"] = len(daily_targets)
     meal_target["is_estimated"] = is_estimated
     return meal_target
+
+
+# Mức dinh dưỡng ước tính của cơm trắng ăn kèm 1 người / bữa chính (~1.5 bát)
+RICE_PER_PERSON_MAIN_MEAL: Dict[str, float] = {
+    "kcal": 270.0,
+    "protein": 5.7,
+    "carb": 60.0,
+    "fat": 0.6,
+    "fiber": 0.6,
+    "calcium": 15.0,
+    "iron": 0.6,
+    "sodium": 5.0,
+    "sugar": 0.0,
+}
+
+
+def subtract_rice_from_target(meal_target: Dict, person_count: int) -> Dict:
+    """Trừ phần cơm trắng ăn kèm ra khỏi mục tiêu 1 bữa để lấy mục tiêu cho 3 món."""
+    if meal_target.get("meal_share", 0.35) < 0.30:
+        return dict(meal_target)
+
+    p = max(1, person_count)
+    rice = RICE_PER_PERSON_MAIN_MEAL
+    adjusted = dict(meal_target)
+    adjusted["kcal"] = max(100.0, round(meal_target["kcal"] - rice["kcal"] * p, 1))
+    adjusted["protein_g_min"] = max(5.0, round(meal_target["protein_g_min"] - rice["protein"] * p, 1))
+    adjusted["carb_g_min"] = max(10.0, round(meal_target["carb_g_min"] - rice["carb"] * p, 1))
+    adjusted["carb_g_max"] = max(adjusted["carb_g_min"], round(meal_target["carb_g_max"] - rice["carb"] * p, 1))
+    adjusted["fat_g_min"] = max(2.0, round(meal_target["fat_g_min"] - rice["fat"] * p, 1))
+    adjusted["fat_g_max"] = max(adjusted["fat_g_min"], round(meal_target["fat_g_max"] - rice["fat"] * p, 1))
+    adjusted["fiber_g"] = max(1.0, round(meal_target["fiber_g"] - rice["fiber"] * p, 1))
+    adjusted["calcium_mg"] = max(20.0, round(meal_target["calcium_mg"] - rice["calcium"] * p, 1))
+    adjusted["iron_mg"] = max(0.5, round(meal_target["iron_mg"] - rice["iron"] * p, 1))
+    adjusted["sodium_mg_max"] = max(100.0, round(meal_target["sodium_mg_max"] - rice["sodium"] * p, 1))
+    adjusted["sugar_g_max"] = max(5.0, round(meal_target["sugar_g_max"] - rice["sugar"] * p, 1))
+    return adjusted
+
+
+def _range_score(actual: float, low: float, high: float) -> float:
+    if low <= actual <= high:
+        return 100.0
+    if actual < low and low > 0:
+        return max(0.0, 100.0 * actual / low)
+    if actual > high and high > 0:
+        return max(0.0, 100.0 * (1.0 - (actual - high) / high))
+    return 0.0
+
+
+def _upper_limit_score(actual: float, limit: float) -> float:
+    if limit <= 0 or actual <= limit:
+        return 100.0
+    return max(0.0, 100.0 * (1.0 - (actual - limit) / limit))
+
+
+def score_meal_nutrition(
+    actual: Dict[str, float], target: Dict
+) -> Tuple[float, Dict[str, float]]:
+    """
+    Chấm điểm cân bằng dinh dưỡng (thang 0–100) và trả kèm % đáp ứng từng chỉ số.
+    Công thức heuristic DailyMeal: 35% kcal + 30% macro (P/C/F) + 20% micro (xơ/Ca/Fe) + 15% ngưỡng trần (Na/đường).
+    """
+    kcal_t = target.get("kcal", 0.0) or 1.0
+    kcal_a = actual.get("kcal", 0.0)
+    r_e = abs(kcal_a - kcal_t) / kcal_t
+    s_kcal = 100.0 * max(0.0, min(1.0, 1.0 - max(0.0, r_e - 0.10) / 0.40))
+
+    p_t = target.get("protein_g_min", 0.0) or 1.0
+    p_a = actual.get("protein", 0.0)
+    s_protein = 100.0 if p_a >= p_t else max(0.0, 100.0 * p_a / p_t)
+    s_carb = _range_score(actual.get("carb", 0.0), target.get("carb_g_min", 0.0), target.get("carb_g_max", 0.0))
+    s_fat = _range_score(actual.get("fat", 0.0), target.get("fat_g_min", 0.0), target.get("fat_g_max", 0.0))
+    s_macro = (s_protein + s_carb + s_fat) / 3.0
+
+    fiber_t = target.get("fiber_g", 0.0) or 1.0
+    ca_t = target.get("calcium_mg", 0.0) or 1.0
+    fe_t = target.get("iron_mg", 0.0) or 1.0
+    s_micro = (
+        min(100.0, 100.0 * actual.get("fiber", 0.0) / fiber_t)
+        + min(100.0, 100.0 * actual.get("calcium", 0.0) / ca_t)
+        + min(100.0, 100.0 * actual.get("iron", 0.0) / fe_t)
+    ) / 3.0
+
+    na_t = target.get("sodium_mg_max", 0.0) or 1.0
+    su_t = target.get("sugar_g_max", 0.0) or 1.0
+    s_limit = (
+        _upper_limit_score(actual.get("sodium", 0.0), na_t)
+        + _upper_limit_score(actual.get("sugar", 0.0), su_t)
+    ) / 2.0
+
+    score = round(0.35 * s_kcal + 0.30 * s_macro + 0.20 * s_micro + 0.15 * s_limit, 1)
+    coverage = {
+        "kcal": round(100.0 * kcal_a / kcal_t, 1),
+        "protein": round(100.0 * p_a / p_t, 1),
+        "carb": round(100.0 * actual.get("carb", 0.0) / max(1.0, (target.get("carb_g_min", 0.0) + target.get("carb_g_max", 0.0)) / 2.0), 1),
+        "fat": round(100.0 * actual.get("fat", 0.0) / max(1.0, (target.get("fat_g_min", 0.0) + target.get("fat_g_max", 0.0)) / 2.0), 1),
+        "fiber": round(100.0 * actual.get("fiber", 0.0) / fiber_t, 1),
+        "calcium": round(100.0 * actual.get("calcium", 0.0) / ca_t, 1),
+        "iron": round(100.0 * actual.get("iron", 0.0) / fe_t, 1),
+        "sodium": round(100.0 * actual.get("sodium", 0.0) / na_t, 1),
+        "sugar": round(100.0 * actual.get("sugar", 0.0) / su_t, 1),
+    }
+    return score, coverage

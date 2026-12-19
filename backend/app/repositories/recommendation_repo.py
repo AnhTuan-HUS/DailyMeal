@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Dict, Iterable, List, Optional, Set, Tuple
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -89,10 +89,11 @@ async def get_candidate_recipes(
         stmt = stmt.where(~Recipe.recipe_id.in_(exclude_recipe_ids))
 
     if excluded_ingredient_ids:
-        bad_recipe_subq = select(RecipeIngredient.recipe_id).where(
-            RecipeIngredient.ingredient_id.in_(excluded_ingredient_ids)
+        bad_recipe_exists = exists().where(
+            RecipeIngredient.recipe_id == Recipe.recipe_id,
+            RecipeIngredient.ingredient_id.in_(excluded_ingredient_ids),
         )
-        stmt = stmt.where(~Recipe.recipe_id.in_(bad_recipe_subq))
+        stmt = stmt.where(~bad_recipe_exists)
 
     result = await db.execute(stmt)
     return list(result.scalars().unique().all())

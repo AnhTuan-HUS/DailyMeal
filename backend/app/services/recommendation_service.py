@@ -1,5 +1,6 @@
+import random
 from datetime import date
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +16,12 @@ from app.schemas.recommendation import (
     MealSetRecommendationFilter,
     MealSetSelectRequest,
 )
+from app.services.nutrition_targets import (
+    MEAL_SHARE_MAP,
+    calculate_meal_target,
+    score_meal_nutrition,
+    subtract_rice_from_target,
+)
 from app.services.recipe_service import map_recipe_to_out
 
 _NUTRIENT_KEY_MAP = {
@@ -22,7 +29,15 @@ _NUTRIENT_KEY_MAP = {
     "protein_g": "protein",
     "carb_g": "carb",
     "fat_g": "fat",
+    "fiber_g": "fiber",
+    "calcium_mg": "calcium",
+    "iron_mg": "iron",
+    "sodium_mg": "sodium",
+    "sugar_total_g": "sugar",
 }
+_NUTRIENT_KEYS = tuple(_NUTRIENT_KEY_MAP.values())
+_TOP_K_COMBOS = 24
+_BUCKET_LIMITS = {"MAIN": 15, "SOUP": 10, "SIDE": 10}
 
 _BASE_UNIT_TO_GRAMS = {
     "g": 1.0,
@@ -32,17 +47,16 @@ _BASE_UNIT_TO_GRAMS = {
 }
 
 
-_HARD_RESTRICTION_TYPES = frozenset({"ALLERGY", "CANNOT_EAT"})
+_HARD_RESTRICTION_TYPES = frozenset({"ALLERGY", "CANNOT_EAT", "DISLIKE"})
 
 
 def _extract_profile_context(profiles: List[EatingProfile]) -> Dict:
     """
-    Tách thông tin từ danh sách `EatingProfile` để vừa lọc cứng nguyên liệu kiêng
-    (`ALLERGY`, `CANNOT_EAT`), vừa giữ đủ đầu vào cho bước chấm điểm dinh dưỡng & khẩu vị.
+    Tách thông tin từ danh sách `EatingProfile` để lọc cứng nguyên liệu hạn chế
+    (`ALLERGY`, `CANNOT_EAT`, `DISLIKE`) và giữ đầu vào cho bước tính dinh dưỡng & khẩu vị.
     """
     current_year = date.today().year
     hard_excluded_ids: Set[int] = set()
-    disliked_ids: Set[int] = set()
     spice_levels: List[int] = []
     member_inputs: List[Dict] = []
     has_incomplete_profile = False
@@ -51,8 +65,6 @@ def _extract_profile_context(profiles: List[EatingProfile]) -> Dict:
         for r in p.restrictions:
             if r.restriction_type in _HARD_RESTRICTION_TYPES:
                 hard_excluded_ids.add(r.ingredient_id)
-            elif r.restriction_type == "DISLIKE":
-                disliked_ids.add(r.ingredient_id)
 
         spice_levels.append(p.spice_level)
         age = max(0, current_year - p.birth_year) if p.birth_year is not None else None
@@ -74,7 +86,6 @@ def _extract_profile_context(profiles: List[EatingProfile]) -> Dict:
 
     return {
         "hard_excluded_ids": hard_excluded_ids,
-        "disliked_ids": disliked_ids,
         "min_spice_level": min(spice_levels) if spice_levels else None,
         "member_inputs": member_inputs,
         "has_incomplete_profile": has_incomplete_profile,
@@ -102,32 +113,83 @@ def _estimate_grams(
     return quantity * _BASE_UNIT_TO_GRAMS.get(u, 0.0)
 
 
+def _calculate_recipe_nutrition(recipe: Recipe, person_count: int = 1) -> Dict[str, float]:
+    """Tính vector dinh dưỡng cho 1 công thức dựa trên `ingredient_nutrient`, `ingredient_unit_conversion` và `waste_rate_percent`."""
+    totals = {k: 0.0 for k in _NUTRIENT_KEYS}
+    scale = _recipe_scale(recipe, person_count)
+    for ri in recipe.recipe_ingredients:
+        if ri.ingredient is None:
+            continue
+        raw_grams = _estimate_grams(
+            float(ri.quantity) * scale,
+            ri.unit,
+            ri.ingredient.unit_conversions,
+        )
+        waste_rate = float(getattr(ri.ingredient, "waste_rate_percent", 0.0) or 0.0)
+        waste_rate = max(0.0, min(100.0, waste_rate))
+        edible_grams = raw_grams * (1.0 - waste_rate / 100.0)
+        qty_factor = edible_grams / 100.0
+        for ing_nut in ri.ingredient.nutrients:
+            if ing_nut.nutrient is None:
+                continue
+            key = _NUTRIENT_KEY_MAP.get(ing_nut.nutrient.nutrient_name)
+            if key:
+                totals[key] += float(ing_nut.nutrient_amount) * qty_factor
+    return totals
+
+
 def _calculate_meal_set_nutrition(
     recipes: List[Recipe], person_count: int = 1
 ) -> Dict[str, float]:
-    """
-    Tính tổng dinh dưỡng (`kcal`, `protein`, `carb`, `fat`) của bộ công thức
-    dựa trên `ingredient_nutrient` (hàm lượng trên 100g) nhân với định lượng đã quy đổi sang gram.
-    """
-    totals = {"kcal": 0.0, "protein": 0.0, "carb": 0.0, "fat": 0.0}
+    """Tính tổng dinh dưỡng của bộ công thức đã quy đổi sang gram từ DB."""
+    totals = {k: 0.0 for k in _NUTRIENT_KEYS}
     for recipe in recipes:
-        scale = _recipe_scale(recipe, person_count)
-        for ri in recipe.recipe_ingredients:
-            if ri.ingredient is None:
-                continue
-            grams = _estimate_grams(
-                float(ri.quantity) * scale,
-                ri.unit,
-                ri.ingredient.unit_conversions,
-            )
-            qty_factor = grams / 100.0
-            for ing_nut in ri.ingredient.nutrients:
-                if ing_nut.nutrient is None:
-                    continue
-                key = _NUTRIENT_KEY_MAP.get(ing_nut.nutrient.nutrient_name)
-                if key:
-                    totals[key] += float(ing_nut.nutrient_amount) * qty_factor
+        dish_nut = _calculate_recipe_nutrition(recipe, person_count)
+        for k in _NUTRIENT_KEYS:
+            totals[k] += dish_nut[k]
     return {k: round(v, 1) for k, v in totals.items()}
+
+
+def _weighted_sample_without_replacement(
+    items: List[Tuple[float, Any]], count: int
+) -> List[Any]:
+    """Bốc ngẫu nhiên không lặp có trọng số từ nhóm Top-K ứng viên."""
+    pool = list(items)
+    selected: List[Any] = []
+    while pool and len(selected) < count:
+        weights = [max(score, 1.0) for score, _ in pool]
+        chosen_idx = random.choices(range(len(pool)), weights=weights, k=1)[0]
+        _, combo = pool.pop(chosen_idx)
+        selected.append(combo)
+    return selected
+
+
+def _select_bucket_candidates(
+    items: List[Dict], limit: int, has_available: bool
+) -> List[Dict]:
+    """Rút gọn ứng viên trong một rổ vai trò món (ưu tiên món có kcal và đảm bảo đa dạng)."""
+    with_kcal = [d for d in items if d["nutrition"]["kcal"] > 0]
+    pool = with_kcal if len(with_kcal) >= limit else list(items)
+    if len(pool) <= limit:
+        return pool
+
+    if has_available:
+        pool.sort(
+            key=lambda d: (
+                -d["available"] / max(1, d["total_ing"]),
+                d["missing"],
+                -d["available"],
+            )
+        )
+        top_n = max(1, limit // 2)
+        selected = pool[:top_n]
+        remaining = pool[top_n:]
+        need = limit - len(selected)
+        if need > 0 and remaining:
+            selected.extend(random.sample(remaining, min(need, len(remaining))))
+        return selected
+
+    return random.sample(pool, limit)
 
 
 def _compute_ingredient_diff(
@@ -136,7 +198,7 @@ def _compute_ingredient_diff(
     scale: float = 1.0,
 ) -> Tuple[int, int, List[RecipeIngredientOut]]:
     """
-    Đối chiếu nguyên liệu của một công thức với tủ lạnh của người dùng.
+    Đối chiếu nguyên liệu của một công thức với tủ lạnh của người dùng (có quy đổi đơn vị qua gram khi khác đơn vị).
     Trả về `(available_count, missing_count, missing_ingredients)`.
     """
     available_count = 0
@@ -145,21 +207,60 @@ def _compute_ingredient_diff(
     for ri in recipe.recipe_ingredients:
         required_qty = float(ri.quantity) * scale
         avail = available_map.get(ri.ingredient_id)
-        avail_qty = float(avail.quantity) if avail else 0.0
+        req_unit_norm = (ri.unit or "g").strip().lower()
+        ing_name = ri.ingredient.ingredient_name if ri.ingredient else f"Nguyên liệu #{ri.ingredient_id}"
 
-        if avail_qty >= required_qty:
-            available_count += 1
-        else:
-            missing_qty = round(required_qty - avail_qty, 2)
-            ing_name = ri.ingredient.ingredient_name if ri.ingredient else f"Nguyên liệu #{ri.ingredient_id}"
+        if avail is None or float(avail.quantity) <= 0:
             missing_ingredients.append(
                 RecipeIngredientOut(
                     ingredient_id=ri.ingredient_id,
                     ingredient_name=ing_name,
-                    quantity=missing_qty,
+                    quantity=round(required_qty, 2),
                     unit=ri.unit,
                 )
             )
+            continue
+
+        avail_qty = float(avail.quantity)
+        avail_unit_norm = (getattr(avail, "unit", None) or "g").strip().lower()
+
+        if avail_unit_norm == req_unit_norm:
+            if avail_qty >= required_qty:
+                available_count += 1
+            else:
+                missing_ingredients.append(
+                    RecipeIngredientOut(
+                        ingredient_id=ri.ingredient_id,
+                        ingredient_name=ing_name,
+                        quantity=round(required_qty - avail_qty, 2),
+                        unit=ri.unit,
+                    )
+                )
+        else:
+            convs = ri.ingredient.unit_conversions if ri.ingredient is not None else None
+            req_grams = _estimate_grams(required_qty, ri.unit, convs)
+            avail_grams = _estimate_grams(avail_qty, avail.unit, convs)
+            if req_grams > 0 and avail_grams > 0:
+                if avail_grams >= req_grams:
+                    available_count += 1
+                else:
+                    missing_ingredients.append(
+                        RecipeIngredientOut(
+                            ingredient_id=ri.ingredient_id,
+                            ingredient_name=ing_name,
+                            quantity=round(req_grams - avail_grams, 2),
+                            unit="g",
+                        )
+                    )
+            else:
+                missing_ingredients.append(
+                    RecipeIngredientOut(
+                        ingredient_id=ri.ingredient_id,
+                        ingredient_name=ing_name,
+                        quantity=round(required_qty, 2),
+                        unit=ri.unit,
+                    )
+                )
 
     return available_count, len(missing_ingredients), missing_ingredients
 
@@ -279,92 +380,139 @@ async def recommend_meal_sets(
     candidates = await recommendation_repo.get_candidate_recipes(
         db,
         excluded_ingredient_ids=profile_ctx["hard_excluded_ids"],
+        max_cook_time=payload.max_cook_time,
     )
 
-    mains: List[Recipe] = []
-    soups: List[Recipe] = []
-    sides: List[Recipe] = []
+    effective_persons = (
+        len(profile_ctx["member_inputs"])
+        if (payload.profile_ids and profile_ctx["member_inputs"])
+        else payload.person_count
+    )
 
+    meal_share = MEAL_SHARE_MAP.get(payload.meal_type, 0.35)
+    meal_target = calculate_meal_target(
+        profile_ctx["member_inputs"],
+        person_count=effective_persons,
+        meal_share=meal_share,
+    )
+    dish_target = subtract_rice_from_target(meal_target, effective_persons)
+    is_estimated = bool(meal_target["is_estimated"] or profile_ctx["has_incomplete_profile"])
+
+    scale = effective_persons / 4.0
+    buckets: Dict[str, List[Dict]] = {"MAIN": [], "SOUP": [], "SIDE": []}
+
+    # Tính 1 lần vector dinh dưỡng + số nguyên liệu thiếu cho từng món lẻ
     for r in candidates:
         role = _classify_dish_role(r)
-        if role == "SOUP":
-            soups.append(r)
-        elif role == "SIDE":
-            sides.append(r)
-        else:
-            mains.append(r)
+        dish_scale = _recipe_scale(r, effective_persons)
+        avail_cnt, miss_cnt, _ = _compute_ingredient_diff(r, available_map, dish_scale)
+        buckets[role].append(
+            {
+                "recipe": r,
+                "nutrition": _calculate_recipe_nutrition(r, effective_persons),
+                "missing": miss_cnt,
+                "available": avail_cnt,
+                "total_ing": max(1, len(r.recipe_ingredients)),
+                "price": _estimate_recipe_price(r, scale),
+                "time": r.cooking_time or 0,
+            }
+        )
 
-    if not mains or not soups or not sides:
+    if not buckets["MAIN"] or not buckets["SOUP"] or not buckets["SIDE"]:
         return []
 
-    excluded_combos = set(payload.exclude_combo_ids or [])
-    scale = payload.person_count / 4.0
-    combos: List[MealSetComboOut] = []
+    has_available = bool(available_map)
+    for role, limit in _BUCKET_LIMITS.items():
+        buckets[role] = _select_bucket_candidates(
+            buckets[role], limit, has_available=has_available
+        )
 
-    for main in mains[:5]:
-        for soup in soups[:4]:
-            for side in sides[:4]:
-                if len({main.recipe_id, soup.recipe_id, side.recipe_id}) < 3:
+    excluded_combos = set(payload.exclude_combo_ids or [])
+    scored_combos: List[Tuple[float, Dict[str, Any]]] = []
+
+    for m in buckets["MAIN"]:
+        for s in buckets["SOUP"]:
+            for sd in buckets["SIDE"]:
+                mr, sr, sdr = m["recipe"], s["recipe"], sd["recipe"]
+                if len({mr.recipe_id, sr.recipe_id, sdr.recipe_id}) < 3:
                     continue
 
-                combo_id = f"combo_{main.recipe_id}_{soup.recipe_id}_{side.recipe_id}"
+                combo_id = f"combo_{mr.recipe_id}_{sr.recipe_id}_{sdr.recipe_id}"
                 if combo_id in excluded_combos:
                     continue
 
-                total_time = (
-                    main.cooking_time + soup.cooking_time + side.cooking_time
-                )
+                total_time = m["time"] + s["time"] + sd["time"]
                 if payload.max_cook_time is not None and total_time > payload.max_cook_time:
                     continue
 
-                est_price = (
-                    _estimate_recipe_price(main, scale)
-                    + _estimate_recipe_price(soup, scale)
-                    + _estimate_recipe_price(side, scale)
-                )
+                est_price = m["price"] + s["price"] + sd["price"]
                 if payload.budget is not None and est_price > payload.budget:
                     continue
 
-                _, m_miss, _ = _compute_ingredient_diff(
-                    main, available_map, _recipe_scale(main, payload.person_count)
-                )
-                _, s_miss, _ = _compute_ingredient_diff(
-                    soup, available_map, _recipe_scale(soup, payload.person_count)
-                )
-                _, sd_miss, _ = _compute_ingredient_diff(
-                    side, available_map, _recipe_scale(side, payload.person_count)
-                )
-                total_missing = m_miss + s_miss + sd_miss
+                combo_nut = {
+                    k: round(m["nutrition"][k] + s["nutrition"][k] + sd["nutrition"][k], 1)
+                    for k in _NUTRIENT_KEYS
+                }
+                nut_score, nut_coverage = score_meal_nutrition(combo_nut, dish_target)
 
-                nutrition_summary = _calculate_meal_set_nutrition(
-                    [main, soup, side], payload.person_count
-                )
+                total_ing = m["total_ing"] + s["total_ing"] + sd["total_ing"]
+                total_available = m["available"] + s["available"] + sd["available"]
+                total_missing = m["missing"] + s["missing"] + sd["missing"]
+                avail_score = 100.0 * total_available / max(1, total_ing)
 
-                combos.append(
-                    MealSetComboOut(
-                        combo_id=combo_id,
-                        title=f"Mâm cơm {main.recipe_name}",
-                        tag="Cân bằng & Đủ chất" if total_missing <= 3 else "Đa dạng khẩu vị",
-                        tag_color="#4CAF50" if total_missing <= 3 else "#2196F3",
-                        total_cook_time_minutes=total_time,
-                        estimated_price=est_price,
-                        nutrition_summary=nutrition_summary,
-                        main_dish=map_recipe_to_out(main),
-                        soup_dish=map_recipe_to_out(soup),
-                        side_dish=map_recipe_to_out(side),
-                        missing_ingredients_count=total_missing,
+                total_score = round(0.65 * nut_score + 0.35 * avail_score, 2)
+                tag = "Cân bằng & Đủ chất" if nut_score >= 70 else "Đa dạng khẩu vị"
+                tag_color = "#4CAF50" if nut_score >= 70 else "#2196F3"
+
+                scored_combos.append(
+                    (
+                        total_score,
+                        {
+                            "combo_id": combo_id,
+                            "title": f"Mâm cơm {mr.recipe_name}",
+                            "tag": tag,
+                            "tag_color": tag_color,
+                            "total_cook_time_minutes": total_time,
+                            "estimated_price": est_price,
+                            "nutrition_summary": combo_nut,
+                            "nutrition_target": dish_target,
+                            "nutrition_score": nut_score,
+                            "nutrition_coverage": nut_coverage,
+                            "is_estimated": is_estimated,
+                            "mr": mr,
+                            "sr": sr,
+                            "sdr": sdr,
+                            "missing_ingredients_count": total_missing,
+                        },
                     )
                 )
 
-                if len(combos) >= 10:
-                    break
-            if len(combos) >= 10:
-                break
-        if len(combos) >= 10:
-            break
+    if not scored_combos:
+        return []
 
-    combos.sort(key=lambda c: c.missing_ingredients_count)
-    return combos[:5]
+    scored_combos.sort(key=lambda pair: pair[0], reverse=True)
+    top_k = scored_combos[:_TOP_K_COMBOS]
+    chosen = _weighted_sample_without_replacement(top_k, payload.limit)
+    return [
+        MealSetComboOut(
+            combo_id=c["combo_id"],
+            title=c["title"],
+            tag=c["tag"],
+            tag_color=c["tag_color"],
+            total_cook_time_minutes=c["total_cook_time_minutes"],
+            estimated_price=c["estimated_price"],
+            nutrition_summary=c["nutrition_summary"],
+            nutrition_target=c["nutrition_target"],
+            nutrition_score=c["nutrition_score"],
+            nutrition_coverage=c["nutrition_coverage"],
+            is_estimated=c["is_estimated"],
+            main_dish=map_recipe_to_out(c["mr"]),
+            soup_dish=map_recipe_to_out(c["sr"]),
+            side_dish=map_recipe_to_out(c["sdr"]),
+            missing_ingredients_count=c["missing_ingredients_count"],
+        )
+        for c in chosen
+    ]
 
 
 async def get_or_select_meal_set_details(
@@ -390,14 +538,35 @@ async def get_or_select_meal_set_details(
     scale = payload.person_count / 4.0
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
 
+    ing_convs_map: Dict[int, Optional[List]] = {}
+    for dish in (main, soup, side):
+        for ri in dish.recipe_ingredients:
+            if ri.ingredient is not None and ri.ingredient_id not in ing_convs_map:
+                ing_convs_map[ri.ingredient_id] = ri.ingredient.unit_conversions
+
     all_missing: Dict[int, Tuple[float, str]] = {}
     for dish in (main, soup, side):
         dish_scale = _recipe_scale(dish, payload.person_count)
         _, _, miss_list = _compute_ingredient_diff(dish, available_map, scale=dish_scale)
         for item in miss_list:
             if item.ingredient_id in all_missing:
-                prev_qty, unit = all_missing[item.ingredient_id]
-                all_missing[item.ingredient_id] = (round(prev_qty + float(item.quantity), 2), unit)
+                prev_qty, prev_unit = all_missing[item.ingredient_id]
+                if prev_unit.strip().lower() == item.unit.strip().lower():
+                    all_missing[item.ingredient_id] = (
+                        round(prev_qty + float(item.quantity), 2),
+                        prev_unit,
+                    )
+                else:
+                    convs = ing_convs_map.get(item.ingredient_id)
+                    prev_g = _estimate_grams(prev_qty, prev_unit, convs)
+                    cur_g = _estimate_grams(float(item.quantity), item.unit, convs)
+                    if prev_g > 0 and cur_g > 0:
+                        all_missing[item.ingredient_id] = (round(prev_g + cur_g, 2), "g")
+                    else:
+                        all_missing[item.ingredient_id] = (
+                            round(prev_qty + float(item.quantity), 2),
+                            prev_unit,
+                        )
             else:
                 all_missing[item.ingredient_id] = (float(item.quantity), item.unit)
 
