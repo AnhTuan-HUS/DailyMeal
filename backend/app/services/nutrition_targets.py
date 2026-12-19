@@ -281,7 +281,11 @@ def score_meal_nutrition(
         + _upper_limit_score(actual.get("sugar", 0.0), su_t)
     ) / 2.0
 
-    score = round(0.35 * s_kcal + 0.30 * s_macro + 0.20 * s_micro + 0.15 * s_limit, 1)
+    score = 0.35 * s_kcal + 0.30 * s_macro + 0.20 * s_micro + 0.15 * s_limit
+    na_ratio = actual.get("sodium", 0.0) / na_t
+    if na_ratio > 1.2:
+        score = max(0.0, score - min(40.0, (na_ratio - 1.2) * 20.0))
+    score = round(score, 1)
     coverage = {
         "kcal": round(100.0 * kcal_a / kcal_t, 1),
         "protein": round(100.0 * p_a / p_t, 1),

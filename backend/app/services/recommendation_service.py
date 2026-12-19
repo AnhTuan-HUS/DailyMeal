@@ -164,12 +164,35 @@ def _weighted_sample_without_replacement(
     return selected
 
 
+def _primary_ingredient_id(recipe: Recipe, person_count: int = 1) -> Optional[int]:
+    """Trả về `ingredient_id` có khối lượng lớn nhất trong công thức (None nếu rỗng)."""
+    scale = _recipe_scale(recipe, person_count)
+    best_id: Optional[int] = None
+    best_grams = -1.0
+    for ri in recipe.recipe_ingredients:
+        convs = ri.ingredient.unit_conversions if ri.ingredient is not None else None
+        raw_grams = _estimate_grams(float(ri.quantity) * scale, ri.unit, convs)
+        waste_rate = float(getattr(ri.ingredient, "waste_rate_percent", 0.0) or 0.0) if ri.ingredient is not None else 0.0
+        waste_rate = max(0.0, min(100.0, waste_rate))
+        edible_grams = raw_grams * (1.0 - waste_rate / 100.0)
+        if edible_grams > best_grams:
+            best_grams = edible_grams
+            best_id = ri.ingredient_id
+    return best_id
+
+
 def _select_bucket_candidates(
     items: List[Dict], limit: int, has_available: bool
 ) -> List[Dict]:
-    """Rút gọn ứng viên trong một rổ vai trò món (ưu tiên món có kcal và đảm bảo đa dạng)."""
-    with_kcal = [d for d in items if d["nutrition"]["kcal"] > 0]
-    pool = with_kcal if len(with_kcal) >= limit else list(items)
+    """Rút gọn ứng viên trong một rổ vai trò món (ưu tiên món có kcal, >= 2 nguyên liệu và đa dạng)."""
+    with_kcal_and_multi = [
+        d for d in items if d["nutrition"]["kcal"] > 0 and d["total_ing"] >= 2
+    ]
+    if len(with_kcal_and_multi) >= limit:
+        pool = with_kcal_and_multi
+    else:
+        with_kcal = [d for d in items if d["nutrition"]["kcal"] > 0]
+        pool = with_kcal if len(with_kcal) >= limit else list(items)
     if len(pool) <= limit:
         return pool
 
@@ -303,25 +326,44 @@ async def recommend_dishes(
         exclude_recipe_ids=payload.exclude_recipe_ids,
     )
 
-    scored: List[DishRecommendationOut] = []
+    entries: List[Tuple[Recipe, int, int, List[RecipeIngredientOut]]] = []
     for recipe in candidates:
         avail_cnt, miss_cnt, miss_list = _compute_ingredient_diff(recipe, available_map)
         if payload.use_available_only and miss_cnt > 0:
             continue
+        entries.append((recipe, avail_cnt, miss_cnt, miss_list))
 
-        scored.append(
-            DishRecommendationOut(
-                recipe=map_recipe_to_out(recipe),
-                missing_ingredients_count=miss_cnt,
-                available_ingredients_count=avail_cnt,
-                missing_ingredients=miss_list,
+    multi_ing = [e for e in entries if len(e[0].recipe_ingredients) >= 2]
+    pool = multi_ing if len(multi_ing) >= payload.limit else entries
+
+    if len(pool) <= payload.limit:
+        chosen = pool
+    elif available_map:
+        pool.sort(
+            key=lambda e: (
+                -e[1] / max(1, len(e[0].recipe_ingredients)),
+                e[2],
+                -e[1],
             )
         )
+        top_n = max(1, payload.limit // 2)
+        chosen = pool[:top_n]
+        remaining = pool[top_n:]
+        need = payload.limit - len(chosen)
+        if need > 0 and remaining:
+            chosen.extend(random.sample(remaining, min(need, len(remaining))))
+    else:
+        chosen = random.sample(pool, payload.limit)
 
-    scored.sort(
-        key=lambda item: (item.missing_ingredients_count, -item.available_ingredients_count)
-    )
-    return scored[: payload.limit]
+    return [
+        DishRecommendationOut(
+            recipe=map_recipe_to_out(recipe),
+            missing_ingredients_count=miss_cnt,
+            available_ingredients_count=avail_cnt,
+            missing_ingredients=miss_list,
+        )
+        for recipe, avail_cnt, miss_cnt, miss_list in chosen
+    ]
 
 
 async def select_dish(
@@ -413,6 +455,7 @@ async def recommend_meal_sets(
                 "missing": miss_cnt,
                 "available": avail_cnt,
                 "total_ing": max(1, len(r.recipe_ingredients)),
+                "top_ing_id": _primary_ingredient_id(r, effective_persons),
                 "price": _estimate_recipe_price(r, scale),
                 "time": r.cooking_time or 0,
             }
@@ -460,7 +503,22 @@ async def recommend_meal_sets(
                 total_missing = m["missing"] + s["missing"] + sd["missing"]
                 avail_score = 100.0 * total_available / max(1, total_ing)
 
-                total_score = round(0.65 * nut_score + 0.35 * avail_score, 2)
+                diversity_penalty = 0.0
+                if (
+                    getattr(mr, "cooking_method_id", None) is not None
+                    and mr.cooking_method_id == getattr(sdr, "cooking_method_id", None)
+                ):
+                    diversity_penalty += 10.0
+                if m["top_ing_id"] is not None and m["top_ing_id"] in (
+                    s["top_ing_id"],
+                    sd["top_ing_id"],
+                ):
+                    diversity_penalty += 12.0
+
+                total_score = round(
+                    max(0.0, 0.65 * nut_score + 0.35 * avail_score - diversity_penalty),
+                    2,
+                )
                 tag = "Cân bằng & Đủ chất" if nut_score >= 70 else "Đa dạng khẩu vị"
                 tag_color = "#4CAF50" if nut_score >= 70 else "#2196F3"
 
