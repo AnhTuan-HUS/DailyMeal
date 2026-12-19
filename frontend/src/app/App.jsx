@@ -14,8 +14,6 @@ import { AppProvider } from '@/context/AppContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import AuthModal from '@/components/auth/AuthModal'
 
-import Sidebar from '@/components/layout/Sidebar'
-import MobileNav from '@/components/layout/MobileNav'
 import Topbar from '@/components/layout/Topbar'
 
 import HomePage from '@/pages/HomePage'
@@ -155,11 +153,13 @@ function Shell() {
   return (
     <>
       <div className="app">
-        <Sidebar activePage={current} onNavigate={navigate} />
+        <Topbar
+          activePage={current}
+          onNavigate={navigate}
+          activeQuery={current === 'recipes' ? route.query : ''}
+        />
 
         <main className="main">
-          <Topbar activePage={current} onNavigate={navigate} />
-
           {current === 'home' && <HomePage onNavigate={navigate} onShowRecipe={showRecipe} />}
           {current === 'recipes' && (
             <RecipesPage onShowRecipe={showRecipe} initialQuery={route.query} key={route.query} />
@@ -177,7 +177,6 @@ function Shell() {
         </main>
       </div>
 
-      <MobileNav activePage={current} onNavigate={navigate} />
       <AuthModal />
     </>
   )

@@ -1,17 +1,22 @@
 /**
  * @file pages/HomePage.jsx
- * @description Trang chủ DailyMeal — Bố cục Editorial 3 tầng:
- * - Tầng 1: Hero Banner lớn giữ trọn bản sắc Botanical Leaf & thanh tìm kiếm.
- * - Tầng 2 (65% / 35%): Cột trái mở trên nền kem với Gallery bất đối xứng (1 món chính nổi bật + 2 món ăn kèm),
- *   Cột phải là Widget Thực đơn theo ngày làm nổi bật bữa ăn theo thời gian thực & tổng kết dinh dưỡng.
- * - Tầng 3 (60% / 40%): Danh sách đi chợ 2 cột cô đọng + Gia đình mình dạng danh sách ngang & cảnh báo dị ứng.
+ * @description Trang chủ DailyMeal (Bản tinh giản 4 khu vực: Header · Hero gốc · Bữa cơm hôm nay · Khám phá & Tiện ích bếp).
+ * Giữ nguyên 100% Hero Banner ban đầu; tối giản metadata/badge/card thừa để ưu tiên ảnh món ăn,
+ * khoảng trắng rộng, typography Lora & Be Vietnam Pro và nhịp điệu Editorial của Eldorado Stone.
  */
-import { useState, useMemo } from 'react'
-import { AlertTriangle, ChevronRight, Clock, Flame, Heart, Search, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Clock,
+  Heart,
+  Search,
+  Users,
+} from 'lucide-react'
+import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
+import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
-import { prefLabel } from '../utils/family'
 import { getCurrentWeekDates } from '@/utils/date'
-import { getInitials } from '@/utils/user'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
@@ -20,12 +25,11 @@ import BrandLogo from '@/components/common/BrandLogo'
 const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const FULL_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
-const HOME_FILTER_CHIPS = [
+const TASTE_TABS = [
   { id: 'all', label: 'Tất cả' },
   { id: 'quick', label: 'Dưới 30 phút' },
   { id: 'fresh', label: 'Thanh mát' },
   { id: 'stir', label: 'Món xào' },
-  { id: 'chicken', label: 'Có sẵn thịt gà' },
 ]
 
 function dishPrefix(dish) {
@@ -36,90 +40,38 @@ function dishPrefix(dish) {
     .join(' ')
 }
 
-function difficultyLabel(time) {
-  const mins = Number(time) || 25
-  if (mins <= 25) return 'Dễ nấu'
-  if (mins <= 45) return 'Vừa phải'
-  return 'Cầu kỳ'
-}
-
-function parseKcalNumber(calStr) {
-  const n = parseInt(String(calStr || '').replace(/[^\d]/g, ''), 10)
-  return Number.isFinite(n) ? n : 0
-}
-
-function matchesQuickChip(dish, chipId) {
-  if (!dish || chipId === 'all') return true
+function matchesTasteTab(dish, tabId) {
+  if (!dish || tabId === 'all') return true
   const name = stripDishEmoji(dish.name || '').toLowerCase()
   const cat = String(dish.category || '').toLowerCase()
-  const desc = String(dish.desc || '').toLowerCase()
-  const ings = Array.isArray(dish.ingredients) ? dish.ingredients.join(' ').toLowerCase() : ''
 
-  if (chipId === 'quick') return Number(dish.time) > 0 && Number(dish.time) <= 30
-  if (chipId === 'fresh') {
-    return (
-      dish.type === 'canh' ||
-      dish.type === 'rau' ||
-      /canh|súp|salad|nộm|gỏi|thanh mát|chua/.test(`${name} ${cat}`)
-    )
+  if (tabId === 'quick') return Number(dish.time) > 0 && Number(dish.time) <= 30
+  if (tabId === 'fresh') {
+    return dish.type === 'canh' || dish.type === 'rau' || /canh|súp|salad|nộm|gỏi|thanh mát|chua/.test(`${name} ${cat}`)
   }
-  if (chipId === 'stir') {
-    return /xào|áp chảo|rang/.test(`${name} ${cat}`)
-  }
-  if (chipId === 'chicken') {
-    return /\bgà\b/.test(`${name} ${desc} ${ings}`)
-  }
+  if (tabId === 'stir') return /xào|áp chảo|rang/.test(`${name} ${cat}`)
   return true
 }
 
-/**
- * Chọn 3 món cho mâm cơm bất đối xứng: ưu tiên 1 món mặn chính + 2 món ăn kèm khác dòng món & danh mục.
- */
-function pickBalancedGallery(pool, count = 3) {
+function pickDistinctGallery(pool, excludeIds, count = 3) {
   if (!Array.isArray(pool) || pool.length === 0) return []
   const picked = []
-  const seenIds = new Set()
+  const seenIds = new Set(excludeIds)
   const seenPrefixes = new Set()
-  const seenCats = new Set()
-
-  // Chọn món chính nổi bật trước (ưu tiên món mặn nếu có)
-  const heroCandidate = pool.find(d => d.type === 'man') || pool[0]
-  if (heroCandidate) {
-    picked.push(heroCandidate)
-    seenIds.add(heroCandidate.id)
-    seenPrefixes.add(dishPrefix(heroCandidate))
-    seenCats.add(heroCandidate.category || heroCandidate.type)
-  }
 
   for (const d of pool) {
     if (picked.length >= count) break
     const p = dishPrefix(d)
-    const c = d.category || d.type
-    if (!seenIds.has(d.id) && !seenPrefixes.has(p) && !seenCats.has(c)) {
+    if (!seenIds.has(d.id) && !seenPrefixes.has(p)) {
       picked.push(d)
       seenIds.add(d.id)
       seenPrefixes.add(p)
-      seenCats.add(c)
     }
   }
   if (picked.length < count) {
     for (const d of pool) {
       if (picked.length >= count) break
-      const p = dishPrefix(d)
-      if (!seenIds.has(d.id) && !seenPrefixes.has(p)) {
-        picked.push(d)
-        seenIds.add(d.id)
-        seenPrefixes.add(p)
-      }
-    }
-  }
-  if (picked.length < count) {
-    for (const d of pool) {
-      if (picked.length >= count) break
-      if (!seenIds.has(d.id)) {
-        picked.push(d)
-        seenIds.add(d.id)
-      }
+      if (!picked.some(x => x.id === d.id)) picked.push(d)
     }
   }
   return picked
@@ -130,21 +82,66 @@ function getTimeContext() {
   const dow = now.getDay()
   const todayIdx = dow === 0 ? 6 : dow - 1
   const h = now.getHours()
-  let currentSlot = 'dinner'
-  if (h < 10) currentSlot = 'breakfast'
-  else if (h < 15) currentSlot = 'lunch'
-  return { todayIdx, currentSlot }
+  let slotKey = 'dinner'
+  let slotLabel = 'Bữa tối'
+  if (h < 10) {
+    slotKey = 'breakfast'
+    slotLabel = 'Bữa sáng'
+  } else if (h < 15) {
+    slotKey = 'lunch'
+    slotLabel = 'Bữa trưa'
+  }
+  return { todayIdx, slotKey, slotLabel }
+}
+
+/** Reveal nhẹ nhàng khi cuộn trang, hỗ trợ prefers-reduced-motion */
+function useSectionReveal() {
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    const root = containerRef.current
+    if (!root) return undefined
+
+    const targets = Array.from(root.querySelectorAll('[data-reveal]'))
+    if (targets.length === 0) return undefined
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (reduceMotion || typeof IntersectionObserver === 'undefined') {
+      targets.forEach(el => el.classList.add('is-visible'))
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            observer.unobserve(entry.target)
+          }
+        })
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+    )
+
+    targets.forEach(el => observer.observe(el))
+    return () => observer.disconnect()
+  }, [])
+
+  return containerRef
 }
 
 export default function HomePage({ onNavigate, onShowRecipe }) {
   const toast = useToast()
+  const pageRef = useSectionReveal()
   const {
     catalogDishes,
-    totalRecipesCount,
     dishCache,
     ingredients,
     checked,
-    checkIngredient,
     members,
     weekPlan,
     saved,
@@ -152,21 +149,13 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   } = useApp()
 
   const dates = useMemo(() => getCurrentWeekDates(), [])
-  const [{ todayIdx, currentSlot }] = useState(getTimeContext)
+  const [{ todayIdx, slotKey: upcomingKey, slotLabel: upcomingLabel }] = useState(getTimeContext)
   const [activeDay, setActiveDay] = useState(todayIdx)
   const [heroQuery, setHeroQuery] = useState('')
-  const [activeChip, setActiveChip] = useState('all')
+  const [activeTab, setActiveTab] = useState('all')
 
   const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
   const findDish = id => dishCache[id] || activeCatalog.find(d => d.id === id) || activeCatalog[0]
-
-  const featuredDishes = useMemo(() => {
-    const filtered = activeCatalog.filter(d => matchesQuickChip(d, activeChip))
-    return pickBalancedGallery(filtered, 3)
-  }, [activeCatalog, activeChip])
-
-  const heroDish = featuredDishes[0] || null
-  const sideDishes = featuredDishes.slice(1, 3)
 
   const safeWeekPlan = useMemo(() => (Array.isArray(weekPlan) ? weekPlan : []), [weekPlan])
   const selectedDayPlan = safeWeekPlan[activeDay] || safeWeekPlan[0] || {
@@ -175,38 +164,71 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     dinner: activeCatalog[2]?.id || activeCatalog[0]?.id,
   }
 
-  const dayMeals = useMemo(() => {
-    const slotOrder = { breakfast: 0, lunch: 1, dinner: 2 }
-    const activeOrder = activeDay === todayIdx ? slotOrder[currentSlot] : -1
-    return [
-      { key: 'breakfast', short: 'Sáng', label: 'Bữa sáng', dish: findDish(selectedDayPlan?.breakfast) },
-      { key: 'lunch', short: 'Trưa', label: 'Bữa trưa', dish: findDish(selectedDayPlan?.lunch) },
-      { key: 'dinner', short: 'Tối', label: 'Bữa tối', dish: findDish(selectedDayPlan?.dinner) },
-    ].map((meal, idx) => ({
-      ...meal,
-      isCurrent: activeDay === todayIdx && idx === activeOrder,
-      isPast: activeDay === todayIdx && idx < activeOrder,
-    }))
+  // KHU VỰC 3: Bữa cơm hôm nay từ thực đơn thật
+  const todayTable = useMemo(() => {
+    const breakfastDish = findDish(selectedDayPlan?.breakfast)
+    const lunchDish = findDish(selectedDayPlan?.lunch)
+    const dinnerDish = findDish(selectedDayPlan?.dinner)
+
+    const mainSlot =
+      upcomingKey === 'dinner'
+        ? { role: 'Bữa tối hôm nay', dish: dinnerDish }
+        : upcomingKey === 'breakfast'
+          ? { role: 'Bữa sáng hôm nay', dish: breakfastDish }
+          : { role: 'Bữa trưa hôm nay', dish: lunchDish }
+
+    const usedIds = new Set([mainSlot.dish?.id])
+    const sideCandidates = []
+
+    const tryPush = (role, d) => {
+      if (d && !usedIds.has(d.id)) {
+        sideCandidates.push({ role, dish: d })
+        usedIds.add(d.id)
+      }
+    }
+
+    tryPush('Bữa sáng', breakfastDish)
+    tryPush('Bữa trưa', lunchDish)
+    tryPush('Bữa tối', dinnerDish)
+
+    const balanceVeg =
+      activeCatalog.find(d => !usedIds.has(d.id) && (d.type === 'rau' || d.type === 'canh')) ||
+      activeCatalog.find(d => !usedIds.has(d.id))
+    if (balanceVeg && sideCandidates.length < 3) {
+      sideCandidates.push({
+        role: balanceVeg.type === 'canh' ? 'Món canh' : 'Món rau',
+        dish: balanceVeg,
+      })
+      usedIds.add(balanceVeg.id)
+    }
+
+    return {
+      mainSlot,
+      sides: sideCandidates.slice(0, 3),
+      usedIds,
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDayPlan, activeDay, todayIdx, currentSlot, dishCache, activeCatalog])
+  }, [selectedDayPlan, activeCatalog, dishCache, upcomingKey])
 
-  const totalDayKcal = useMemo(
-    () => dayMeals.reduce((sum, m) => sum + parseKcalNumber(m.dish?.cal), 0),
-    [dayMeals]
-  )
+  // KHU VỰC 4A: 3 món khám phá bất đối xứng (50% / 25% / 25%) không trùng Khu vực 3
+  const tasteDishes = useMemo(() => {
+    const filtered = activeCatalog.filter(d => matchesTasteTab(d, activeTab))
+    return pickDistinctGallery(filtered, todayTable.usedIds, 3)
+  }, [activeCatalog, activeTab, todayTable.usedIds])
 
-  const displayedIngredients = ingredients.slice(0, 5)
+  // Dữ liệu thật cho section "Mọi thứ cho căn bếp của bạn"
   const totalShopCount = ingredients.length
-  const hiddenShopCount = Math.max(0, totalShopCount - displayedIngredients.length)
   const doneShopCount = checked.size
-  const shopPercent = totalShopCount > 0 ? Math.min(100, Math.round((doneShopCount / totalShopCount) * 100)) : 0
+  const pendingShopCount = Math.max(0, totalShopCount - doneShopCount)
+  const todayRealPlan = safeWeekPlan[todayIdx] || selectedDayPlan
+  const upcomingDish = findDish(todayRealPlan?.[upcomingKey])
 
   const allergyList = useMemo(() => {
     const seen = new Set()
     members.forEach(m => {
       if (Array.isArray(m.allergies)) {
-        m.allergies.forEach(item => {
-          const clean = String(item || '').trim()
+        m.allergies.forEach(a => {
+          const clean = String(a || '').trim()
           if (clean) seen.add(clean)
         })
       }
@@ -224,10 +246,10 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     const cleanName = stripDishEmoji(dish.name)
     const wasSaved = saved.has(dish.id)
     toggleSave(dish.id, dish)
-    toast(wasSaved ? 'Đã bỏ món khỏi danh sách lưu' : `Đã lưu "${cleanName}" vào món yêu thích`)
+    toast(wasSaved ? 'Đã bỏ khỏi món đã lưu' : `Đã lưu "${cleanName}" vào món yêu thích`)
   }
 
-  function openOnKey(e, dishId) {
+  function openRecipeKey(e, dishId) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       onShowRecipe(dishId)
@@ -235,17 +257,15 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   }
 
   return (
-    <section id="page-home">
-      {/* ── Tầng 1: Hero Banner lớn, ấn tượng (Giữ nguyên bản sắc DailyMeal) ── */}
+    <section id="page-home" ref={pageRef} className="ed-home">
+      {/* ── KHU VỰC 2: HERO BANNER BAN ĐẦU (GIỮ NGUYÊN 100%) ── */}
       <section className="hero" aria-label="Banner chào mừng">
         <div className="hero-content">
           <div className="eyebrow">♥ TỪ BẾP NHÀ ĐẾN TRÁI TIM</div>
           <h2>
             Hôm nay<br />nhà mình ăn gì?
           </h2>
-          <p>
-            Khám phá {totalRecipesCount.toLocaleString('vi-VN')}+ công thức ngon, dễ nấu và lên thực đơn phù hợp cho gia đình bạn.
-          </p>
+          <p>Khám phá hàng nghìn công thức ngon, dễ nấu và lên thực đơn phù hợp cho gia đình bạn.</p>
           <form className="search" id="heroSearch" onSubmit={handleHeroSearch}>
             <input
               id="heroQuery"
@@ -254,7 +274,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
               placeholder="Tìm món ăn, nguyên liệu, công thức..."
               aria-label="Tìm món ăn"
             />
-            <button type="submit" className="hero-search-btn">
+            <button type="submit" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Search size={15} strokeWidth={2.2} aria-hidden="true" />
               Tìm món
             </button>
@@ -262,368 +282,311 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         </div>
       </section>
 
-      {/* ── Tầng 2: Lưới 2 cột 65% (Gallery ẩm thực mở) / 35% (Widget Thực đơn) ── */}
-      <div className="content-grid">
-        <div className="home-left-col">
-          <div className="section-head">
-            <div>
-              <h3>Gợi ý mâm cơm hôm nay</h3>
-              <p>Chọn lọc hài hòa giữa món mặn chính và món ăn kèm đưa cơm</p>
-            </div>
-            <button type="button" className="text-link" onClick={() => onNavigate('recipes')}>
-              Xem tất cả →
-            </button>
+      {/* ── KHU VỰC 3: BỮA CƠM HÔM NAY (Tinh giản — ưu tiên ảnh lớn & tên món) ── */}
+      <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-table-heading">
+        <div className="ed-sec-header">
+          <div>
+            <span className="ed-eyebrow">BỮA CƠM HÔM NAY · {FULL_DAYS[activeDay].toUpperCase()} ({dates[activeDay]})</span>
+            <h3 id="ed-table-heading" className="ed-h3">
+              Một bữa cơm ngon bắt đầu từ những lựa chọn giản dị.
+            </h3>
           </div>
-
-          <div className="home-filter-chips" role="tablist" aria-label="Lọc nhanh gợi ý món ăn">
-            {HOME_FILTER_CHIPS.map(chip => (
-              <button
-                key={chip.id}
-                type="button"
-                role="tab"
-                aria-selected={activeChip === chip.id}
-                className={`home-filter-chip${activeChip === chip.id ? ' active' : ''}`}
-                onClick={() => setActiveChip(chip.id)}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          {heroDish ? (
-            <div className="meal-gallery">
-              {/* Món chính nổi bật (50% trái — thẻ ảnh tràn viền) */}
-              {(() => {
-                const heroName = stripDishEmoji(heroDish.name)
-                const isHeroSaved = saved.has(heroDish.id)
-                const heroImg = sanitizeFoodImageUrl(heroDish.img, heroDish.id)
-                return (
-                  <article
-                    className="meal-hero-card"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Xem công thức ${heroName}`}
-                    onClick={() => onShowRecipe(heroDish.id)}
-                    onKeyDown={e => openOnKey(e, heroDish.id)}
-                  >
-                    <img
-                      src={heroImg}
-                      alt={heroName}
-                      onError={e => {
-                        e.currentTarget.onerror = null
-                        e.currentTarget.src = sanitizeFoodImageUrl('', heroDish.id)
-                      }}
-                    />
-                    <div className="meal-hero-scrim" aria-hidden="true" />
-                    <div className="meal-hero-top">
-                      <span className="meal-overlay-pill">{heroDish.category}</span>
-                      <button
-                        type="button"
-                        className={`heart${isHeroSaved ? ' saved' : ''}`}
-                        onClick={e => handleSaveDish(e, heroDish)}
-                        aria-label={isHeroSaved ? 'Bỏ lưu món' : 'Lưu món'}
-                      >
-                        <Heart size={15} strokeWidth={2.2} fill={isHeroSaved ? 'currentColor' : 'none'} />
-                      </button>
-                    </div>
-                    <div className="meal-hero-bottom">
-                      <span className="meal-featured-tag">Món chính gợi ý</span>
-                      <h4 title={heroName}>{heroName}</h4>
-                      <div className="meal-slim-meta meal-slim-meta--light">
-                        <span><Clock size={13} strokeWidth={2} aria-hidden="true" /> {heroDish.time} phút</span>
-                        <span aria-hidden="true">•</span>
-                        <span><Sparkles size={13} strokeWidth={2} aria-hidden="true" /> {difficultyLabel(heroDish.time)}</span>
-                        <span aria-hidden="true">•</span>
-                        <span><Flame size={13} strokeWidth={2} aria-hidden="true" /> {heroDish.cal}</span>
-                      </div>
-                    </div>
-                  </article>
-                )
-              })()}
-
-              {/* 2 Món ăn kèm xếp dọc (50% phải) */}
-              <div className="meal-side-stack">
-                {sideDishes.map(dish => {
-                  const cleanName = stripDishEmoji(dish.name)
-                  const isSaved = saved.has(dish.id)
-                  const imgSrc = sanitizeFoodImageUrl(dish.img, dish.id)
-                  return (
-                    <article
-                      key={dish.id}
-                      className="meal-side-card"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Xem công thức ${cleanName}`}
-                      onClick={() => onShowRecipe(dish.id)}
-                      onKeyDown={e => openOnKey(e, dish.id)}
-                    >
-                      <div className="meal-side-thumb">
-                        <img
-                          src={imgSrc}
-                          alt={cleanName}
-                          loading="lazy"
-                          onError={e => {
-                            e.currentTarget.onerror = null
-                            e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
-                          }}
-                        />
-                      </div>
-                      <div className="meal-side-body">
-                        <div className="meal-side-top">
-                          <span className="meal-side-cat">{dish.category}</span>
-                          <button
-                            type="button"
-                            className={`heart meal-side-heart${isSaved ? ' saved' : ''}`}
-                            onClick={e => handleSaveDish(e, dish)}
-                            aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
-                          >
-                            <Heart size={13} strokeWidth={2.2} fill={isSaved ? 'currentColor' : 'none'} />
-                          </button>
-                        </div>
-                        <h4 title={cleanName}>{cleanName}</h4>
-                        <div className="meal-slim-meta">
-                          <span><Clock size={12} strokeWidth={2} aria-hidden="true" /> {dish.time} phút</span>
-                          <span aria-hidden="true">•</span>
-                          <span>{difficultyLabel(dish.time)}</span>
-                          <span aria-hidden="true">•</span>
-                          <span>{dish.cal}</span>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="home-empty-filter">
-              <p>Chưa có món phù hợp với bộ lọc này trong danh sách gợi ý nhanh.</p>
-              <button type="button" className="text-link" onClick={() => setActiveChip('all')}>
-                Hiển thị lại tất cả →
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Cột phải (35%): Widget Thực đơn theo ngày nhận biết thời gian thực */}
-        <aside className="side-stack">
-          <div className="panel home-week-widget">
-            <div className="section-head">
-              <div>
-                <h3>Thực đơn {FULL_DAYS[activeDay]} ({dates[activeDay]})</h3>
-                <p>Chạm vào món để xem nhanh công thức</p>
-              </div>
-            </div>
-
-            <div className="week-strip" role="tablist" aria-label="Chọn ngày trong tuần">
+          <div className="ed-table-controls">
+            <div className="ed-day-pills" role="tablist" aria-label="Chọn ngày xem mâm cơm">
               {SHORT_DAYS.map((label, i) => (
                 <button
-                  key={i}
+                  key={label}
                   type="button"
                   role="tab"
                   aria-selected={activeDay === i}
-                  className={`day${activeDay === i ? ' active' : ''}`}
+                  title={`${FULL_DAYS[i]} (${dates[i]})`}
+                  className={`ed-day-pill${activeDay === i ? ' is-active' : ''}`}
                   onClick={() => setActiveDay(i)}
                 >
-                  <b>{label}</b>
-                  {dates[i]}
+                  {label}
                 </button>
               ))}
             </div>
+            <button type="button" className="ed-text-cta" onClick={() => onNavigate('plan')}>
+              Chỉnh sửa thực đơn <ArrowRight size={14} strokeWidth={2} />
+            </button>
+          </div>
+        </div>
 
-            <div className="home-week-meals">
-              {dayMeals.map(m => {
-                const cleanName = stripDishEmoji(m.dish.name)
-                const imgSrc = sanitizeFoodImageUrl(m.dish.img, m.dish.id)
+        <div className="ed-table-mosaic">
+          {todayTable.mainSlot.dish && (() => {
+            const mainDish = todayTable.mainSlot.dish
+            const cleanName = stripDishEmoji(mainDish.name)
+            const isSaved = saved.has(mainDish.id)
+            return (
+              <article
+                className="ed-table-lead"
+                role="button"
+                tabIndex={0}
+                aria-label={`Mở công thức ${cleanName}`}
+                onClick={() => onShowRecipe(mainDish.id)}
+                onKeyDown={e => openRecipeKey(e, mainDish.id)}
+              >
+                <img
+                  src={sanitizeFoodImageUrl(mainDish.img, mainDish.id)}
+                  alt={cleanName}
+                  onError={e => {
+                    e.currentTarget.onerror = null
+                    e.currentTarget.src = sanitizeFoodImageUrl('', mainDish.id)
+                  }}
+                />
+                <div className="ed-table-scrim" aria-hidden="true" />
+                <div className="ed-table-lead-top">
+                  <span className="ed-photo-tag">{todayTable.mainSlot.role}</span>
+                  <button
+                    type="button"
+                    className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
+                    onClick={e => handleSaveDish(e, mainDish)}
+                    aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
+                  >
+                    <Heart size={15} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
+                  </button>
+                </div>
+                <div className="ed-table-lead-copy">
+                  <h4>{cleanName}</h4>
+                  <span className="ed-meta-single">
+                    <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                    {mainDish.time} phút
+                  </span>
+                </div>
+              </article>
+            )
+          })()}
+
+          <div className="ed-table-side">
+            <div className="ed-table-list">
+              {todayTable.sides.map((item, idx) => {
+                const cleanName = stripDishEmoji(item.dish.name)
                 return (
-                  <div
-                    key={m.key}
+                  <article
+                    key={`${item.dish.id}-${idx}`}
+                    className="ed-table-item"
                     role="button"
                     tabIndex={0}
-                    className={`meal-row meal-row--interactive${m.isCurrent ? ' meal-row--current' : ''}${m.isPast ? ' meal-row--past' : ''}`}
-                    aria-label={`${m.label}: ${cleanName}. Bấm để xem chi tiết`}
-                    onClick={() => onShowRecipe(m.dish.id)}
-                    onKeyDown={e => openOnKey(e, m.dish.id)}
+                    aria-label={`${item.role}: ${cleanName}`}
+                    onClick={() => onShowRecipe(item.dish.id)}
+                    onKeyDown={e => openRecipeKey(e, item.dish.id)}
                   >
-                    <img
-                      src={imgSrc}
-                      alt={cleanName}
-                      onError={e => {
-                        e.currentTarget.onerror = null
-                        e.currentTarget.src = sanitizeFoodImageUrl('', m.dish.id)
-                      }}
-                    />
-                    <div className="meal-info">
-                      <div className="meal-slot-head">
-                        <small>{m.short}</small>
-                        {m.isCurrent && <span className="meal-now-tag">Bữa sắp tới</span>}
-                      </div>
-                      <strong title={cleanName}>{cleanName}</strong>
-                      {!m.isPast && (
-                        <span className="meal-time-meta">
-                          <Clock size={11} strokeWidth={2} aria-hidden="true" />
-                          {m.dish.time} phút · {m.dish.cal}
-                        </span>
-                      )}
+                    <div className="ed-table-thumb">
+                      <img
+                        src={sanitizeFoodImageUrl(item.dish.img, item.dish.id)}
+                        alt={cleanName}
+                        loading="lazy"
+                        onError={e => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = sanitizeFoodImageUrl('', item.dish.id)
+                        }}
+                      />
                     </div>
-                    <ChevronRight size={16} strokeWidth={2} className="meal-row-arrow" aria-hidden="true" />
-                  </div>
+                    <div className="ed-table-item-copy">
+                      <span className="ed-item-role">{item.role}</span>
+                      <h5>{cleanName}</h5>
+                      <span className="ed-item-meta">{item.dish.time} phút</span>
+                    </div>
+                  </article>
                 )
               })}
             </div>
 
-            <div className="week-widget-footer">
-              <div className="week-nutrition-bar">
-                <span>Tổng dinh dưỡng:</span>
-                <strong>~{totalDayKcal.toLocaleString('vi-VN')} kcal · Đủ 3 bữa</strong>
+            <div className="ed-table-foot">
+              <div className="ed-table-foot-inline">
+                <Users size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{members.length} thành viên</span>
+                {allergyList.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="ed-allergy-note">
+                      <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+                      Kiêng: {allergyList.join(', ')}
+                    </span>
+                  </>
+                )}
               </div>
-              <button
-                type="button"
-                className="week-widget-cta"
-                onClick={() => onNavigate('plan')}
-              >
-                Chỉnh sửa thực đơn →
+              <button type="button" className="ed-inline-link" onClick={() => onNavigate('family')}>
+                Khẩu vị gia đình →
               </button>
             </div>
           </div>
-        </aside>
-      </div>
+        </div>
+      </section>
 
-      {/* ── Tầng 3: Lưới 60% / 40% — Đi chợ 2 cột cô đọng & Gia đình danh sách ngang ── */}
-      <div className="lower-grid">
-        <section className="panel home-lower-panel" aria-labelledby="shopping-heading">
-          <div className="section-head">
-            <div>
-              <h3 id="shopping-heading">Danh sách đi chợ ({doneShopCount}/{totalShopCount})</h3>
-              <p>Tích nhanh nguyên liệu vừa mua ngay tại trang chủ</p>
-            </div>
-            <button type="button" className="text-link" onClick={() => onNavigate('shopping')}>
-              Mở danh sách →
-            </button>
+      {/* ── KHU VỰC 4: KHÁM PHÁ HƯƠNG VỊ & TIỆN ÍCH NHÀ BẾP ── */}
+      <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-taste-heading">
+        {/* Phần A: 3 món khám phá bất đối xứng (50% / 25% / 25%) sạch gọn */}
+        <div className="ed-sec-header ed-sec-header--rule">
+          <div>
+            <span className="ed-eyebrow">HƯƠNG VỊ CHỌN LỌC</span>
+            <h3 id="ed-taste-heading" className="ed-h3">Khám phá những hương vị mới.</h3>
           </div>
+          <button type="button" className="ed-text-cta" onClick={() => onNavigate('recipes')}>
+            Xem kho món <ArrowRight size={14} strokeWidth={2} />
+          </button>
+        </div>
 
-          {ingredients.length === 0 ? (
-            <p className="empty-state" style={{ padding: '14px 0' }}>Giỏ đi chợ đang trống.</p>
-          ) : (
-            <div className="shopping-list shopping-list--2col">
-              {displayedIngredients.map((item, i) => {
-                const isDone = checked.has(i)
-                return (
-                  <label key={i} className={`shop-item shop-item--compact${isDone ? ' is-done' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={isDone}
-                      onChange={e => checkIngredient(i, e.target.checked)}
-                    />
-                    <span className="shop-item-text" title={`${item[0]} (${item[1]})`}>
-                      {item[0]} <em className="shop-qty-inline">({item[1]})</em>
-                    </span>
-                  </label>
-                )
-              })}
-              {hiddenShopCount > 0 && (
-                <button
-                  type="button"
-                  className="shop-more-cell"
-                  onClick={() => onNavigate('shopping')}
-                >
-                  +{hiddenShopCount} món khác...
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="budget home-shop-footer">
-            <div className="home-shop-progress-wrap">
-              <div className="home-shop-progress-meta">
-                <small>Tiến độ chuẩn bị</small>
-                <strong>Đã mua {doneShopCount}/{totalShopCount} món</strong>
-              </div>
-              <div className="home-shop-bar" role="progressbar" aria-valuenow={shopPercent} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ width: `${shopPercent}%` }} />
-              </div>
-            </div>
-            <button type="button" className="primary" onClick={() => onNavigate('shopping')}>
-              Đi chợ ngay →
+        <div className="ed-taste-tabs" role="tablist" aria-label="Lọc nhanh theo hương vị">
+          {TASTE_TABS.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`ed-taste-tab${activeTab === tab.id ? ' is-active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
             </button>
-          </div>
-        </section>
+          ))}
+        </div>
 
-        <section className="panel home-lower-panel" aria-labelledby="family-heading">
-          <div className="section-head">
-            <div>
-              <h3 id="family-heading">Gia đình mình ({members.length} thành viên)</h3>
-              <p>Khẩu vị ưu tiên cho thực đơn hằng ngày</p>
-            </div>
-            <button type="button" className="text-link" onClick={() => onNavigate('family')}>
-              Quản lý →
-            </button>
-          </div>
-
-          <div className="family-compact-list">
-            {members.map(m => {
-              const likesSummary = Array.isArray(m.likes) && m.likes.length > 0
-                ? m.likes.slice(0, 2).join(', ')
-                : prefLabel(m)
-              return (
-                <div key={m.id} className="family-compact-row">
-                  <div className="avatar family-avatar-compact" aria-hidden="true">
-                    {getInitials(m.name)}
-                  </div>
-                  <div className="family-compact-identity">
-                    <strong>{m.name}</strong>
-                    <small>({m.age}t)</small>
-                  </div>
-                  <span className="family-compact-likes" title={likesSummary}>
-                    {likesSummary}
+        <div className="ed-taste-showcase">
+          {tasteDishes.map((dish, idx) => {
+            const cleanName = stripDishEmoji(dish.name)
+            const isSaved = saved.has(dish.id)
+            const isLead = idx === 0
+            return (
+              <article
+                key={dish.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Xem công thức ${cleanName}`}
+                className={`ed-showcase-item${isLead ? ' is-lead' : ''}`}
+                onClick={() => onShowRecipe(dish.id)}
+                onKeyDown={e => openRecipeKey(e, dish.id)}
+              >
+                <div className="ed-showcase-media">
+                  <img
+                    src={sanitizeFoodImageUrl(dish.img, dish.id)}
+                    alt={cleanName}
+                    loading="lazy"
+                    onError={e => {
+                      e.currentTarget.onerror = null
+                      e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={`ed-sq-heart${isSaved ? ' is-saved' : ''}`}
+                    onClick={e => handleSaveDish(e, dish)}
+                    aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
+                  >
+                    <Heart size={14} strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
+                  </button>
+                </div>
+                <div className="ed-showcase-copy">
+                  <h4>{cleanName}</h4>
+                  <span className="ed-item-meta">
+                    <Clock size={12} strokeWidth={2} aria-hidden="true" />
+                    {dish.time} phút
                   </span>
                 </div>
-              )
-            })}
-          </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
 
-          <div className="family-allergy-summary">
-            <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
-            <span>
-              {allergyList.length > 0 ? (
-                <>
-                  <strong>Dị ứng:</strong> {allergyList.join(', ')}
-                </>
-              ) : (
-                'Chưa ghi nhận dị ứng thực phẩm'
-              )}
-            </span>
+      {/* ── SECTION CUỐI: MỌI THỨ CHO CĂN BẾP CỦA BẠN (2 khối ảnh lớn cân đối) ── */}
+      <section className="ed-section ed-kitchen-showcase ed-reveal" data-reveal aria-labelledby="ed-kitchen-heading">
+        <div className="ed-sec-header ed-sec-header--rule">
+          <div>
+            <span className="ed-eyebrow">TIỆN ÍCH NHÀ BẾP</span>
+            <h3 id="ed-kitchen-heading" className="ed-h3">Mọi thứ cho căn bếp của bạn.</h3>
           </div>
-        </section>
-      </div>
+        </div>
 
-      {/* ── Footer gọn, đồng bộ ── */}
-      <footer className="footer">
+        <div className="ed-kitchen-duo">
+          {/* Nội dung 1: Đi chợ & Quản lý tủ lạnh */}
+          <article
+            className="ed-feature-block"
+            role="button"
+            tabIndex={0}
+            aria-label="Đi chợ và quản lý tủ lạnh"
+            onClick={() => onNavigate('shopping')}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onNavigate('shopping')
+              }
+            }}
+          >
+            <div className="ed-feature-media">
+              <img
+                src={kitchenFreshPhoto}
+                alt="Nguyên liệu tươi và không gian chuẩn bị trong bếp"
+                loading="lazy"
+              />
+            </div>
+            <div className="ed-feature-copy">
+              <span className="ed-feature-status">
+                {pendingShopCount > 0
+                  ? `Còn ${pendingShopCount} nguyên liệu cần mua`
+                  : `Đã chuẩn bị đủ ${totalShopCount} nguyên liệu`}
+              </span>
+              <h4>Đi chợ &amp; Quản lý tủ lạnh</h4>
+              <p>Tổng hợp thực phẩm cần mua gọn gàng và tận dụng nguyên liệu sẵn có trong căn bếp.</p>
+              <span className="ed-feature-cta">
+                Quản lý nguyên liệu <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </span>
+            </div>
+          </article>
+
+          {/* Nội dung 2: Trợ lý vào bếp */}
+          <article
+            className="ed-feature-block"
+            role="button"
+            tabIndex={0}
+            aria-label="Trợ lý vào bếp"
+            onClick={() => (upcomingDish?.id ? onShowRecipe(upcomingDish.id) : onNavigate('cook'))}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (upcomingDish?.id) onShowRecipe(upcomingDish.id)
+                else onNavigate('cook')
+              }
+            }}
+          >
+            <div className="ed-feature-media">
+              <img
+                src={cookingPrepPhoto}
+                alt="Chuẩn bị và chế biến món ăn trong gian bếp gia đình"
+                loading="lazy"
+              />
+            </div>
+            <div className="ed-feature-copy">
+              <span className="ed-feature-status">
+                {upcomingLabel}: {stripDishEmoji(upcomingDish?.name || 'Bữa ăn gia đình')}
+              </span>
+              <h4>Trợ lý vào bếp</h4>
+              <p>Hướng dẫn từng bước rõ ràng, định lượng chuẩn xác và đồng hành suốt quá trình nấu.</p>
+              <span className="ed-feature-cta">
+                Bắt đầu nấu ăn <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* ── FOOTER TỐI GIẢN ĐỒNG BỘ ── */}
+      <footer className="footer ed-footer">
         <div className="footer-brand-col">
           <BrandLogo size="preview" />
-          <div className="footer-sub">Trợ lý lập mâm cơm gia đình Việt & Đi chợ thông minh.</div>
+          <div className="footer-sub">Bữa cơm ngon, sum vầy mỗi tối · Không gian ẩm thực gia đình Việt.</div>
         </div>
         <div className="footer-links-row">
-          <button type="button" className="link-btn" onClick={() => onNavigate('recipes')}>Kho công thức</button>
+          <button type="button" className="link-btn" onClick={() => onNavigate('recipes')}>Khám phá món</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className="link-btn" onClick={() => onNavigate('plan')}>Lên thực đơn</button>
+          <button type="button" className="link-btn" onClick={() => onNavigate('plan')}>Thực đơn</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className="link-btn" onClick={() => onNavigate('guide')}>Hướng dẫn sử dụng</button>
+          <button type="button" className="link-btn" onClick={() => onNavigate('shopping')}>Đi chợ</button>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => toast('Bảo mật: Dữ liệu thực đơn & khẩu vị gia đình của bạn được bảo vệ an toàn.')}
-          >
-            Quyền riêng tư
-          </button>
+          <button type="button" className="link-btn" onClick={() => onNavigate('family')}>Gia đình</button>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => toast('Hotline hỗ trợ: 1900 8888 • Email: hotro@dailymeal.vn')}
-          >
-            Góp ý & Liên hệ
-          </button>
+          <button type="button" className="link-btn" onClick={() => onNavigate('guide')}>Hướng dẫn</button>
         </div>
       </footer>
     </section>

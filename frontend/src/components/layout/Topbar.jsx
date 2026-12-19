@@ -1,12 +1,25 @@
 /**
  * @file components/layout/Topbar.jsx
- * @description Thanh tiêu đề trên cùng (Top Header Bar) của khu vực nội dung chính.
- * Tự động đổi tiêu đề theo trang hiện hành (hoặc lời chào cá nhân hóa theo khung giờ tại Trang chủ),
- * đồng thời hiển thị Chuông thông báo & Menu cài đặt khi người dùng đã đăng nhập.
+ * @description Thanh Header ngang phong cách Eldorado Stone (Logo trái · 7 mục điều hướng ngang ở giữa ·
+ * Tìm kiếm, Thông báo & Tài khoản bên phải). Trên màn hình nhỏ, dải điều hướng tự chuyển gọn
+ * thành hàng vuốt ngang ngay dưới Logo & Tài khoản (không dùng nút hamburger).
  */
+import { useEffect, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import BrandLogo from '@/components/common/BrandLogo'
 import NotificationMenu from '@/components/layout/NotificationMenu'
 import UserMenu from '@/components/layout/UserMenu'
+
+const NAV_ITEMS = [
+  { page: 'home',     label: 'Trang chủ',       shortLabel: 'Trang chủ' },
+  { page: 'recipes',  label: 'Khám phá món ăn', shortLabel: 'Khám phá' },
+  { page: 'plan',     label: 'Lên thực đơn',    shortLabel: 'Thực đơn' },
+  { page: 'shopping', label: 'Đi chợ',          shortLabel: 'Đi chợ' },
+  { page: 'cook',     label: 'Vào bếp',         shortLabel: 'Vào bếp' },
+  { page: 'family',   label: 'Gia đình',        shortLabel: 'Gia đình' },
+  { page: 'saved',    label: 'Món đã lưu',      shortLabel: 'Đã lưu' },
+]
 
 /** Bảng tra cứu nhãn phụ (eyebrow) và tiêu đề chính (H1) tương ứng với từng mã trang. */
 const PAGE_TITLES = {
@@ -30,9 +43,6 @@ const VI_SURNAMES = new Set([
   'lương', 'trương', 'đào', 'phùng', 'mai', 'tô', 'tạ', 'cao', 'châu',
 ])
 
-/**
- * Trích xuất tên gọi thân mật từ họ tên đầy đủ (hỗ trợ cả thứ tự Việt "Phạm Tuấn" lẫn thứ tự Tây "Tuấn Nguyễn").
- */
 function getFriendlyName(fullName) {
   const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'bạn'
@@ -44,9 +54,6 @@ function getFriendlyName(fullName) {
   return last
 }
 
-/**
- * Định dạng ngày hiện tại tiếng Việt ngắn gọn.
- */
 function getTodayLabel() {
   const d = new Date()
   const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
@@ -55,12 +62,6 @@ function getTodayLabel() {
   return `${weekdays[d.getDay()]}, ${day}/${month}`
 }
 
-/**
- * Xác định lời chào theo khung giờ thực tế trong ngày (Sáng / Trưa / Chiều / Tối).
- *
- * Đầu vào: Không có.
- * Đầu ra: { eyebrow: string, text: string }
- */
 function getGreeting() {
   const h = new Date().getHours()
   if (h >= 5 && h < 11) return { eyebrow: `Chào ngày mới · ${getTodayLabel()}`, text: 'Chào buổi sáng' }
@@ -70,17 +71,36 @@ function getGreeting() {
 }
 
 /**
- * Hiển thị thanh Topbar gồm cụm tiêu đề bên trái và cụm nút tác vụ tài khoản bên phải.
- *
- * Đầu vào:
- *   props ({ activePage: string, onNavigate: (page: string) => void }): Trang đang mở và hàm điều hướng.
- * Đầu ra:
- *   JSX.Element: Phần tử `<header className="topbar">`.
+ * Hiển thị Header ngang toàn chiều rộng (Logo · 7 mục điều hướng · Tìm kiếm, Thông báo & Tài khoản)
+ * và cụm tiêu đề / lời chào ngay bên dưới Header.
  */
-export default function Topbar({ activePage, onNavigate }) {
+export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
   const { user, isAuthenticated, openAuth } = useAuth()
+  const [prevActiveQuery, setPrevActiveQuery] = useState(activeQuery)
+  const [searchText, setSearchText] = useState(activeQuery)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchInputRef = useRef(null)
 
-  // 1. Lấy tiêu đề mặc định hoặc cá nhân hóa lời chào theo khung giờ & tên thân mật tại Trang chủ
+  if (activeQuery !== prevActiveQuery) {
+    setPrevActiveQuery(activeQuery)
+    setSearchText(activeQuery)
+  }
+
+  useEffect(() => {
+    if (searchOpen && searchInputRef.current) {
+      searchInputRef.current.focus()
+    }
+  }, [searchOpen])
+
+  useEffect(() => {
+    if (!searchOpen) return undefined
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setSearchOpen(false)
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [searchOpen])
+
   let [eyebrow, title] = PAGE_TITLES[activePage] || PAGE_TITLES.home
   if (activePage === 'home') {
     const g = getGreeting()
@@ -90,26 +110,124 @@ export default function Topbar({ activePage, onNavigate }) {
     }
   }
 
-  // 2. Chỉ hiển thị Chuông thông báo & UserMenu khi đã đăng nhập; ngược lại hiện nút Đăng ký / Đăng nhập
+  function handleSearchSubmit(e) {
+    e.preventDefault()
+    onNavigate('recipes', searchText.trim())
+    setSearchOpen(false)
+  }
+
+  function handleClearSearch() {
+    setSearchText('')
+    if (activePage === 'recipes' && activeQuery) {
+      onNavigate('recipes', '')
+    }
+  }
+
   return (
-    <header className="topbar">
-      <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1 className="page-title">{title}</h1>
-      </div>
-      <div className="top-actions">
-        {isAuthenticated ? (
-          <>
-            <NotificationMenu onNavigate={onNavigate} />
-            <UserMenu onNavigate={onNavigate} />
-          </>
-        ) : (
-          <>
-            <button id="btn-open-register" className="btn-auth-outline" onClick={() => openAuth('register')}>Đăng ký</button>
-            <button id="btn-open-login" className="btn-auth-solid" onClick={() => openAuth('login')}>Đăng nhập</button>
-          </>
+    <>
+      <header className="topbar-sticky" aria-label="Điều hướng chính DailyMeal">
+        <div className="topbar-bar">
+          {/* Bên trái: Logo DailyMeal */}
+          <button
+            type="button"
+            className="topbar-brand-btn"
+            aria-label="DailyMeal — Về Trang chủ"
+            onClick={() => onNavigate('home')}
+          >
+            <BrandLogo size="preview" className="topbar-logo" />
+          </button>
+
+          {/* Ở giữa: 7 mục điều hướng ngang */}
+          <nav className="topbar-nav" aria-label="Menu điều hướng chính">
+            {NAV_ITEMS.map(item => {
+              const isActive = activePage === item.page
+              return (
+                <button
+                  key={item.page}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`topbar-nav-link${isActive ? ' is-active' : ''}`}
+                  onClick={() => onNavigate(item.page)}
+                >
+                  <span className="nav-label-full">{item.label}</span>
+                  <span className="nav-label-short">{item.shortLabel}</span>
+                </button>
+              )
+            })}
+          </nav>
+
+          {/* Bên phải: Tìm kiếm · Thông báo · Tài khoản */}
+          <div className="top-actions">
+            <button
+              type="button"
+              className={`icon-btn topbar-action-search${searchOpen ? ' is-active' : ''}`}
+              aria-label="Tìm kiếm món ăn"
+              aria-expanded={searchOpen}
+              title="Tìm kiếm món ăn"
+              onClick={() => setSearchOpen(o => !o)}
+            >
+              {searchOpen ? <X size={17} strokeWidth={2} /> : <Search size={17} strokeWidth={2} />}
+              {!searchOpen && activeQuery && <span className="dot" aria-hidden="true" />}
+            </button>
+
+            {isAuthenticated ? (
+              <>
+                <NotificationMenu onNavigate={onNavigate} />
+                <UserMenu onNavigate={onNavigate} />
+              </>
+            ) : (
+              <>
+                <button id="btn-open-register" className="btn-auth-outline" onClick={() => openAuth('register')}>Đăng ký</button>
+                <button id="btn-open-login" className="btn-auth-solid" onClick={() => openAuth('login')}>Đăng nhập</button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Thanh tìm kiếm mở rộng tinh tế ngay dưới Header bar */}
+        {searchOpen && (
+          <div className="topbar-search-drawer">
+            <form
+              className="topbar-search-form"
+              role="search"
+              aria-label="Tìm kiếm món ăn toàn trang"
+              onSubmit={handleSearchSubmit}
+            >
+              <Search size={16} strokeWidth={2} className="topbar-search-ico" aria-hidden="true" />
+              <input
+                ref={searchInputRef}
+                id="headerSearchInput"
+                type="text"
+                value={searchText}
+                onChange={e => setSearchText(e.target.value)}
+                placeholder="Bạn muốn tìm món gì hôm nay?"
+                aria-label="Bạn muốn tìm món gì hôm nay?"
+              />
+              {searchText && (
+                <button
+                  type="button"
+                  className="topbar-search-clear"
+                  aria-label="Xóa từ khóa"
+                  onClick={handleClearSearch}
+                >
+                  <X size={14} strokeWidth={2.2} />
+                </button>
+              )}
+              <button type="submit" className="topbar-search-go">
+                Tìm món
+              </button>
+            </form>
+          </div>
         )}
+      </header>
+
+      {/* Cụm lời chào / tiêu đề trang gọn gàng phía dưới Header */}
+      <div className="topbar-intro-wrap">
+        <div className={`topbar-intro${activePage === 'home' ? ' topbar-intro--home' : ''}`}>
+          <div className="eyebrow">{eyebrow}</div>
+          <h1 className="page-title">{title}</h1>
+        </div>
       </div>
-    </header>
+    </>
   )
 }
