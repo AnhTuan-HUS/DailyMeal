@@ -221,13 +221,23 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm lời chào / tiêu đề trang gọn gàng phía dưới Header */}
-      <div className="topbar-intro-wrap">
-        <div className={`topbar-intro${activePage === 'home' ? ' topbar-intro--home' : ''}`}>
-          <div className="eyebrow">{eyebrow}</div>
-          <h1 className="page-title">{title}</h1>
+      {/* Cụm breadcrumb gọn cho trang Khám phá, hoặc lời chào / tiêu đề cho các trang còn lại */}
+      {activePage === 'recipes' ? (
+        <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
+          <nav className="topbar-crumb" aria-label="Breadcrumb">
+            <button type="button" onClick={() => onNavigate('home')}>Trang chủ</button>
+            <span aria-hidden="true">/</span>
+            <span>Khám phá món ăn</span>
+          </nav>
         </div>
-      </div>
+      ) : (
+        <div className="topbar-intro-wrap">
+          <div className={`topbar-intro${activePage === 'home' ? ' topbar-intro--home' : ''}`}>
+            <div className="eyebrow">{eyebrow}</div>
+            <h1 className="page-title">{title}</h1>
+          </div>
+        </div>
+      )}
     </>
   )
 }

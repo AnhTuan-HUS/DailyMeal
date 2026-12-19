@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react'
 import heroKitchenPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import feastPhoto from '@/assets/landing-cta-feast.jpg'
+import officePhoto from '@/assets/audience-office.jpg'
 import slidePhoto2 from '@/assets/landing-hero-slide-2.jpg'
 import slidePhoto3 from '@/assets/landing-hero-slide-3.jpg'
 import slidePhoto4 from '@/assets/landing-hero-slide-4.jpg'
@@ -46,43 +48,55 @@ const INGREDIENT_GROUPS = [
     id: 'meat',
     label: 'Thịt',
     sub: 'Ba chỉ, bò, gà',
-    photo: feastPhoto,
+    photo: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+    fallbackPhoto: feastPhoto,
     keywords: ['thịt', 'ba chỉ', 'bò', 'gà', 'heo', 'lợn', 'sườn', 'chân giò', 'vịt'],
+    subIngredients: ['Thịt ba chỉ', 'Ức gà', 'Thịt bò', 'Sườn heo'],
   },
   {
     id: 'fish',
     label: 'Cá',
     sub: 'Cá hồi, cá lóc',
-    photo: slidePhoto2,
+    photo: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80',
+    fallbackPhoto: slidePhoto2,
     keywords: ['cá', 'cá hồi', 'cá thu', 'cá lóc', 'cá diêu hồng', 'cá chép', 'cá basa'],
+    subIngredients: ['Cá hồi', 'Cá lóc', 'Cá thu', 'Cá basa'],
   },
   {
     id: 'egg',
     label: 'Trứng',
     sub: 'Trứng gà, vịt, cút',
     photo: slidePhoto3,
+    fallbackPhoto: slidePhoto3,
     keywords: ['trứng', 'trứng gà', 'trứng vịt', 'trứng cút'],
+    subIngredients: ['Trứng gà', 'Trứng vịt', 'Trứng cút'],
   },
   {
     id: 'veggie',
     label: 'Rau củ',
     sub: 'Rau muống, cà chua',
     photo: bowlPhoto,
+    fallbackPhoto: bowlPhoto,
     keywords: ['rau', 'cải', 'cà chua', 'bí', 'bầu', 'mướp', 'cà rốt', 'khoai', 'nấm', 'đậu cô ve', 'dưa'],
+    subIngredients: ['Rau muống', 'Cà chua', 'Cà rốt', 'Nấm'],
   },
   {
     id: 'seafood',
     label: 'Hải sản',
     sub: 'Tôm, mực, nghêu',
     photo: slidePhoto4,
-    keywords: ['tôm', 'mực', 'cua', 'ghẹ', 'nghêu', 'sò', 'hàu', 'bạch tuộc'],
+    fallbackPhoto: slidePhoto4,
+    keywords: ['hải sản', 'tôm', 'mực', 'cua', 'ghẹ', 'nghêu', 'sò', 'hàu', 'bạch tuộc'],
+    subIngredients: ['Tôm', 'Mực', 'Nghêu', 'Cua'],
   },
   {
     id: 'legumes',
     label: 'Đậu & Hạt',
     sub: 'Đậu hũ, lạc, sen',
     photo: slidePhoto5,
-    keywords: ['đậu', 'đậu hũ', 'đậu phụ', 'lạc', 'đậu phộng', 'hạt sen', 'vừng', 'mè'],
+    fallbackPhoto: slidePhoto5,
+    keywords: ['đậu', 'đậu hũ', 'đậu phụ', 'lạc', 'đậu phộng', 'hạt sen', 'vừng', 'mè', 'hạt'],
+    subIngredients: ['Đậu phụ', 'Đậu hũ', 'Lạc', 'Hạt sen'],
   },
 ]
 
@@ -137,7 +151,7 @@ const FOOD_COLLECTIONS = [
     id: 'col-quick',
     title: 'Bữa tối nhanh gọn',
     subtitle: 'Hoàn thành nhẹ nhàng trong 15–30 phút',
-    photo: slidePhoto2,
+    photo: officePhoto,
     preset: { need: 'quick', timeRange: '15-30', methodId: 'all' },
   },
   {
@@ -234,8 +248,28 @@ function matchesAllClientFilters(dish, { selectedGroups, selectedIngredients, ti
   return true
 }
 
+function getGroupAllergyWarnings(group, members) {
+  if (!Array.isArray(members) || members.length === 0) return []
+  const warnings = []
+  members.forEach(m => {
+    if (!Array.isArray(m?.allergies)) return
+    m.allergies.forEach(rawAllergy => {
+      const a = String(rawAllergy || '').trim()
+      if (!a) return
+      const lowerA = a.toLowerCase()
+      const hit =
+        lowerA.includes(group.label.toLowerCase()) ||
+        group.keywords.some(kw => lowerA.includes(kw) || kw.includes(lowerA))
+      if (hit) {
+        warnings.push({ memberName: m.name, allergy: a })
+      }
+    })
+  })
+  return warnings
+}
+
 export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
-  const { registerDishInCache, saved, toggleSave } = useApp()
+  const { registerDishInCache, totalRecipesCount, members, saved, toggleSave } = useApp()
   const toast = useToast()
 
   const [query, setQuery] = useState(initialQuery)
@@ -284,7 +318,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
       .then(list => {
         if (active && Array.isArray(list) && list.length > 0) setApiDishTypes(list)
       })
-      .catch(() => {})
+      .catch(() => { })
 
     ingredientsApi
       .list({ page: 1, limit: 50 })
@@ -293,12 +327,40 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
           setApiIngredients(res.items.map(i => i.ingredient_name).filter(Boolean))
         }
       })
-      .catch(() => {})
+      .catch(() => { })
 
     return () => {
       active = false
     }
   }, [])
+
+  // Danh sách nguyên liệu con động theo các nhóm nguyên liệu đang chọn
+  const activeSubIngredients = useMemo(() => {
+    if (selectedGroups.length === 0) return []
+    const list = []
+    const seen = new Set()
+    selectedGroups.forEach(gid => {
+      const grp = INGREDIENT_GROUPS.find(g => g.id === gid)
+      if (!grp) return
+      grp.subIngredients.forEach(name => {
+        const lower = name.toLowerCase()
+        if (!seen.has(lower)) {
+          seen.add(lower)
+          list.push(name)
+        }
+      })
+    })
+    return list
+  }, [selectedGroups])
+
+  // Đối chiếu dị ứng từ hồ sơ gia đình theo từng nhóm nguyên liệu
+  const groupAllergiesMap = useMemo(() => {
+    const map = {}
+    INGREDIENT_GROUPS.forEach(grp => {
+      map[grp.id] = getGroupAllergyWarnings(grp, members)
+    })
+    return map
+  }, [members])
 
   const hasIngredientFilters = selectedGroups.length > 0 || selectedIngredients.length > 0
 
@@ -545,16 +607,18 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
 
   return (
     <section id="page-recipes" className="exp-page">
-      {/* ── KHU VỰC 1: HERO TINH GỌN (~225px) + THANH TÌM KIẾM TRUNG TÂM ── */}
+      {/* ── KHU VỰC 1: HERO BANNER GRADIENT ẤM + TÌM KIẾM TRUNG TÂM ── */}
       <section className="exp-hero" aria-label="Tìm kiếm và khám phá món ăn">
         <img src={heroKitchenPhoto} alt="" className="exp-hero-bg" />
         <div className="exp-hero-scrim" aria-hidden="true" />
 
-        <div className="exp-hero-card">
-          <h2>Khám phá thế giới món ngon.</h2>
+        <div className="exp-hero-content">
+          <span className="exp-hero-badge">KHO CÔNG THỨC BẾP VIỆT</span>
+          <h1>Tìm cảm hứng cho bữa cơm hôm nay</h1>
           <p>
-            Từ những nguyên liệu quen thuộc đến những hương vị mới cho bữa cơm tiếp theo.
+            Hơn {totalRecipesCount.toLocaleString('vi-VN')} công thức món ngon dễ nấu, phân loại rõ ràng theo nguyên liệu, thời gian và khẩu vị gia đình.
           </p>
+
           <form
             className="exp-hero-search"
             onSubmit={e => {
@@ -563,7 +627,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               scrollToElement('explore-results')
             }}
           >
-            <Search size={16} strokeWidth={2} className="exp-hero-search-ico" aria-hidden="true" />
+            <Search size={17} strokeWidth={2} className="exp-hero-search-ico" aria-hidden="true" />
             <input
               id="catalogSearch"
               value={query}
@@ -595,16 +659,24 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         </div>
       </section>
 
-      {/* ── KHU VỰC 2: CHỌN NGUYÊN LIỆU GỌN (~92px) ── */}
+      {/* ── KHU VỰC 2: CHỌN NGUYÊN LIỆU GỌN + SUB-CHIPS + CẢNH BÁO DỊ ỨNG GIA ĐÌNH ── */}
       <section id="explore-ingredients" className="exp-section" aria-labelledby="ing-heading">
         <div className="exp-sec-head exp-sec-head--compact">
           <div>
             <span className="exp-eyebrow">CHỌN TỪ TỦ LẠNH</span>
             <h3 id="ing-heading">Bạn đang có gì trong căn bếp?</h3>
           </div>
-          {selectedGroups.length > 0 && (
-            <button type="button" className="text-link" onClick={() => setSelectedGroups([])}>
-              Bỏ chọn tất cả ({selectedGroups.length})
+          {hasIngredientFilters && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                setSelectedGroups([])
+                setSelectedIngredients([])
+                setPage(1)
+              }}
+            >
+              Bỏ chọn tất cả ({selectedGroups.length + selectedIngredients.length})
             </button>
           )}
         </div>
@@ -612,6 +684,8 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         <div className="exp-ing-grid" role="group" aria-label="Nhóm nguyên liệu sẵn có">
           {INGREDIENT_GROUPS.map(grp => {
             const isSelected = selectedGroups.includes(grp.id)
+            const warnings = groupAllergiesMap[grp.id] || []
+            const allergyTooltip = warnings.map(w => `${w.memberName} dị ứng: ${w.allergy}`).join(' • ')
             return (
               <button
                 key={grp.id}
@@ -620,8 +694,22 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                 className={`exp-ing-tile${isSelected ? ' is-selected' : ''}`}
                 onClick={() => toggleGroup(grp.id)}
               >
-                <img src={grp.photo} alt="" loading="lazy" />
+                <img
+                  src={grp.photo}
+                  alt=""
+                  loading="lazy"
+                  onError={e => {
+                    e.currentTarget.onerror = null
+                    e.currentTarget.src = grp.fallbackPhoto
+                  }}
+                />
                 <div className="exp-ing-scrim" aria-hidden="true" />
+                {warnings.length > 0 && (
+                  <span className="exp-ing-allergy" title={allergyTooltip}>
+                    <AlertTriangle size={10} strokeWidth={2.4} aria-hidden="true" />
+                    <span>{warnings[0].allergy}</span>
+                  </span>
+                )}
                 {isSelected && (
                   <span className="exp-ing-check" aria-hidden="true">
                     <Check size={12} strokeWidth={3} />
@@ -635,6 +723,43 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             )
           })}
         </div>
+
+        {selectedGroups.length > 0 && (
+          <div className="exp-subing-bar" role="region" aria-label="Nguyên liệu chi tiết theo nhóm đã chọn">
+            <div className="exp-subing-top">
+              <span className="exp-subing-status">
+                Tìm thấy <strong>{processedResults.totalItems.toLocaleString('vi-VN')}</strong> công thức phù hợp với nguyên liệu bạn có
+              </span>
+              <button
+                type="button"
+                className="exp-clear-link"
+                onClick={() => {
+                  setSelectedGroups([])
+                  setSelectedIngredients([])
+                  setPage(1)
+                }}
+              >
+                Bỏ chọn tất cả
+              </button>
+            </div>
+            <div className="exp-subing-chips">
+              {activeSubIngredients.map(name => {
+                const isSubActive = selectedIngredients.includes(name)
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={isSubActive}
+                    className={`exp-subing-chip${isSubActive ? ' is-active' : ''}`}
+                    onClick={() => toggleIngredient(name)}
+                  >
+                    {isSubActive ? `${name} ×` : `+ ${name}`}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* ── KHU VỰC 3: KHO CÔNG THỨC — BỘ LỌC ACCORDION & LƯỚI 12 MÓN ĐỒNG NHẤT ── */}
