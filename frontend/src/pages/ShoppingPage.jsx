@@ -1,9 +1,8 @@
 /**
  * @file pages/ShoppingPage.jsx
  * @description Trang Đi chợ ("The Smart Grocery Journal – Cuốn sổ đi chợ thông minh"):
- * Bố cục tờ sổ biên tập căn giữa (max-width 980px), lọc theo nhóm thực tế, thu gọn từng nhóm,
- * liên kết món ăn thật từ Thực đơn tuần (Meal Context), tích hợp Tủ lạnh, thêm nhanh Inline/Bottom Sheet
- * và khu vực "Đã mua – X nguyên liệu" thu gọn ở cuối sổ.
+ * Bố cục tạp chí mở toàn chiều rộng trên nền kem (#f2f4ec), ảnh header toàn khung,
+ * lưới 2 cột 68%/32% (Danh sách theo nhóm bên trái + Sidebar ngữ cảnh Món ăn / Nhóm / Tủ lạnh bên phải).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -33,6 +32,53 @@ function normalizeIngText(raw) {
     .trim()
 }
 
+function parseQtyUnit(qtyRaw) {
+  const str = String(qtyRaw || '').trim()
+  const match = str.match(/^(\d+(?:[.,]\d+)?)(\s*)(.*)$/)
+  if (!match) return null
+  const num = Number(match[1].replace(',', '.'))
+  if (!Number.isFinite(num) || num <= 0) return null
+  const unit = match[3].trim()
+  return { num, space: match[2], unit, unitKey: unit.toLowerCase() }
+}
+
+function formatQtyNum(val) {
+  const rounded = Math.round(val * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
+}
+
+function mergeGroupItems(items) {
+  const merged = []
+  const byKey = new Map()
+  items.forEach(item => {
+    const parsed = parseQtyUnit(item.qty)
+    const normName = String(item.name || '').trim().toLowerCase()
+    if (parsed && parsed.unitKey && normName) {
+      const mergeKey = `${normName}__${parsed.unitKey}`
+      const existing = byKey.get(mergeKey)
+      if (existing) {
+        existing._sum += parsed.num
+        existing.qty = `${formatQtyNum(existing._sum)}${existing._space}${existing._unit}`
+        existing.indices.push(item.idx)
+        return
+      }
+      const entry = {
+        ...item,
+        qty: `${formatQtyNum(parsed.num)}${parsed.space}${parsed.unit}`,
+        indices: [item.idx],
+        _sum: parsed.num,
+        _space: parsed.space,
+        _unit: parsed.unit,
+      }
+      byKey.set(mergeKey, entry)
+      merged.push(entry)
+      return
+    }
+    merged.push({ ...item, indices: [item.idx] })
+  })
+  return merged
+}
+
 function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
   const dishById = { ...dishCache }
   if (Array.isArray(catalogDishes)) {
@@ -57,7 +103,7 @@ function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
     })
   }
 
-  return ingName => {
+  const findMealsForIngredient = ingName => {
     const target = String(ingName || '').toLowerCase().trim()
     if (target.length < 2) return []
     const matched = []
@@ -78,6 +124,8 @@ function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
     })
     return matched
   }
+
+  return { plannedDishes, findMealsForIngredient }
 }
 
 export default function ShoppingPage({ onShowRecipe, onNavigate }) {
@@ -103,6 +151,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const [fridgeOpen, setFridgeOpen] = useState(false)
   const [completedOpen, setCompletedOpen] = useState(false)
   const [activeGroupTab, setActiveGroupTab] = useState('all')
+  const [selectedDishId, setSelectedDishId] = useState(null)
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
 
   // Form thêm nguyên liệu nhanh
@@ -130,13 +179,9 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
   const nameInputRef = useRef(null)
   const suggestWrapRef = useRef(null)
+  const fridgeDrawerRef = useRef(null)
 
-  const total = ingredients.length
-  const bought = checked.size
-  const remaining = Math.max(0, total - bought)
-  const pct = total > 0 ? Math.round((bought / total) * 100) : 0
-
-  const findMealsForIngredient = useMemo(
+  const { plannedDishes, findMealsForIngredient } = useMemo(
     () => buildMealContextLookup(weekPlan, catalogDishes, dishCache),
     [weekPlan, catalogDishes, dishCache]
   )
@@ -146,20 +191,10 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     return grouped
       .map(g => ({
         ...g,
-        items: g.items.filter(item => !checked.has(item.idx)),
+        items: mergeGroupItems(g.items.filter(item => !checked.has(item.idx))),
       }))
       .filter(g => g.items.length > 0)
   }, [ingredients, checked])
-
-  const effectiveGroupTab =
-    activeGroupTab === 'all' || nonEmptyGroups.some(g => g.key === activeGroupTab)
-      ? activeGroupTab
-      : 'all'
-
-  const visibleGroups = useMemo(() => {
-    if (effectiveGroupTab === 'all') return nonEmptyGroups
-    return nonEmptyGroups.filter(g => g.key === effectiveGroupTab)
-  }, [nonEmptyGroups, effectiveGroupTab])
 
   const completedItems = useMemo(() => {
     const list = []
@@ -170,8 +205,80 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
         list.push({ name: item[0], qty: item[1], groupLabel, idx })
       }
     })
-    return list
+    return mergeGroupItems(list)
   }, [ingredients, checked])
+
+  const remaining = useMemo(
+    () => nonEmptyGroups.reduce((sum, g) => sum + g.items.length, 0),
+    [nonEmptyGroups]
+  )
+  const bought = completedItems.length
+  const total = remaining + bought
+  const pct = total > 0 ? Math.round((bought / total) * 100) : 0
+
+  // Thống kê các món ăn trong thực đơn gắn với nguyên liệu đang đi chợ
+  const menuDishesSummary = useMemo(() => {
+    const counts = new Map()
+    nonEmptyGroups.forEach(g => {
+      g.items.forEach(item => {
+        const refs = findMealsForIngredient(item.name)
+        refs.forEach(dish => {
+          const cur = counts.get(dish.id) || { id: dish.id, name: dish.name, needCount: 0 }
+          cur.needCount += 1
+          counts.set(dish.id, cur)
+        })
+      })
+    })
+    if (counts.size > 0) {
+      return Array.from(counts.values()).sort((a, b) => b.needCount - a.needCount)
+    }
+    return plannedDishes.slice(0, 5).map(d => ({
+      id: d.id,
+      name: stripDishEmoji(d.name),
+      needCount: 0,
+    }))
+  }, [nonEmptyGroups, findMealsForIngredient, plannedDishes])
+
+  const activeDishFilter = useMemo(
+    () => (selectedDishId ? menuDishesSummary.find(d => d.id === selectedDishId) || null : null),
+    [selectedDishId, menuDishesSummary]
+  )
+
+  const effectiveGroupTab =
+    activeGroupTab === 'all' || nonEmptyGroups.some(g => g.key === activeGroupTab)
+      ? activeGroupTab
+      : 'all'
+
+  const visibleGroups = useMemo(() => {
+    const base =
+      effectiveGroupTab === 'all'
+        ? nonEmptyGroups
+        : nonEmptyGroups.filter(g => g.key === effectiveGroupTab)
+    if (!activeDishFilter) return base
+    return base
+      .map(g => ({
+        ...g,
+        items: g.items.filter(item =>
+          findMealsForIngredient(item.name).some(ref => ref.id === activeDishFilter.id)
+        ),
+      }))
+      .filter(g => g.items.length > 0)
+  }, [nonEmptyGroups, effectiveGroupTab, activeDishFilter, findMealsForIngredient])
+
+  // Đối chiếu nhanh tủ lạnh với danh sách cần mua
+  const fridgeMatches = useMemo(() => {
+    if (!fridgeItems.length) return []
+    const lowerFridge = fridgeItems.map(f => ({ raw: f, norm: f.toLowerCase().trim() }))
+    const matched = []
+    ingredients.forEach(it => {
+      const ingName = String(it[0] || '').trim()
+      const lowerIng = ingName.toLowerCase()
+      if (lowerFridge.some(f => f.norm && (lowerIng.includes(f.norm) || f.norm.includes(lowerIng)))) {
+        if (!matched.includes(ingName)) matched.push(ingName)
+      }
+    })
+    return matched
+  }, [fridgeItems, ingredients])
 
   // Gợi ý Autocomplete từ API `/api/v1/ingredients`
   useEffect(() => {
@@ -284,17 +391,49 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     setConfirmDeleteIdx(null)
   }
 
-  function saveEditQty(idx, name) {
+  function saveEditQty(item) {
     const clean = editingQty.trim() || '1 phần'
-    updateIngredient(idx, { qty: clean, marketStall: editingGroup })
+    updateIngredient(item.idx, { qty: clean, marketStall: editingGroup })
+    const extras = (item.indices || []).slice(1).sort((a, b) => b - a)
+    extras.forEach(extraIdx => removeIngredient(extraIdx))
     setEditingIdx(null)
-    toast(`Đã cập nhật "${name}" (${clean})`)
+    toast(`Đã cập nhật "${item.name}" (${clean})`)
   }
 
   function handleConfirmDelete(item) {
-    removeIngredient(item.idx)
+    const toDelete = [...(item.indices || [item.idx])].sort((a, b) => b - a)
+    toDelete.forEach(targetIdx => removeIngredient(targetIdx))
     setConfirmDeleteIdx(null)
     toast(`Đã xóa "${item.name}" khỏi sổ đi chợ`)
+  }
+
+  function handleToggleCheckGroupItem(item, checkedVal) {
+    const targets = item.indices && item.indices.length > 0 ? item.indices : [item.idx]
+    targets.forEach(targetIdx => checkIngredient(targetIdx, checkedVal))
+  }
+
+  function jumpToGroup(groupKey) {
+    setSelectedDishId(null)
+    setActiveGroupTab('all')
+    setCollapsedGroups(prev => {
+      if (!prev.has(groupKey)) return prev
+      const next = new Set(prev)
+      next.delete(groupKey)
+      return next
+    })
+    requestAnimationFrame(() => {
+      document.getElementById(`sj-group-${groupKey}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    })
+  }
+
+  function openFridgeQuick() {
+    setFridgeOpen(true)
+    requestAnimationFrame(() => {
+      fridgeDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    })
   }
 
   function handleClearDone() {
@@ -324,10 +463,18 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-shopping" className="sj-page">
-      {/* A. ĐẦU TRANG EDITORIAL + TIẾN ĐỘ MUA SẮM */}
+      {/* A. ĐẦU TRANG EDITORIAL TOÀN KHUNG + TIẾN ĐỘ MUA SẮM */}
       <header className="sj-intro">
+        <img
+          src={kitchenFreshPhoto}
+          alt="Rau củ và nguyên liệu tươi chuẩn bị bữa cơm Việt"
+          className="sj-intro-bg"
+          loading="eager"
+        />
+        <div className="sj-intro-scrim" aria-hidden="true" />
+
         <div className="sj-intro-copy">
-          <span className="sj-eyebrow">THE SMART GROCERY JOURNAL</span>
+          <span className="sj-eyebrow">SỔ TAY ĐI CHỢ • MÂM CƠM GIA ĐÌNH</span>
           <h1 className="sj-title">Đi chợ thôi!</h1>
           <p className="sj-lead">
             Mọi nguyên liệu cho những bữa cơm ngon đều bắt đầu từ đây.
@@ -353,17 +500,9 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
             </div>
           </div>
         </div>
-
-        <div className="sj-intro-photo" aria-hidden="true">
-          <img
-            src={kitchenFreshPhoto}
-            alt="Rau củ và nguyên liệu tươi chuẩn bị bữa cơm Việt"
-            loading="eager"
-          />
-        </div>
       </header>
 
-      {/* B. TỜ SỔ ĐI CHỢ CHÍNH (1 Khối trung tâm, max-width 980px) */}
+      {/* B. KHU VỰC ĐI CHỢ MỞ TOÀN CHIỀU RỘNG */}
       <div className="sj-journal">
         {/* Thanh điều khiển gắn liền mép trên Tờ Sổ (Sticky trên Mobile) */}
         <div className="sj-toolbar">
@@ -410,7 +549,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
               <button
                 type="button"
-                className="sj-btn-primary"
+                className="sj-btn-accent"
                 onClick={() => setAddOpen(o => !o)}
                 aria-expanded={addOpen}
               >
@@ -423,7 +562,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
         {/* Ngăn Tủ lạnh (Mở khi cần) */}
         {fridgeOpen && (
-          <div className="sj-drawer">
+          <div className="sj-drawer" ref={fridgeDrawerRef}>
             <div className="sj-drawer-head">
               <div>
                 <strong>Tủ lạnh có sẵn</strong>
@@ -618,227 +757,384 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
             </div>
           </div>
         ) : (
-          <div className="sj-body">
-            {visibleGroups.length === 0 ? (
-              <div className="sj-all-done">
-                <p>Mọi nguyên liệu cần thiết đã được chọn mua xong.</p>
-              </div>
-            ) : (
-              <div className="sj-groups">
-                {visibleGroups.map(group => {
-                  const isCollapsed = collapsedGroups.has(group.key)
-                  return (
-                    <section key={group.key} className="sj-group" aria-labelledby={`sj-g-${group.key}`}>
+          <div className="sj-layout">
+            {/* CỘT TRÁI (68%): DANH SÁCH NGUYÊN LIỆU MỞ + ĐÃ MUA */}
+            <div className="sj-main-col">
+              {activeDishFilter && (
+                <div className="sj-active-dish-bar">
+                  <span>
+                    Đang lọc nguyên liệu cho món <strong>{activeDishFilter.name}</strong>
+                  </span>
+                  <div className="sj-active-dish-actions">
+                    {onShowRecipe && (
                       <button
                         type="button"
-                        className="sj-group-head"
-                        onClick={() => toggleGroupCollapse(group.key)}
-                        aria-expanded={!isCollapsed}
+                        className="sj-active-dish-recipe"
+                        onClick={() => onShowRecipe(activeDishFilter.id)}
                       >
-                        <span className="sj-group-title-wrap">
-                          {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                          <h2 id={`sj-g-${group.key}`}>{group.label}</h2>
-                        </span>
-                        <span className="sj-group-count">{group.items.length} món</span>
+                        Xem công thức
                       </button>
-
-                      {!isCollapsed && (
-                        <ul className="sj-rows">
-                          {group.items.map(item => {
-                            const mealRefs = findMealsForIngredient(item.name)
-                            const isEditing = editingIdx === item.idx
-                            const isConfirmDel = confirmDeleteIdx === item.idx
-                            return (
-                              <li key={item.idx} className="sj-row">
-                                <div className="sj-row-left">
-                                  <button
-                                    type="button"
-                                    className="sj-check-hit"
-                                    onClick={() => checkIngredient(item.idx, true)}
-                                    aria-label={`Đánh dấu đã mua ${item.name}`}
-                                  >
-                                    <span className="sj-circle" aria-hidden="true" />
-                                    <span className="sj-item-name">{item.name}</span>
-                                  </button>
-
-                                  {mealRefs.length > 0 && (
-                                    <div className="sj-meal-context">
-                                      <span>Phục vụ:</span>
-                                      {mealRefs.slice(0, 2).map((dish, mIdx) => (
-                                        <span key={dish.id}>
-                                          {mIdx > 0 && ', '}
-                                          {onShowRecipe ? (
-                                            <button
-                                              type="button"
-                                              className="sj-meal-link"
-                                              onClick={() => onShowRecipe(dish.id)}
-                                            >
-                                              {dish.name}
-                                            </button>
-                                          ) : (
-                                            dish.name
-                                          )}
-                                        </span>
-                                      ))}
-                                      {mealRefs.length > 2 && <span> +{mealRefs.length - 2} món</span>}
-                                    </div>
-                                  )}
-                                </div>
-
-                                <div className="sj-row-right">
-                                  {isEditing ? (
-                                    <form
-                                      className="sj-qty-edit"
-                                      onSubmit={e => {
-                                        e.preventDefault()
-                                        saveEditQty(item.idx, item.name)
-                                      }}
-                                    >
-                                      <input
-                                        type="text"
-                                        autoFocus
-                                        value={editingQty}
-                                        onChange={e => setEditingQty(e.target.value)}
-                                        onKeyDown={e => {
-                                          if (e.key === 'Escape') setEditingIdx(null)
-                                        }}
-                                        aria-label={`Sửa số lượng ${item.name}`}
-                                      />
-                                      <select
-                                        value={editingGroup}
-                                        onChange={e => setEditingGroup(e.target.value)}
-                                        aria-label={`Đổi nhóm ${item.name}`}
-                                      >
-                                        {GROCERY_GROUPS.map(g => (
-                                          <option key={g.key} value={g.key}>{g.label}</option>
-                                        ))}
-                                      </select>
-                                      <button type="submit" className="sj-qty-save">Lưu</button>
-                                      <button
-                                        type="button"
-                                        className="sj-qty-cancel"
-                                        onClick={() => setEditingIdx(null)}
-                                      >
-                                        Hủy
-                                      </button>
-                                    </form>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="sj-qty-btn"
-                                      onClick={() => startEditQty(item)}
-                                      title="Bấm để sửa số lượng hoặc nhóm"
-                                    >
-                                      {item.qty}
-                                    </button>
-                                  )}
-
-                                  {isConfirmDel ? (
-                                    <div className="sj-confirm-del">
-                                      <button
-                                        type="button"
-                                        className="sj-del-yes"
-                                        onClick={() => handleConfirmDelete(item)}
-                                      >
-                                        Xóa?
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="sj-del-no"
-                                        onClick={() => setConfirmDeleteIdx(null)}
-                                      >
-                                        Hủy
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="sj-del-btn"
-                                      onClick={() => {
-                                        setConfirmDeleteIdx(item.idx)
-                                        setEditingIdx(null)
-                                      }}
-                                      aria-label={`Xóa ${item.name}`}
-                                      title="Xóa nguyên liệu"
-                                    >
-                                      <Trash2 size={15} strokeWidth={1.8} />
-                                    </button>
-                                  )}
-                                </div>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
-                    </section>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* F. COMPLETED ITEMS ("Đã mua – X nguyên liệu") */}
-            {completedItems.length > 0 && (
-              <section className="sj-completed" aria-label="Nguyên liệu đã mua">
-                <div className="sj-completed-head">
-                  <button
-                    type="button"
-                    className="sj-completed-toggle"
-                    onClick={() => setCompletedOpen(o => !o)}
-                    aria-expanded={completedOpen}
-                  >
-                    {completedOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
-                    <span>Đã mua – {completedItems.length} nguyên liệu</span>
-                  </button>
-
-                  {confirmClearDone ? (
-                    <div className="sj-confirm-del">
-                      <button type="button" className="sj-del-yes" onClick={handleClearDone}>
-                        Xác nhận xóa
-                      </button>
-                      <button
-                        type="button"
-                        className="sj-del-no"
-                        onClick={() => setConfirmClearDone(false)}
-                      >
-                        Hủy
-                      </button>
-                    </div>
-                  ) : (
+                    )}
                     <button
                       type="button"
-                      className="sj-clear-done"
-                      onClick={() => setConfirmClearDone(true)}
+                      className="sj-active-dish-clear"
+                      onClick={() => setSelectedDishId(null)}
                     >
-                      Xóa đã mua
+                      Hiện tất cả
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {visibleGroups.length === 0 ? (
+                <div className="sj-all-done">
+                  <p>
+                    {activeDishFilter
+                      ? `Không còn nguyên liệu chưa mua cho món "${activeDishFilter.name}".`
+                      : 'Mọi nguyên liệu cần thiết đã được chọn mua xong.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="sj-groups">
+                  {visibleGroups.map(group => {
+                    const isCollapsed = collapsedGroups.has(group.key)
+                    return (
+                      <section
+                        key={group.key}
+                        id={`sj-group-${group.key}`}
+                        className="sj-group"
+                        aria-labelledby={`sj-g-${group.key}`}
+                      >
+                        <button
+                          type="button"
+                          className="sj-group-head"
+                          onClick={() => toggleGroupCollapse(group.key)}
+                          aria-expanded={!isCollapsed}
+                        >
+                          <span className="sj-group-title-wrap">
+                            {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                            <h2 id={`sj-g-${group.key}`}>{group.label}</h2>
+                          </span>
+                          <span className="sj-group-count">{group.items.length} món</span>
+                        </button>
+
+                        {!isCollapsed && (
+                          <ul className="sj-rows">
+                            {group.items.map(item => {
+                              const mealRefs = findMealsForIngredient(item.name)
+                              const isEditing = editingIdx === item.idx
+                              const isConfirmDel = confirmDeleteIdx === item.idx
+                              return (
+                                <li key={item.idx} className="sj-row">
+                                  <div className="sj-row-left">
+                                    <button
+                                      type="button"
+                                      className="sj-check-hit"
+                                      onClick={() => handleToggleCheckGroupItem(item, true)}
+                                      aria-label={`Đánh dấu đã mua ${item.name}`}
+                                    >
+                                      <span className="sj-circle" aria-hidden="true" />
+                                      <span className="sj-item-name">{item.name}</span>
+                                    </button>
+
+                                    {mealRefs.length > 0 && (
+                                      <div className="sj-meal-context">
+                                        <span>Phục vụ:</span>
+                                        {mealRefs.slice(0, 2).map((dish, mIdx) => (
+                                          <span key={dish.id}>
+                                            {mIdx > 0 && ', '}
+                                            {onShowRecipe ? (
+                                              <button
+                                                type="button"
+                                                className="sj-meal-link"
+                                                onClick={() => onShowRecipe(dish.id)}
+                                              >
+                                                {dish.name}
+                                              </button>
+                                            ) : (
+                                              dish.name
+                                            )}
+                                          </span>
+                                        ))}
+                                        {mealRefs.length > 2 && <span> +{mealRefs.length - 2} món</span>}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="sj-row-right">
+                                    {isEditing ? (
+                                      <form
+                                        className="sj-qty-edit"
+                                        onSubmit={e => {
+                                          e.preventDefault()
+                                          saveEditQty(item)
+                                        }}
+                                      >
+                                        <input
+                                          type="text"
+                                          autoFocus
+                                          value={editingQty}
+                                          onChange={e => setEditingQty(e.target.value)}
+                                          onKeyDown={e => {
+                                            if (e.key === 'Escape') setEditingIdx(null)
+                                          }}
+                                          aria-label={`Sửa số lượng ${item.name}`}
+                                        />
+                                        <select
+                                          value={editingGroup}
+                                          onChange={e => setEditingGroup(e.target.value)}
+                                          aria-label={`Đổi nhóm ${item.name}`}
+                                        >
+                                          {GROCERY_GROUPS.map(g => (
+                                            <option key={g.key} value={g.key}>{g.label}</option>
+                                          ))}
+                                        </select>
+                                        <button type="submit" className="sj-qty-save">Lưu</button>
+                                        <button
+                                          type="button"
+                                          className="sj-qty-cancel"
+                                          onClick={() => setEditingIdx(null)}
+                                        >
+                                          Hủy
+                                        </button>
+                                      </form>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="sj-qty-btn"
+                                        onClick={() => startEditQty(item)}
+                                        title="Bấm để sửa số lượng hoặc nhóm"
+                                      >
+                                        {item.qty}
+                                      </button>
+                                    )}
+
+                                    {isConfirmDel ? (
+                                      <div className="sj-confirm-del">
+                                        <button
+                                          type="button"
+                                          className="sj-del-yes"
+                                          onClick={() => handleConfirmDelete(item)}
+                                        >
+                                          Xóa?
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="sj-del-no"
+                                          onClick={() => setConfirmDeleteIdx(null)}
+                                        >
+                                          Hủy
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="sj-del-btn"
+                                        onClick={() => {
+                                          setConfirmDeleteIdx(item.idx)
+                                          setEditingIdx(null)
+                                        }}
+                                        aria-label={`Xóa ${item.name}`}
+                                        title="Xóa nguyên liệu"
+                                      >
+                                        <Trash2 size={15} strokeWidth={1.8} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </section>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* F. COMPLETED ITEMS ("Đã mua – X nguyên liệu") */}
+              {completedItems.length > 0 && (
+                <section className="sj-completed" aria-label="Nguyên liệu đã mua">
+                  <div className="sj-completed-head">
+                    <button
+                      type="button"
+                      className="sj-completed-toggle"
+                      onClick={() => setCompletedOpen(o => !o)}
+                      aria-expanded={completedOpen}
+                    >
+                      {completedOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                      <span>Đã mua – {completedItems.length} nguyên liệu</span>
+                    </button>
+
+                    {confirmClearDone ? (
+                      <div className="sj-confirm-del">
+                        <button type="button" className="sj-del-yes" onClick={handleClearDone}>
+                          Xác nhận xóa
+                        </button>
+                        <button
+                          type="button"
+                          className="sj-del-no"
+                          onClick={() => setConfirmClearDone(false)}
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="sj-clear-done"
+                        onClick={() => setConfirmClearDone(true)}
+                      >
+                        Xóa đã mua
+                      </button>
+                    )}
+                  </div>
+
+                  {completedOpen && (
+                    <ul className="sj-rows sj-rows--done">
+                      {completedItems.map(item => (
+                        <li key={item.idx} className="sj-row is-done">
+                          <button
+                            type="button"
+                            className="sj-check-hit"
+                            onClick={() => handleToggleCheckGroupItem(item, false)}
+                            aria-label={`Bỏ đánh dấu đã mua ${item.name}`}
+                          >
+                            <span className="sj-circle is-checked" aria-hidden="true">
+                              <Check size={12} strokeWidth={2.6} />
+                            </span>
+                            <span className="sj-done-copy">
+                              <strong className="sj-item-name">{item.name}</strong>
+                              <small>{item.groupLabel}</small>
+                            </span>
+                          </button>
+                          <span className="sj-done-qty">{item.qty}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </div>
+
+            {/* CỘT PHẢI (32%, STICKY): NGỮ CẢNH HỖ TRỢ ĐI CHỢ */}
+            <aside className="sj-side-col" aria-label="Thông tin hỗ trợ đi chợ">
+              <div className="sj-side-panel">
+                {/* Khối 1: Món ăn trong thực đơn */}
+                <div className="sj-side-block">
+                  <div className="sj-side-head">
+                    <h3>Món ăn trong thực đơn</h3>
+                    {menuDishesSummary.length > 0 && (
+                      <span>{menuDishesSummary.length} món</span>
+                    )}
+                  </div>
+
+                  {menuDishesSummary.length > 0 ? (
+                    <ul className="sj-side-list">
+                      {menuDishesSummary.slice(0, 6).map(dish => {
+                        const isActive = selectedDishId === dish.id
+                        return (
+                          <li key={dish.id}>
+                            <button
+                              type="button"
+                              className={`sj-side-dish-btn${isActive ? ' is-active' : ''}`}
+                              onClick={() =>
+                                setSelectedDishId(cur => (cur === dish.id ? null : dish.id))
+                              }
+                            >
+                              <span className="sj-side-dish-name">{dish.name}</span>
+                              {dish.needCount > 0 && (
+                                <span className="sj-side-count">{dish.needCount} món</span>
+                              )}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="sj-side-empty">
+                      <p>Chưa có món ăn nào từ thực đơn tuần gắn với danh sách.</p>
+                      {onNavigate && (
+                        <button
+                          type="button"
+                          className="sj-side-link"
+                          onClick={() => onNavigate('plan')}
+                        >
+                          Mở Lên thực đơn
+                          <ArrowRight size={13} strokeWidth={2} />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 
-                {completedOpen && (
-                  <ul className="sj-rows sj-rows--done">
-                    {completedItems.map(item => (
-                      <li key={item.idx} className="sj-row is-done">
-                        <button
-                          type="button"
-                          className="sj-check-hit"
-                          onClick={() => checkIngredient(item.idx, false)}
-                          aria-label={`Bỏ đánh dấu đã mua ${item.name}`}
-                        >
-                          <span className="sj-circle is-checked" aria-hidden="true">
-                            <Check size={12} strokeWidth={2.6} />
-                          </span>
-                          <span className="sj-done-copy">
-                            <strong className="sj-item-name">{item.name}</strong>
-                            <small>{item.groupLabel}</small>
-                          </span>
-                        </button>
-                        <span className="sj-done-qty">{item.qty}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
+                {/* Khối 2: Đi nhanh theo nhóm */}
+                <div className="sj-side-block">
+                  <div className="sj-side-head">
+                    <h3>Đi nhanh theo nhóm</h3>
+                    {remaining > 0 && <span>Còn {remaining}</span>}
+                  </div>
+
+                  {nonEmptyGroups.length > 0 ? (
+                    <ul className="sj-side-list">
+                      {nonEmptyGroups.map(g => (
+                        <li key={g.key}>
+                          <button
+                            type="button"
+                            className="sj-side-jump-btn"
+                            onClick={() => jumpToGroup(g.key)}
+                          >
+                            <span>{g.label}</span>
+                            <span className="sj-side-count">{g.items.length}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="sj-side-note">Đã chọn mua đủ tất cả các nhóm.</p>
+                  )}
+                </div>
+
+                {/* Khối 3: Kiểm tra tủ lạnh */}
+                <div className="sj-side-block">
+                  <div className="sj-side-head">
+                    <h3>Kiểm tra tủ lạnh</h3>
+                    <span>{fridgeItems.length} sẵn có</span>
+                  </div>
+
+                  {fridgeItems.length > 0 ? (
+                    <>
+                      <p className="sj-side-note">
+                        {fridgeMatches.length > 0
+                          ? `Có ${fridgeMatches.length} nguyên liệu trùng với sổ đi chợ.`
+                          : 'Các nguyên liệu có sẵn sẽ được đối chiếu khi thêm thực đơn.'}
+                      </p>
+                      <div className="sj-side-chips">
+                        {fridgeItems.slice(0, 6).map(fi => (
+                          <span key={fi} className="sj-side-chip">{fi}</span>
+                        ))}
+                        {fridgeItems.length > 6 && (
+                          <span className="sj-side-chip">+{fridgeItems.length - 6}</span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="sj-side-note">
+                      Chưa ghi nhận đồ sẵn ở nhà. Đánh dấu trước để tránh mua trùng.
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    className="sj-side-link"
+                    onClick={openFridgeQuick}
+                  >
+                    <Refrigerator size={14} strokeWidth={2} />
+                    <span>{fridgeOpen ? 'Đang mở ngăn tủ lạnh' : 'Cập nhật tủ lạnh'}</span>
+                  </button>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
       </div>
