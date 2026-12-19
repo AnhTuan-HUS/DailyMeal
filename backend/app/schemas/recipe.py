@@ -20,13 +20,7 @@ def _validate_http_url(value: Optional[str]) -> Optional[str]:
     return cleaned
 
 
-class DishTypeOut(BaseModel):
-    """Dữ liệu đầu ra hiển thị thông tin loại món ăn."""
-
-    dish_type_id: int
-    dish_type_name: str
-
-    model_config = ConfigDict(from_attributes=True)
+from app.schemas.dish_type import DishTypeOut
 
 
 class CookingMethodOut(BaseModel):
