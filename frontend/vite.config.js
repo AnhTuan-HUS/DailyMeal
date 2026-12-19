@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
       host: true,
       proxy: {
         '/api': { target: backend, changeOrigin: true },
+        '/health': { target: backend, changeOrigin: true },
       },
     },
     preview: { port: 13000, host: true },

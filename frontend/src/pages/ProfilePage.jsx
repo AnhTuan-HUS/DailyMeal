@@ -24,12 +24,13 @@ export default function ProfilePage({ onNavigate }) {
   const fileInputRef = useRef(null)
 
   const [name, setName] = useState(user.fullName)
+  const [avatarUrlInput, setAvatarUrlInput] = useState(user.avatarUrl || '')
   const [pw, setPw] = useState({ oldPassword: '', newPassword: '', confirm: '' })
   const [showPw, setShowPw] = useState({ old: false, new: false, confirm: false })
   const [loadingProfile, setLoadingProfile] = useState(false)
   const [loadingAvatar, setLoadingAvatar] = useState(false)
   const [loadingPw, setLoadingPw] = useState(false)
-  const [err, setErr] = useState({ profile: '', oldPassword: '', newPassword: '', confirm: '', pwForm: '' })
+  const [err, setErr] = useState({ profile: '', avatarUrl: '', oldPassword: '', newPassword: '', confirm: '', pwForm: '' })
   const [showForgotModal, setShowForgotModal] = useState(false)
 
   function triggerAvatarUpload() {
@@ -54,11 +55,17 @@ export default function ProfilePage({ onNavigate }) {
 
     setLoadingAvatar(true)
     try {
-      await authApi.uploadAvatar(file)
+      const updated = await authApi.uploadAvatar(file)
+      if (updated?.avatarUrl) setAvatarUrlInput(updated.avatarUrl)
       await refreshUser()
       toast('Đã cập nhật ảnh đại diện thành công!')
     } catch (ex) {
-      toast(ex.message || 'Không thể tải ảnh đại diện lên máy chủ')
+      const msg = ex.message || ''
+      if (msg.includes('http://') || msg.includes('https://')) {
+        toast('Máy chủ hiện yêu cầu đường dẫn ảnh http/https — bạn có thể dán URL ảnh ở ô bên dưới!')
+      } else {
+        toast(msg || 'Không thể tải ảnh đại diện lên máy chủ')
+      }
     } finally {
       setLoadingAvatar(false)
       e.target.value = ''
@@ -68,16 +75,30 @@ export default function ProfilePage({ onNavigate }) {
   async function saveProfile(e) {
     e.preventDefault()
     const cleanedName = name.trim()
+    const cleanedAvatar = avatarUrlInput.trim()
+
     if (!cleanedName || cleanedName.length < 2) {
       setErr(x => ({ ...x, profile: 'Họ và tên phải có ít nhất 2 ký tự (không tính khoảng trắng)' }))
       return
     }
+    if (cleanedAvatar && !/^https?:\/\/\S+$/i.test(cleanedAvatar)) {
+      setErr(x => ({ ...x, avatarUrl: 'Đường dẫn ảnh đại diện phải bắt đầu bằng http:// hoặc https://' }))
+      return
+    }
+
     setLoadingProfile(true)
     try {
-      await authApi.updateProfile(user.id, { fullName: cleanedName })
+      const payload = { fullName: cleanedName }
+      if (cleanedAvatar) {
+        payload.avatarUrl = cleanedAvatar
+      } else if (user.avatarUrl && !cleanedAvatar) {
+        payload.avatarUrl = null
+      }
+      await authApi.updateProfile(user.id, payload)
       setName(cleanedName)
+      setAvatarUrlInput(cleanedAvatar)
       await refreshUser()
-      setErr(x => ({ ...x, profile: '' }))
+      setErr(x => ({ ...x, profile: '', avatarUrl: '' }))
       toast('Đã cập nhật thông tin cá nhân thành công!')
     } catch (ex) {
       setErr(x => ({ ...x, profile: ex.message || 'Không thể cập nhật hồ sơ' }))
@@ -253,6 +274,26 @@ export default function ProfilePage({ onNavigate }) {
                 <span className="pf-field-error" role="alert">{err.profile}</span>
               ) : (
                 <span className="pf-hint">Hiển thị trên thanh điều hướng và trong không gian gia đình.</span>
+              )}
+            </div>
+
+            <div className="pf-field">
+              <label htmlFor="pf-avatar-url">Đường dẫn ảnh đại diện (URL tùy chọn)</label>
+              <input
+                id="pf-avatar-url"
+                type="url"
+                className={err.avatarUrl ? 'is-invalid' : ''}
+                value={avatarUrlInput}
+                onChange={e => {
+                  setAvatarUrlInput(e.target.value)
+                  if (err.avatarUrl) setErr(x => ({ ...x, avatarUrl: '' }))
+                }}
+                placeholder="https://example.com/avatar.jpg"
+              />
+              {err.avatarUrl ? (
+                <span className="pf-field-error" role="alert">{err.avatarUrl}</span>
+              ) : (
+                <span className="pf-hint">Hỗ trợ cập nhật trực tiếp ảnh đại diện qua liên kết http:// hoặc https://.</span>
               )}
             </div>
 

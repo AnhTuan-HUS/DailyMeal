@@ -8,6 +8,7 @@
  * không lưu mật khẩu hay sinh mã OTP mock ở phía trình duyệt.
  */
 import { http, getAccessToken, setAccessToken, setRefreshToken } from './http'
+import { permissionsApi, rolesApi, userRolesApi } from './rbacApi'
 
 /** Khóa cache thông tin hiển thị cơ bản (công khai, không nhạy cảm) của phiên JWT hiện tại. */
 const USER_CACHE_KEY = 'dm_user_cache'
@@ -431,64 +432,41 @@ export const authApi = {
     return true
   },
 
-  // ---------- Quản trị RBAC (Kết nối trực tiếp /api/v1/permissions, /roles, /users) ----------
+  // ---------- Quản trị RBAC (Ủy quyền qua services/rbacApi.js chuẩn schema Backend) ----------
 
-  async listPermissions() {
-    const data = await http('/permissions')
-    const list = Array.isArray(data) ? data : data?.items || []
+  async listPermissions(options) {
+    const list = await permissionsApi.list(options)
     return list.map(p => ({
-      id: p.permission_id ?? p.id,
-      name: p.permission_name || p.name,
+      id: p.permission_id,
+      permission_id: p.permission_id,
+      name: p.permission_name,
+      permission_name: p.permission_name,
       description: p.description || '',
+      is_active: p.is_active,
     }))
   },
 
-  async createPermission({ name, description }) {
-    const n = (name || '').trim()
-    if (!n) throw new Error('Vui lòng nhập mã quyền hạn')
-    await http('/permissions', {
-      method: 'POST',
-      body: { permission_name: n, description: (description || '').trim() },
+  async createPermission({ name, permission_name, description }) {
+    return permissionsApi.create({
+      permission_name: permission_name ?? name,
+      description,
     })
   },
 
-  async listRoles() {
-    const data = await http('/roles')
-    const list = Array.isArray(data) ? data : data?.items || []
-    const map = { GENERAL_USER: [], CONTENT_EDITOR: [], ADMIN: [] }
-    list.forEach(r => {
-      if (r?.role_name) {
-        map[r.role_name] = Array.isArray(r.permissions)
-          ? r.permissions.map(p => (typeof p === 'string' ? p : p.permission_name || p.name))
-          : DEFAULT_ROLE_PERMS[r.role_name] || []
-      }
-    })
-    return map
+  async listRoles(options) {
+    return rolesApi.list(options)
   },
 
-  async setRolePermissions(role, permissions) {
-    if (role === 'ADMIN' && !LOCKED_ADMIN_PERMS.every(p => permissions.includes(p))) {
-      throw new Error('ADMIN bắt buộc giữ các quyền quản trị cốt lõi')
-    }
-    const roleIdMap = { ADMIN: 1, CONTENT_EDITOR: 2, GENERAL_USER: 3 }
-    await http(`/roles/${roleIdMap[role] || role}/permissions`, {
-      method: 'PUT',
-      body: { permissions },
-    })
+  async setRolePermissions(roleId, permissionIds) {
+    return rolesApi.assignPermissions(roleId, permissionIds)
   },
 
   async listUsers() {
-    const data = await http('/users')
-    const list = Array.isArray(data) ? data : data?.items || []
-    return list.map(normalizeBackendUser)
+    const res = await userRolesApi.listIfSupported()
+    return res.items.map(normalizeBackendUser)
   },
 
-  async assignRole(userId, role) {
-    if (!ROLES.includes(role)) throw new Error('Vai trò không hợp lệ')
-    const roleIdMap = { ADMIN: 1, CONTENT_EDITOR: 2, GENERAL_USER: 3 }
-    await http(`/users/${userId}/role`, {
-      method: 'PATCH',
-      body: { role_id: roleIdMap[role] },
-    })
+  async assignRole(userId, roleId) {
+    return userRolesApi.assignRole(userId, roleId)
   },
 }
