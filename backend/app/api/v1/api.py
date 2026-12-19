@@ -11,8 +11,8 @@ from app.api.v1.endpoints import (
     ingredients,
     dish_types,
     recipes,
+    available_ingredients,
     # recommendations,
-    # available_ingredients,
     # shopping_lists,
 )
 
@@ -51,6 +51,15 @@ api_router.include_router(
 
 api_router.include_router(
     recipes.router, prefix="/recipes", tags=["2.3 Công thức món ăn (Recipes)"]
+)
+
+# -------------------------------------------------------------
+# Phân hệ 3: Tủ lạnh & Mua sắm
+# -------------------------------------------------------------
+api_router.include_router(
+    available_ingredients.router,
+    prefix="/available-ingredients",
+    tags=["3.1 Thực phẩm sẵn có (Available Ingredients)"],
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
