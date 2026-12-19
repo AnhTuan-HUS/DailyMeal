@@ -28,6 +28,8 @@ from app.schemas.recipe import (
 )
 from app.schemas.eating_profile import (
     RestrictionType,
+    SexType,
+    ActivityLevelType,
     RestrictionItemIn,
     RestrictionItemOut,
     EatingProfileCreate,
