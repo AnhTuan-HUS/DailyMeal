@@ -6379,12 +6379,12 @@ html.is-compact .panel { padding: 14px 16px; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
+  object-position: right 62%;
 }
 .exp-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(95deg, rgba(20, 27, 21, 0.88) 0%, rgba(20, 27, 21, 0.68) 52%, rgba(20, 27, 21, 0.18) 100%);
+  background: linear-gradient(90deg, rgba(20, 27, 21, 0.9) 0%, rgba(20, 27, 21, 0.62) 48%, rgba(20, 27, 21, 0.08) 100%);
 }
 .exp-hero-content {
   position: relative;
@@ -7980,7 +7980,7 @@ html.is-compact .panel { padding: 14px 16px; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 48%;
+  object-position: right 62%;
 }
 
 .mp2-intro-scrim {
@@ -9330,7 +9330,7 @@ html.is-compact .panel { padding: 14px 16px; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 48%;
+  object-position: right 62%;
 }
 
 .sj-intro-scrim {
@@ -10548,20 +10548,44 @@ html.is-compact .panel { padding: 14px 16px; }
   padding-bottom: 56px;
 }
 
-/* A. Cooking Introduction */
+/* A. Header Banner Ảnh Toàn Khung (Đồng bộ PlanPage & ShoppingPage) */
 .cs-intro {
+  position: relative;
+  min-height: 296px;
+  border-radius: 16px;
+  overflow: hidden;
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  padding-bottom: 18px;
-  border-bottom: 1px solid rgba(28, 38, 32, 0.14);
+  align-items: center;
+  padding: 36px 42px;
+  background: #1e2620;
+  box-shadow: var(--shadow-card);
+}
+
+.cs-intro-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+}
+
+.cs-intro-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(24, 34, 28, 0.9) 0%, rgba(24, 34, 28, 0.6) 48%, rgba(24, 34, 28, 0) 100%);
+}
+
+.cs-intro-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 560px;
+  color: #ffffff;
 }
 
 .cs-eyebrow {
   display: block;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 1.45px;
   text-transform: uppercase;
@@ -10569,27 +10593,32 @@ html.is-compact .panel { padding: 14px 16px; }
   margin-bottom: 6px;
 }
 
+.cs-intro .cs-eyebrow {
+  color: #f3c6a2;
+  margin-bottom: 8px;
+}
+
 .cs-title {
   font-family: var(--font-serif);
-  font-size: clamp(30px, 3vw, 40px);
+  font-size: clamp(30px, 3vw, 42px);
   font-weight: 600;
   line-height: 1.12;
-  color: var(--ink);
+  color: #ffffff;
   margin: 0;
 }
 
 .cs-lead {
-  margin: 8px 0 0;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--muted);
-  max-width: 560px;
+  margin: 10px 0 20px;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: rgba(246, 241, 234, 0.92);
+  max-width: 520px;
 }
 
 .cs-utility-links {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -10598,9 +10627,9 @@ html.is-compact .panel { padding: 14px 16px; }
   align-items: center;
   gap: 6px;
   height: 36px;
-  padding: 0 13px;
-  border: 1px solid rgba(28, 38, 32, 0.14);
-  background: #ffffff;
+  padding: 0 15px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
   border-radius: 99px;
   font-size: 12.5px;
@@ -10610,7 +10639,7 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 
 .cs-util-btn:hover {
-  border-color: var(--wine);
+  background: #ffffff;
   color: var(--wine);
 }
 
@@ -10620,58 +10649,201 @@ html.is-compact .panel { padding: 14px 16px; }
   color: #ffffff;
 }
 
-/* Dish Picker & Quick Search */
+/* Dish Picker: Hàng trên tab phân nhóm + Hàng dưới 1 dải ngang cuộn mượt */
 .cs-picker-bar {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(28, 38, 32, 0.12);
 }
 
-.cs-picker-head {
+.cs-picker-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
-.cs-picker-label {
+.cs-picker-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(28, 38, 32, 0.055);
+  padding: 4px;
+  border-radius: 99px;
+}
+
+.cs-picker-tab {
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 99px;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cs-picker-tab:hover {
+  color: var(--ink);
+}
+
+.cs-picker-tab.is-active {
+  background: #ffffff;
+  color: var(--wine);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(28, 38, 32, 0.08);
+}
+
+.cs-refresh-suggest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 99px;
+  border: 1px solid rgba(28, 38, 32, 0.14);
+  background: #ffffff;
+  color: var(--wine);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.15s ease;
+}
+
+.cs-refresh-suggest-btn:hover {
+  border-color: var(--wine);
+  background: var(--sand);
+}
+
+.cs-refresh-suggest-btn:active svg {
+  transform: rotate(90deg);
+}
+
+.cs-picker-strip-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
 }
 
 .cs-quick-chips {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
   flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(46, 125, 82, 0.38) rgba(28, 38, 32, 0.06);
+  padding: 2px 6px 10px 0;
+}
+
+.cs-quick-chips::-webkit-scrollbar {
+  height: 6px;
+}
+
+.cs-quick-chips::-webkit-scrollbar-track {
+  background: rgba(28, 38, 32, 0.06);
+  border-radius: 99px;
+}
+
+.cs-quick-chips::-webkit-scrollbar-thumb {
+  background: rgba(46, 125, 82, 0.38);
+  border-radius: 99px;
+}
+
+.cs-quick-chips::-webkit-scrollbar-thumb:hover {
+  background: var(--wine);
+}
+
+.cs-strip-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .cs-dish-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
+  max-width: 340px;
+  flex-shrink: 0;
+  overflow: hidden;
   border-radius: 99px;
   border: 1px solid rgba(28, 38, 32, 0.14);
   background: #ffffff;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 
 .cs-dish-pill:hover {
   border-color: var(--wine);
-  color: var(--wine);
 }
 
 .cs-dish-pill.is-active {
   background: var(--wine);
   border-color: var(--wine);
   color: #ffffff;
+}
+
+.cs-pill-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cs-dish-pill.has-remove .cs-pill-main {
+  padding-right: 6px;
+}
+
+.cs-dish-pill:hover .cs-pill-main {
+  color: var(--wine);
+}
+
+.cs-dish-pill.is-active:hover .cs-pill-main {
+  color: #ffffff;
+}
+
+.cs-pill-remove {
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(28, 38, 32, 0.08);
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.cs-pill-remove:hover {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.cs-dish-pill.is-active .cs-pill-remove {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.cs-dish-pill.is-active .cs-pill-remove:hover {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .cs-pill-tag {
@@ -10683,6 +10855,12 @@ html.is-compact .panel { padding: 14px 16px; }
   border-radius: 99px;
   background: rgba(217, 114, 54, 0.15);
   color: var(--rust);
+  flex-shrink: 0;
+}
+
+.cs-pill-tag.is-extra {
+  background: rgba(46, 125, 82, 0.12);
+  color: var(--wine);
 }
 
 .cs-dish-pill.is-active .cs-pill-tag {
@@ -10690,40 +10868,140 @@ html.is-compact .panel { padding: 14px 16px; }
   color: #ffffff;
 }
 
+.cs-pill-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .cs-pill-time {
   font-size: 11.5px;
   opacity: 0.72;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
-.cs-dish-search-toggle {
+.cs-btn-add-cook {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  padding: 8px 16px;
   border-radius: 99px;
-  border: 1px dashed rgba(28, 38, 32, 0.28);
-  background: transparent;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  border: none;
+  background: var(--rust);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(217, 114, 54, 0.24);
+  transition: background 0.15s ease, transform 0.1s ease;
 }
 
-.cs-dish-search-toggle:hover,
-.cs-dish-search-toggle.is-open {
-  border-color: var(--rust);
-  color: var(--rust);
-  background: rgba(255, 255, 255, 0.65);
+.cs-btn-add-cook:hover {
+  background: #c26129;
 }
 
-.cs-search-drawer {
+/* Modal Thêm món cần nấu */
+.cs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(20, 28, 22, 0.48);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.cs-add-modal {
+  width: 100%;
+  max-width: 640px;
+  max-height: 82vh;
   background: #ffffff;
-  border: 1px solid rgba(28, 38, 32, 0.14);
-  border-radius: 14px;
-  padding: 14px 16px;
+  border: 1px solid rgba(28, 38, 32, 0.12);
+  border-radius: 18px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 20px 50px rgba(20, 28, 22, 0.2);
+}
+
+.cs-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cs-modal-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cs-modal-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: var(--sand);
+  color: var(--ink);
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cs-modal-close:hover {
+  background: #dce5d6;
+}
+
+.cs-modal-results {
+  overflow-y: auto;
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.cs-modal-subhead {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cs-modal-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-row-cta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rust);
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(217, 114, 54, 0.12);
+}
+
+.cs-row-cta.is-added {
+  color: var(--wine);
+  background: rgba(46, 125, 82, 0.12);
 }
 
 .cs-search-input-wrap {
@@ -11006,36 +11284,29 @@ html.is-compact .panel { padding: 14px 16px; }
   color: var(--muted);
 }
 
-.cs-dish-specs {
-  margin: 18px 0 0;
-  padding: 14px 0;
+.cs-dish-inline-bar {
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid rgba(28, 38, 32, 0.14);
-  border-bottom: 1px solid rgba(28, 38, 32, 0.14);
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 18px 28px;
+  gap: 10px 16px;
 }
 
-.cs-dish-specs div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cs-dish-specs dt {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.7px;
-  text-transform: uppercase;
+.cs-dish-time-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.cs-dish-specs dd {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+.cs-dish-time-meta strong {
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
 .cs-allergy-note {
@@ -11052,10 +11323,9 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 
 .cs-dish-subactions {
-  margin-top: 16px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
@@ -11837,6 +12107,13 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 
 /* Responsive — The Cooking Studio */
+@media (max-width: 1060px) {
+  .cs-intro {
+    min-height: 256px;
+    padding: 30px 28px;
+  }
+}
+
 @media (max-width: 980px) {
   .cs-prep-layout,
   .cs-done-panel {
@@ -11852,6 +12129,25 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 
 @media (max-width: 860px) {
+  .cs-intro {
+    min-height: 216px;
+    padding: 24px 20px;
+    border-radius: 14px;
+  }
+  .cs-intro-scrim {
+    background: linear-gradient(180deg, rgba(18, 26, 20, 0.72) 0%, rgba(18, 26, 20, 0.86) 100%);
+  }
+  .cs-picker-strip-wrap {
+    flex-wrap: wrap;
+  }
+  .cs-btn-add-cook {
+    width: 100%;
+    justify-content: center;
+  }
+  .cs-add-modal {
+    padding: 18px;
+    max-height: 88vh;
+  }
   .cs-page {
     padding-bottom: 92px;
   }

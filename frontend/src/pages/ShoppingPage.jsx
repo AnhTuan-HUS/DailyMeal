@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
+import marketFreshPhoto from '@/assets/shopping-market-hero.jpg'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { GROCERY_GROUPS, classifyIngredient, groupByStall } from '@/utils/groceryStalls'
@@ -466,8 +466,8 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
       {/* A. ĐẦU TRANG EDITORIAL TOÀN KHUNG + TIẾN ĐỘ MUA SẮM */}
       <header className="sj-intro">
         <img
-          src={kitchenFreshPhoto}
-          alt="Rau củ và nguyên liệu tươi chuẩn bị bữa cơm Việt"
+          src={marketFreshPhoto}
+          alt="Sạp rau củ tươi sống tại chợ Việt Nam"
           className="sj-intro-bg"
           loading="eager"
         />

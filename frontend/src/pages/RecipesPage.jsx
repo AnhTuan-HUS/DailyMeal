@@ -19,15 +19,16 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
-import heroKitchenPhoto from '@/assets/landing-kitchen-fresh.jpg'
+import heroKitchenPhoto from '@/assets/recipes-hero-kitchen.jpg'
 import feastPhoto from '@/assets/landing-cta-feast.jpg'
 import officePhoto from '@/assets/audience-office.jpg'
-import slidePhoto2 from '@/assets/landing-hero-slide-2.jpg'
-import slidePhoto3 from '@/assets/landing-hero-slide-3.jpg'
-import slidePhoto4 from '@/assets/landing-hero-slide-4.jpg'
-import slidePhoto5 from '@/assets/landing-hero-slide-5.jpg'
-import bowlPhoto from '@/assets/landing-cta-bowl.jpg'
 import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
+import ingMeatPhoto from '@/assets/ing-meat.jpg'
+import ingFishPhoto from '@/assets/ing-fish.jpg'
+import ingEggPhoto from '@/assets/ing-egg.jpg'
+import ingVeggiePhoto from '@/assets/ing-veggie.jpg'
+import ingSeafoodPhoto from '@/assets/ing-seafood.jpg'
+import ingLegumesPhoto from '@/assets/ing-legumes.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import {
   COOKING_METHODS,
@@ -48,8 +49,8 @@ const INGREDIENT_GROUPS = [
     id: 'meat',
     label: 'Thịt',
     sub: 'Ba chỉ, bò, gà',
-    photo: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
-    fallbackPhoto: feastPhoto,
+    photo: ingMeatPhoto,
+    fallbackPhoto: ingMeatPhoto,
     keywords: ['thịt', 'ba chỉ', 'bò', 'gà', 'heo', 'lợn', 'sườn', 'chân giò', 'vịt'],
     subIngredients: ['Thịt ba chỉ', 'Ức gà', 'Thịt bò', 'Sườn heo'],
   },
@@ -57,8 +58,8 @@ const INGREDIENT_GROUPS = [
     id: 'fish',
     label: 'Cá',
     sub: 'Cá hồi, cá lóc',
-    photo: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80',
-    fallbackPhoto: slidePhoto2,
+    photo: ingFishPhoto,
+    fallbackPhoto: ingFishPhoto,
     keywords: ['cá', 'cá hồi', 'cá thu', 'cá lóc', 'cá diêu hồng', 'cá chép', 'cá basa'],
     subIngredients: ['Cá hồi', 'Cá lóc', 'Cá thu', 'Cá basa'],
   },
@@ -66,8 +67,8 @@ const INGREDIENT_GROUPS = [
     id: 'egg',
     label: 'Trứng',
     sub: 'Trứng gà, vịt, cút',
-    photo: slidePhoto3,
-    fallbackPhoto: slidePhoto3,
+    photo: ingEggPhoto,
+    fallbackPhoto: ingEggPhoto,
     keywords: ['trứng', 'trứng gà', 'trứng vịt', 'trứng cút'],
     subIngredients: ['Trứng gà', 'Trứng vịt', 'Trứng cút'],
   },
@@ -75,8 +76,8 @@ const INGREDIENT_GROUPS = [
     id: 'veggie',
     label: 'Rau củ',
     sub: 'Rau muống, cà chua',
-    photo: bowlPhoto,
-    fallbackPhoto: bowlPhoto,
+    photo: ingVeggiePhoto,
+    fallbackPhoto: ingVeggiePhoto,
     keywords: ['rau', 'cải', 'cà chua', 'bí', 'bầu', 'mướp', 'cà rốt', 'khoai', 'nấm', 'đậu cô ve', 'dưa'],
     subIngredients: ['Rau muống', 'Cà chua', 'Cà rốt', 'Nấm'],
   },
@@ -84,8 +85,8 @@ const INGREDIENT_GROUPS = [
     id: 'seafood',
     label: 'Hải sản',
     sub: 'Tôm, mực, nghêu',
-    photo: slidePhoto4,
-    fallbackPhoto: slidePhoto4,
+    photo: ingSeafoodPhoto,
+    fallbackPhoto: ingSeafoodPhoto,
     keywords: ['hải sản', 'tôm', 'mực', 'cua', 'ghẹ', 'nghêu', 'sò', 'hàu', 'bạch tuộc'],
     subIngredients: ['Tôm', 'Mực', 'Nghêu', 'Cua'],
   },
@@ -93,8 +94,8 @@ const INGREDIENT_GROUPS = [
     id: 'legumes',
     label: 'Đậu & Hạt',
     sub: 'Đậu hũ, lạc, sen',
-    photo: slidePhoto5,
-    fallbackPhoto: slidePhoto5,
+    photo: ingLegumesPhoto,
+    fallbackPhoto: ingLegumesPhoto,
     keywords: ['đậu', 'đậu hũ', 'đậu phụ', 'lạc', 'đậu phộng', 'hạt sen', 'vừng', 'mè', 'hạt'],
     subIngredients: ['Đậu phụ', 'Đậu hũ', 'Lạc', 'Hạt sen'],
   },

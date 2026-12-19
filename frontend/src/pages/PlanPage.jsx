@@ -19,7 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import feastPhoto from '@/assets/landing-cta-feast.jpg'
+import planHeroPhoto from '@/assets/plan-family-meal-hero.jpg'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
@@ -429,8 +429,8 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
       {/* SECTION 1 – INTRODUCTION (Full-Frame Photographic Editorial Intro) */}
       <header className="mp2-intro">
         <img
-          src={feastPhoto}
-          alt="Mâm cơm gia đình Việt Nam ấm cúng"
+          src={planHeroPhoto}
+          alt="Bàn ăn gia đình Việt Nam ấm cúng kèm sổ lên thực đơn hàng tuần"
           className="mp2-intro-bg"
           loading="eager"
         />

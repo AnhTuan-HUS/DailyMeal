@@ -221,8 +221,8 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn / Đi chợ, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
-      {activePage === 'recipes' || activePage === 'plan' || activePage === 'shopping' ? (
+      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn / Đi chợ / Vào bếp, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
+      {activePage === 'recipes' || activePage === 'plan' || activePage === 'shopping' || activePage === 'cook' ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
             <button type="button" onClick={() => onNavigate('home')}>Trang chủ</button>
@@ -232,7 +232,9 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
                 ? 'Khám phá món ăn'
                 : activePage === 'plan'
                   ? 'Lên thực đơn'
-                  : 'Đi chợ'}
+                  : activePage === 'shopping'
+                    ? 'Đi chợ'
+                    : 'Vào bếp'}
             </span>
           </nav>
         </div>

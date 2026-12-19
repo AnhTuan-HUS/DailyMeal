@@ -22,6 +22,8 @@ import {
   ListChecks,
   Pause,
   Play,
+  Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   ShoppingBasket,
@@ -36,8 +38,10 @@ import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import dishFallback from '@/assets/dish-fallback.svg'
+import cookingHeroPhoto from '@/assets/cooking-hero-kitchen.jpg'
 
 const COOK_PROGRESS_STORAGE_KEY = 'dm_cook_progress_v1'
+const COOK_EXTRA_DISHES_STORAGE_KEY = 'dm_cook_extra_dishes_v1'
 const SYNTHETIC_FALLBACK_STEP =
   'Sơ chế sạch nguyên liệu, chế biến chín tới và nêm nếm vừa khẩu vị gia đình.'
 
@@ -153,6 +157,29 @@ function readProgressEntry(recipeId) {
   if (!recipeId) return null
   const map = loadProgressMap()
   return map[String(recipeId)] || null
+}
+
+function loadExtraCookDishes() {
+  try {
+    const raw = localStorage.getItem(COOK_EXTRA_DISHES_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        return parsed.filter(d => d && d.id && d.name)
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi đọc storage
+  }
+  return []
+}
+
+function saveExtraCookDishes(list) {
+  try {
+    localStorage.setItem(COOK_EXTRA_DISHES_STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // Bỏ qua lỗi ghi storage
+  }
 }
 
 function formatQtyNum(val) {
@@ -290,6 +317,9 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   // Hỗ trợ 2 công cụ phụ (2 bếp 30p / Cứu món) ngoài luồng Studio chính
   const [studioUtility, setStudioUtility] = useState('studio') // 'studio' | 'timeline' | 'rescue'
 
+  // Món thêm ngoài thực đơn để nấu hôm nay (lưu bền trong localStorage)
+  const [extraCookDishes, setExtraCookDishes] = useState(() => loadExtraCookDishes())
+
   // Món ăn hôm nay từ Thực đơn tuần (Meal Planner)
   const [todayIndex] = useState(() => (new Date().getDay() + 6) % 7)
   const todayPlannedDishes = useMemo(() => {
@@ -310,9 +340,22 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     return list
   }, [weekPlan, todayIndex, dishCache, catalogDishes])
 
+  const todayAndExtraDishes = useMemo(() => {
+    const map = new Map()
+    todayPlannedDishes.forEach(d => {
+      if (d?.id) map.set(d.id, { ...d, isPlanned: true, isExtra: false })
+    })
+    extraCookDishes.forEach(d => {
+      if (!d?.id || map.has(d.id)) return
+      const hydrated = dishCache[d.id] || catalogDishes.find(c => c.id === d.id) || d
+      map.set(d.id, { ...hydrated, isPlanned: false, isExtra: true })
+    })
+    return Array.from(map.values())
+  }, [todayPlannedDishes, extraCookDishes, dishCache, catalogDishes])
+
   const defaultDishId =
     activeRecipeId ||
-    todayPlannedDishes[0]?.id ||
+    todayAndExtraDishes[0]?.id ||
     savedDishes[0]?.id ||
     catalogDishes[0]?.id ||
     fallbackDishes[0]?.id ||
@@ -341,8 +384,14 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const [showStepsDrawer, setShowStepsDrawer] = useState(false)
   const [brokenStepImgs, setBrokenStepImgs] = useState({})
 
-  // Tìm món từ kho công thức
+  // Tìm món từ kho công thức + Tab chọn món (Thực đơn hôm nay / Gợi ý nấu nhanh)
+  const [pickerTab, setPickerTab] = useState(() =>
+    todayAndExtraDishes.length > 0 && (!activeRecipeId || todayAndExtraDishes.some(d => d.id === activeRecipeId))
+      ? 'today'
+      : 'suggestions'
+  )
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [suggestOffset, setSuggestOffset] = useState(0)
   const [pickerQuery, setPickerQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
   const [searching, setSearching] = useState(false)
@@ -353,10 +402,11 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       (fetchedDish?.id === selectedDishId ? fetchedDish : null) ||
       dishCache[selectedDishId] ||
       catalogDishes.find(d => d.id === selectedDishId) ||
+      extraCookDishes.find(d => d.id === selectedDishId) ||
       fallbackDishes.find(d => d.id === selectedDishId) ||
       null
     )
-  }, [selectedDishId, fetchedDish, dishCache, catalogDishes])
+  }, [selectedDishId, fetchedDish, dishCache, catalogDishes, extraCookDishes])
 
   // Bộ đếm thời gian hoạt động độc lập (không bị reset khi pause/resume)
   const [timerSeconds, setTimerSeconds] = useState(() => (selectedDish?.time || 20) * 60)
@@ -437,26 +487,56 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     return () => clearInterval(timerRef.current)
   }, [isTimerRunning, selectedDish?.name, toast])
 
-  // Tìm công thức từ API khi mở bộ chọn món
+  // Đồng bộ danh sách món thêm ngoài thực đơn vào localStorage
+  useEffect(() => {
+    saveExtraCookDishes(extraCookDishes)
+  }, [extraCookDishes])
+
+  // Đóng modal Thêm món khi nhấn phím Escape
+  useEffect(() => {
+    if (!pickerOpen) return undefined
+    function onKeyEsc(e) {
+      if (e.key === 'Escape') setPickerOpen(false)
+    }
+    document.addEventListener('keydown', onKeyEsc)
+    return () => document.removeEventListener('keydown', onKeyEsc)
+  }, [pickerOpen])
+
+  // Tìm công thức từ API (tên món & nguyên liệu) khi mở modal Thêm món cần nấu
   useEffect(() => {
     if (!pickerOpen) return undefined
     const q = pickerQuery.trim()
     if (!q) return undefined
     let active = true
+    const lower = q.toLowerCase()
+    const localMatches = catalogDishes.filter(d => {
+      const nameHit = d.name?.toLowerCase().includes(lower)
+      const ingHit = Array.isArray(d.ingredients)
+        ? d.ingredients.some(ing => String(ing || '').toLowerCase().includes(lower))
+        : false
+      return nameHit || ingHit
+    })
+
     const t = setTimeout(() => {
       setSearching(true)
       recipesApi
-        .list({ q, limit: 8 })
+        .list({ q, limit: 12 })
         .then(({ items }) => {
           if (!active) return
-          setSearchResults(items || [])
+          const mergedMap = new Map()
+          ;(items || []).forEach(item => {
+            if (item?.id) mergedMap.set(item.id, item)
+          })
+          localMatches.forEach(item => {
+            if (item?.id && !mergedMap.has(item.id) && mergedMap.size < 14) {
+              mergedMap.set(item.id, item)
+            }
+          })
+          setSearchResults(Array.from(mergedMap.values()))
         })
         .catch(() => {
           if (!active) return
-          const lower = q.toLowerCase()
-          setSearchResults(
-            catalogDishes.filter(d => d.name?.toLowerCase().includes(lower)).slice(0, 8)
-          )
+          setSearchResults(localMatches.slice(0, 12))
         })
         .finally(() => {
           if (active) setSearching(false)
@@ -468,22 +548,48 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     }
   }, [pickerOpen, pickerQuery, catalogDishes])
 
-  // Dải chọn món nhanh (ưu tiên Thực đơn hôm nay -> Món đã lưu -> Kho công thức)
-  const quickDishes = useMemo(() => {
-    const map = new Map()
-    const push = (dish, badge) => {
-      if (!dish?.id || map.has(dish.id) || map.size >= 8) return
-      map.set(dish.id, { ...dish, quickBadge: badge || null })
+  // Danh sách món cho 2 tab chọn nhanh: Thực đơn hôm nay & Gợi ý nấu nhanh
+  const todayDishIds = useMemo(
+    () => new Set(todayAndExtraDishes.map(d => d.id)),
+    [todayAndExtraDishes]
+  )
+
+  const modalDefaultDishes = useMemo(
+    () => catalogDishes.filter(d => d?.id && !todayDishIds.has(d.id)).slice(0, 8),
+    [catalogDishes, todayDishIds]
+  )
+
+  const suggestionDishes = useMemo(() => {
+    const poolMap = new Map()
+    const addToPool = (dish, badge) => {
+      if (!dish?.id || poolMap.has(dish.id)) return
+      poolMap.set(dish.id, { ...dish, quickBadge: badge || null, isExtra: false })
     }
-    if (selectedDish) {
-      const todayMatch = todayPlannedDishes.find(t => t.id === selectedDish.id)
-      push(selectedDish, todayMatch ? `Hôm nay · ${todayMatch.mealSlotLabel}` : null)
+    savedDishes.forEach(d => addToPool(d, todayDishIds.has(d.id) ? 'Hôm nay' : 'Đã lưu'))
+    catalogDishes.forEach(d => addToPool(d, todayDishIds.has(d.id) ? 'Hôm nay' : null))
+    const pool = Array.from(poolMap.values())
+    if (pool.length === 0) return []
+
+    const pageSize = Math.min(8, pool.length)
+    const step = Math.min(6, Math.max(1, pool.length - 1))
+    const start = (suggestOffset * step) % pool.length
+    const rotated = [...pool.slice(start), ...pool.slice(0, start)].slice(0, pageSize)
+
+    if (suggestOffset === 0 && selectedDish && !todayDishIds.has(selectedDish.id) && !rotated.some(d => d.id === selectedDish.id)) {
+      return [{ ...selectedDish, quickBadge: null, isExtra: false }, ...rotated.slice(0, pageSize - 1)]
     }
-    todayPlannedDishes.forEach(d => push(d, `Hôm nay · ${d.mealSlotLabel}`))
-    savedDishes.forEach(d => push(d, 'Đã lưu'))
-    catalogDishes.forEach(d => push(d, null))
-    return Array.from(map.values())
-  }, [selectedDish, todayPlannedDishes, savedDishes, catalogDishes])
+    return rotated
+  }, [suggestOffset, selectedDish, todayDishIds, savedDishes, catalogDishes])
+
+  const stripDishes = useMemo(() => {
+    if (pickerTab === 'today') {
+      return todayAndExtraDishes.map(d => ({
+        ...d,
+        quickBadge: d.isPlanned ? 'Hôm nay' : 'Đã thêm',
+      }))
+    }
+    return suggestionDishes
+  }, [pickerTab, todayAndExtraDishes, suggestionDishes])
 
   const prepIngredients = useMemo(
     () => buildPrepIngredients(selectedDish, fridgeItems, ingredients, checked),
@@ -521,10 +627,11 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     }
   }
 
-  function handleSelectDish(dish) {
+  function handleSelectDish(dish, forceTab) {
     if (!dish?.id) return
     setStudioUtility('studio')
     setSelectedDishId(dish.id)
+    setPickerTab(forceTab || (todayDishIds.has(dish.id) ? 'today' : 'suggestions'))
     setPickerOpen(false)
     setPickerQuery('')
     setSearchResults([])
@@ -542,6 +649,48 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     setPrepChecked(savedProg?.prepChecked || {})
 
     if (onShowRecipe) onShowRecipe(dish.id)
+  }
+
+  function handleAddAndCookDish(dish) {
+    if (!dish?.id) return
+    registerDishInCache(dish)
+    const alreadyInToday = todayPlannedDishes.some(d => d.id === dish.id)
+    if (!alreadyInToday) {
+      setExtraCookDishes(prev => {
+        if (prev.some(d => d.id === dish.id)) return prev
+        const summary = {
+          id: dish.id,
+          name: dish.name,
+          time: dish.time,
+          img: dish.img,
+          category: dish.category,
+          servings: dish.servings,
+          desc: dish.desc,
+        }
+        return [summary, ...prev]
+      })
+      toast(`Đã thêm "${stripDishEmoji(dish.name)}" vào danh sách cần nấu hôm nay`)
+    }
+    handleSelectDish(dish, 'today')
+  }
+
+  function handleRemoveExtraDish(dishId) {
+    const nextExtras = extraCookDishes.filter(d => d.id !== dishId)
+    setExtraCookDishes(nextExtras)
+    toast('Đã bỏ món khỏi danh sách cần nấu hôm nay')
+    if (selectedDishId === dishId) {
+      const nextDish =
+        todayPlannedDishes[0] ||
+        nextExtras[0] ||
+        savedDishes.find(d => d.id !== dishId) ||
+        catalogDishes.find(d => d.id !== dishId) ||
+        null
+      if (nextDish) {
+        handleSelectDish(nextDish, todayPlannedDishes.length > 0 || nextExtras.length > 0 ? 'today' : 'suggestions')
+      } else {
+        setSelectedDishId(null)
+      }
+    }
   }
 
   function handleTogglePrepItem(idx) {
@@ -632,47 +781,55 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-cook" className={`cs-page${isLargeText ? ' is-large-text' : ''}`}>
-      {/* A. COOKING INTRODUCTION (Ẩn khi đang Focus Mode để tập trung tối đa vào bước nấu) */}
+      {/* A. HEADER BANNER ẢNH TOÀN KHUNG (Đồng bộ phong cách Editorial DailyMeal) */}
       {!(studioUtility === 'studio' && studioMode === 'cooking') && (
         <header className="cs-intro">
+          <img
+            src={cookingHeroPhoto}
+            alt="Chảo gang đang chế biến món ăn ấm nóng trên bếp cùng hành lá và rau xanh chuẩn bị sẵn"
+            className="cs-intro-bg"
+            loading="eager"
+          />
+          <div className="cs-intro-scrim" aria-hidden="true" />
+
           <div className="cs-intro-copy">
-            <span className="cs-eyebrow">THE COOKING STUDIO • TRỢ LÝ VÀO BẾP</span>
+            <span className="cs-eyebrow">GÓC BẾP GIA ĐÌNH • TRỢ LÝ NẤU ĂN</span>
             <h1 className="cs-title">Cùng vào bếp nhé!</h1>
             <p className="cs-lead">
               Từng bước nhỏ để tạo nên những bữa cơm ngon cho gia đình.
             </p>
-          </div>
 
-          <div className="cs-utility-links" role="navigation" aria-label="Công cụ nấu ăn mở rộng">
-            {studioUtility !== 'studio' ? (
-              <button
-                type="button"
-                className="cs-util-btn is-active"
-                onClick={() => setStudioUtility('studio')}
-              >
-                <ArrowLeft size={14} strokeWidth={2} />
-                <span>Quay lại Cooking Studio</span>
-              </button>
-            ) : (
-              <>
+            <div className="cs-utility-links" role="navigation" aria-label="Công cụ hỗ trợ vào bếp">
+              {studioUtility !== 'studio' ? (
                 <button
                   type="button"
-                  className="cs-util-btn"
-                  onClick={() => setStudioUtility('timeline')}
+                  className="cs-util-btn is-active"
+                  onClick={() => setStudioUtility('studio')}
                 >
-                  <Clock size={14} strokeWidth={2} />
-                  <span>Điều phối 2 bếp (30p)</span>
+                  <ArrowLeft size={14} strokeWidth={2} />
+                  <span>Quay lại Hướng dẫn từng bước</span>
                 </button>
-                <button
-                  type="button"
-                  className="cs-util-btn"
-                  onClick={() => setStudioUtility('rescue')}
-                >
-                  <Sparkles size={14} strokeWidth={2} />
-                  <span>Cứu món & Mẹo bếp</span>
-                </button>
-              </>
-            )}
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="cs-util-btn"
+                    onClick={() => setStudioUtility('timeline')}
+                  >
+                    <Clock size={14} strokeWidth={2} />
+                    <span>Điều phối 2 bếp (30p)</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cs-util-btn"
+                    onClick={() => setStudioUtility('rescue')}
+                  >
+                    <Sparkles size={14} strokeWidth={2} />
+                    <span>Cứu món & Mẹo bếp</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </header>
       )}
@@ -680,99 +837,239 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       {/* ── LUỒNG CHÍNH: THE COOKING STUDIO ── */}
       {studioUtility === 'studio' && (
         <>
-          {/* Dải chọn món hôm nay (Hiện khi Chuẩn bị hoặc Hoàn thành) */}
+          {/* Dải chọn món ăn 2 hàng thẳng tắp (Tab phân nhóm + 1 hàng ngang cuộn mượt + Nút Thêm nổi bật) */}
           {studioMode !== 'cooking' && (
             <div className="cs-picker-bar">
-              <div className="cs-picker-head">
-                <span className="cs-picker-label">
-                  {todayPlannedDishes.length > 0 ? 'Món trong thực đơn & gợi ý:' : 'Chọn món nấu:'}
-                </span>
-                <div className="cs-quick-chips">
-                  {quickDishes.map(d => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      className={`cs-dish-pill${d.id === selectedDish?.id ? ' is-active' : ''}`}
-                      onClick={() => handleSelectDish(d)}
-                    >
-                      {d.quickBadge && d.quickBadge.startsWith('Hôm nay') && (
-                        <span className="cs-pill-tag">Hôm nay</span>
-                      )}
-                      <span className="cs-pill-name">{stripDishEmoji(d.name)}</span>
-                      <span className="cs-pill-time">{d.time}p</span>
-                    </button>
-                  ))}
-
+              <div className="cs-picker-top">
+                <div className="cs-picker-tabs" role="tablist" aria-label="Nguồn chọn món ăn">
                   <button
                     type="button"
-                    className={`cs-dish-search-toggle${pickerOpen ? ' is-open' : ''}`}
-                    onClick={() => setPickerOpen(o => !o)}
+                    role="tab"
+                    aria-selected={pickerTab === 'today'}
+                    className={`cs-picker-tab${pickerTab === 'today' ? ' is-active' : ''}`}
+                    onClick={() => setPickerTab('today')}
                   >
-                    <Search size={13.5} strokeWidth={2} />
-                    <span>Tìm món khác</span>
+                    Thực đơn hôm nay ({todayAndExtraDishes.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pickerTab === 'suggestions'}
+                    className={`cs-picker-tab${pickerTab === 'suggestions' ? ' is-active' : ''}`}
+                    onClick={() => setPickerTab('suggestions')}
+                  >
+                    Gợi ý nấu nhanh
                   </button>
                 </div>
+
+                {pickerTab === 'suggestions' && catalogDishes.length > 1 && (
+                  <button
+                    type="button"
+                    className="cs-refresh-suggest-btn"
+                    onClick={() => setSuggestOffset(o => o + 1)}
+                    title="Đổi sang nhóm món gợi ý khác từ kho công thức"
+                  >
+                    <RefreshCw size={13.5} strokeWidth={2.1} />
+                    <span>Đổi gợi ý</span>
+                  </button>
+                )}
               </div>
 
-              {pickerOpen && (
-                <div className="cs-search-drawer">
-                  <div className="cs-search-input-wrap">
-                    <Search size={15} strokeWidth={2} />
-                    <input
-                      type="text"
-                      autoFocus
-                      value={pickerQuery}
-                      onChange={e => handlePickerQueryChange(e.target.value)}
-                      placeholder="Nhập tên món ăn muốn nấu (VD: Cá kho, Canh chua, Thịt luộc...)"
-                      aria-label="Tìm công thức để nấu"
-                    />
-                    {pickerQuery && (
-                      <button
-                        type="button"
-                        className="cs-search-clear"
-                        onClick={() => handlePickerQueryChange('')}
-                        aria-label="Xóa từ khóa"
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-
-                  {pickerQuery.trim() && (
-                    <div className="cs-search-results">
-                      {searching ? (
-                        <p className="cs-search-note">Đang tìm trong kho công thức…</p>
-                      ) : searchResults.length === 0 ? (
-                        <p className="cs-search-note">Không tìm thấy món phù hợp với "{pickerQuery}".</p>
-                      ) : (
-                        <ul>
-                          {searchResults.map(dish => (
-                            <li key={dish.id}>
-                              <button
-                                type="button"
-                                className="cs-search-row"
-                                onClick={() => handleSelectDish(dish)}
-                              >
-                                <img
-                                  src={dish.img}
-                                  alt=""
-                                  onError={e => {
-                                    e.currentTarget.onerror = null
-                                    e.currentTarget.src = dishFallback
-                                  }}
-                                />
-                                <div>
-                                  <strong>{stripDishEmoji(dish.name)}</strong>
-                                  <span>{dish.category} · {dish.time} phút · {dish.servings} khẩu phần</span>
-                                </div>
-                                <ArrowRight size={14} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
+              <div className="cs-picker-strip-wrap">
+                <div className="cs-quick-chips">
+                  {stripDishes.length === 0 ? (
+                    <div className="cs-strip-empty">
+                      <span>Hôm nay chưa có món nào. Bấm “+ Thêm món cần nấu” hoặc lập thực đơn tuần.</span>
+                      {onNavigate && (
+                        <button
+                          type="button"
+                          className="cs-link-action"
+                          onClick={() => onNavigate('plan')}
+                        >
+                          Lên thực đơn →
+                        </button>
                       )}
                     </div>
+                  ) : (
+                    stripDishes.map(d => {
+                      const isActive = d.id === selectedDish?.id
+                      return (
+                        <div
+                          key={d.id}
+                          className={`cs-dish-pill${isActive ? ' is-active' : ''}${d.isExtra ? ' has-remove' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className="cs-pill-main"
+                            onClick={() => handleSelectDish(d)}
+                            title={stripDishEmoji(d.name)}
+                          >
+                            {d.quickBadge === 'Hôm nay' && (
+                              <span className="cs-pill-tag">HÔM NAY</span>
+                            )}
+                            {d.quickBadge === 'Đã thêm' && (
+                              <span className="cs-pill-tag is-extra">THÊM</span>
+                            )}
+                            <span className="cs-pill-name">{stripDishEmoji(d.name)}</span>
+                            <span className="cs-pill-time">{d.time}p</span>
+                          </button>
+
+                          {d.isExtra && (
+                            <button
+                              type="button"
+                              className="cs-pill-remove"
+                              onClick={() => handleRemoveExtraDish(d.id)}
+                              aria-label={`Bỏ món ${stripDishEmoji(d.name)}`}
+                              title="Bỏ món khỏi danh sách hôm nay"
+                            >
+                              <X size={12} strokeWidth={2.5} />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })
                   )}
+                </div>
+
+                <button
+                  type="button"
+                  className="cs-btn-add-cook"
+                  onClick={() => setPickerOpen(true)}
+                  aria-expanded={pickerOpen}
+                >
+                  <Plus size={15} strokeWidth={2.4} />
+                  <span>Thêm món cần nấu</span>
+                </button>
+              </div>
+
+              {/* Modal tìm kiếm & thêm món cần nấu */}
+              {pickerOpen && (
+                <div
+                  className="cs-modal-backdrop"
+                  role="presentation"
+                  onClick={e => {
+                    if (e.target === e.currentTarget) setPickerOpen(false)
+                  }}
+                >
+                  <div
+                    className="cs-add-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="cs-add-modal-title"
+                  >
+                    <div className="cs-modal-head">
+                      <div>
+                        <span className="cs-eyebrow">KHO CÔNG THỨC DAILYMEAL</span>
+                        <h3 id="cs-add-modal-title">Thêm món cần nấu hôm nay</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="cs-modal-close"
+                        onClick={() => setPickerOpen(false)}
+                        aria-label="Đóng hộp tìm món"
+                      >
+                        <X size={17} />
+                      </button>
+                    </div>
+
+                    <div className="cs-search-input-wrap">
+                      <Search size={16} strokeWidth={2} />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={pickerQuery}
+                        onChange={e => handlePickerQueryChange(e.target.value)}
+                        placeholder="Tìm theo tên món hoặc nguyên liệu (VD: Cá kho, Trứng, Cà chua...)"
+                        aria-label="Tìm công thức để thêm vào danh sách nấu"
+                      />
+                      {pickerQuery && (
+                        <button
+                          type="button"
+                          className="cs-search-clear"
+                          onClick={() => handlePickerQueryChange('')}
+                          aria-label="Xóa từ khóa"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="cs-modal-results">
+                      {pickerQuery.trim() ? (
+                        searching ? (
+                          <p className="cs-search-note">Đang tìm trong kho công thức…</p>
+                        ) : searchResults.length === 0 ? (
+                          <p className="cs-search-note">
+                            Không tìm thấy công thức phù hợp với "{pickerQuery}". Thử từ khóa khác nhé.
+                          </p>
+                        ) : (
+                          <ul>
+                            {searchResults.map(dish => {
+                              const alreadyAdded = todayDishIds.has(dish.id)
+                              return (
+                                <li key={dish.id}>
+                                  <button
+                                    type="button"
+                                    className="cs-search-row"
+                                    onClick={() => handleAddAndCookDish(dish)}
+                                  >
+                                    <img
+                                      src={dish.img}
+                                      alt=""
+                                      onError={e => {
+                                        e.currentTarget.onerror = null
+                                        e.currentTarget.src = dishFallback
+                                      }}
+                                    />
+                                    <div>
+                                      <strong>{stripDishEmoji(dish.name)}</strong>
+                                      <span>{dish.category} · {dish.time} phút</span>
+                                    </div>
+                                    <span className={`cs-row-cta${alreadyAdded ? ' is-added' : ''}`}>
+                                      {alreadyAdded ? 'Mở nấu' : '+ Thêm & Nấu'}
+                                    </span>
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )
+                      ) : modalDefaultDishes.length === 0 ? (
+                        <p className="cs-search-note">
+                          Nhập tên món ăn hoặc nguyên liệu bạn muốn nấu để tìm kiếm.
+                        </p>
+                      ) : (
+                        <>
+                          <span className="cs-modal-subhead">Gợi ý từ kho công thức</span>
+                          <ul>
+                            {modalDefaultDishes.map(dish => (
+                              <li key={dish.id}>
+                                <button
+                                  type="button"
+                                  className="cs-search-row"
+                                  onClick={() => handleAddAndCookDish(dish)}
+                                >
+                                  <img
+                                    src={dish.img}
+                                    alt=""
+                                    onError={e => {
+                                      e.currentTarget.onerror = null
+                                      e.currentTarget.src = dishFallback
+                                    }}
+                                  />
+                                  <div>
+                                    <strong>{stripDishEmoji(dish.name)}</strong>
+                                    <span>{dish.category} · {dish.time} phút</span>
+                                  </div>
+                                  <span className="cs-row-cta">+ Thêm & Nấu</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -819,22 +1116,40 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                       <h2 className="cs-dish-title">{stripDishEmoji(selectedDish.name)}</h2>
                       {selectedDish.desc && <p className="cs-dish-desc">{selectedDish.desc}</p>}
 
-                      <dl className="cs-dish-specs">
-                        <div>
-                          <dt>Thời gian nấu</dt>
-                          <dd>{selectedDish.time} phút</dd>
+                      <div className="cs-dish-inline-bar">
+                        <span className="cs-dish-time-meta">
+                          <Clock size={14} strokeWidth={2} aria-hidden="true" />
+                          <span>Thời gian nấu: <strong>{selectedDish.time} phút</strong></span>
+                        </span>
+
+                        <div className="cs-dish-subactions">
+                          <button
+                            type="button"
+                            className={`cs-btn-outline${isSaved ? ' is-saved' : ''}`}
+                            onClick={() => {
+                              toggleSave(selectedDish.id, selectedDish)
+                              toast(
+                                isSaved
+                                  ? 'Đã bỏ lưu món ăn'
+                                  : `Đã lưu "${stripDishEmoji(selectedDish.name)}" vào bộ sưu tập`
+                              )
+                            }}
+                          >
+                            <Bookmark size={14} strokeWidth={2} />
+                            <span>{isSaved ? 'Đã lưu công thức' : 'Lưu công thức'}</span>
+                          </button>
+
+                          {onNavigate && (
+                            <button
+                              type="button"
+                              className="cs-link-subtle"
+                              onClick={() => onNavigate('plan')}
+                            >
+                              Xem Thực đơn tuần
+                            </button>
+                          )}
                         </div>
-                        <div>
-                          <dt>Khẩu phần</dt>
-                          <dd>{selectedDish.servings} người</dd>
-                        </div>
-                        {selectedDish.dishTypeLabel && (
-                          <div>
-                            <dt>Loại món</dt>
-                            <dd>{selectedDish.dishTypeLabel}</dd>
-                          </div>
-                        )}
-                      </dl>
+                      </div>
 
                       {allergyAlerts.length > 0 && (
                         <div className="cs-allergy-note" role="status">
@@ -845,34 +1160,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                           </span>
                         </div>
                       )}
-
-                      <div className="cs-dish-subactions">
-                        <button
-                          type="button"
-                          className={`cs-btn-outline${isSaved ? ' is-saved' : ''}`}
-                          onClick={() => {
-                            toggleSave(selectedDish.id, selectedDish)
-                            toast(
-                              isSaved
-                                ? 'Đã bỏ lưu món ăn'
-                                : `Đã lưu "${stripDishEmoji(selectedDish.name)}" vào bộ sưu tập`
-                            )
-                          }}
-                        >
-                          <Bookmark size={14} strokeWidth={2} />
-                          <span>{isSaved ? 'Đã lưu công thức' : 'Lưu công thức'}</span>
-                        </button>
-
-                        {onNavigate && (
-                          <button
-                            type="button"
-                            className="cs-link-subtle"
-                            onClick={() => onNavigate('plan')}
-                          >
-                            Xem Thực đơn tuần
-                          </button>
-                        )}
-                      </div>
                     </div>
                   </aside>
 
