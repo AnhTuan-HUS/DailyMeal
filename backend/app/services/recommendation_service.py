@@ -1,8 +1,9 @@
-from typing import Dict, List, Optional, Tuple
+from datetime import date
+from typing import Dict, List, Optional, Set, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AvailableIngredient, Recipe
+from app.models import AvailableIngredient, EatingProfile, Recipe
 from app.repositories import recommendation_repo
 from app.schemas.recipe import RecipeIngredientOut
 from app.schemas.recommendation import (
@@ -29,6 +30,55 @@ _BASE_UNIT_TO_GRAMS = {
     "gram": 1.0,
     "kg": 1000.0,
 }
+
+
+_HARD_RESTRICTION_TYPES = frozenset({"ALLERGY", "CANNOT_EAT"})
+
+
+def _extract_profile_context(profiles: List[EatingProfile]) -> Dict:
+    """
+    Tách thông tin từ danh sách `EatingProfile` để vừa lọc cứng nguyên liệu kiêng
+    (`ALLERGY`, `CANNOT_EAT`), vừa giữ đủ đầu vào cho bước chấm điểm dinh dưỡng & khẩu vị.
+    """
+    current_year = date.today().year
+    hard_excluded_ids: Set[int] = set()
+    disliked_ids: Set[int] = set()
+    spice_levels: List[int] = []
+    member_inputs: List[Dict] = []
+    has_incomplete_profile = False
+
+    for p in profiles:
+        for r in p.restrictions:
+            if r.restriction_type in _HARD_RESTRICTION_TYPES:
+                hard_excluded_ids.add(r.ingredient_id)
+            elif r.restriction_type == "DISLIKE":
+                disliked_ids.add(r.ingredient_id)
+
+        spice_levels.append(p.spice_level)
+        age = max(0, current_year - p.birth_year) if p.birth_year is not None else None
+        if p.birth_year is None or p.sex is None:
+            has_incomplete_profile = True
+
+        member_inputs.append(
+            {
+                "profile_id": p.profile_id,
+                "birth_year": p.birth_year,
+                "age": age,
+                "sex": p.sex,
+                "activity_level": p.activity_level,
+                "is_child": p.is_child,
+                "is_elderly": p.is_elderly,
+                "spice_level": p.spice_level,
+            }
+        )
+
+    return {
+        "hard_excluded_ids": hard_excluded_ids,
+        "disliked_ids": disliked_ids,
+        "min_spice_level": min(spice_levels) if spice_levels else None,
+        "member_inputs": member_inputs,
+        "has_incomplete_profile": has_incomplete_profile,
+    }
 
 
 def _recipe_scale(recipe: Recipe, target_servings: int) -> float:
@@ -138,14 +188,15 @@ async def recommend_dishes(
     payload: DishRecommendationFilter,
 ) -> List[DishRecommendationOut]:
     """Gợi ý món ăn lẻ theo hồ sơ ăn uống, nguyên liệu sẵn có và bộ lọc."""
-    restricted_ids = await recommendation_repo.get_restricted_ingredient_ids(
+    profiles = await recommendation_repo.get_eating_profiles(
         db, user_id=user_id, profile_ids=payload.profile_ids
     )
+    profile_ctx = _extract_profile_context(profiles)
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
 
     candidates = await recommendation_repo.get_candidate_recipes(
         db,
-        excluded_ingredient_ids=restricted_ids,
+        excluded_ingredient_ids=profile_ctx["hard_excluded_ids"],
         dish_type_id=payload.dish_type_id,
         max_cook_time=payload.max_cook_time,
         exclude_recipe_ids=payload.exclude_recipe_ids,
@@ -219,14 +270,15 @@ async def recommend_meal_sets(
     payload: MealSetRecommendationFilter,
 ) -> List[MealSetComboOut]:
     """Gợi ý các combo mâm cơm 3 món (Mặn, Canh, Xào/Rau) cân bằng."""
-    restricted_ids = await recommendation_repo.get_restricted_ingredient_ids(
+    profiles = await recommendation_repo.get_eating_profiles(
         db, user_id=user_id, profile_ids=payload.profile_ids
     )
+    profile_ctx = _extract_profile_context(profiles)
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
 
     candidates = await recommendation_repo.get_candidate_recipes(
         db,
-        excluded_ingredient_ids=restricted_ids,
+        excluded_ingredient_ids=profile_ctx["hard_excluded_ids"],
     )
 
     mains: List[Recipe] = []
