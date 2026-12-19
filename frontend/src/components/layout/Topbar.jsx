@@ -221,13 +221,13 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm breadcrumb gọn cho trang Khám phá, hoặc lời chào / tiêu đề cho các trang còn lại */}
-      {activePage === 'recipes' ? (
+      {/* Cụm breadcrumb gọn cho trang Khám phá & Lên thực đơn, hoặc lời chào / tiêu đề cho các trang còn lại */}
+      {activePage === 'recipes' || activePage === 'plan' ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
             <button type="button" onClick={() => onNavigate('home')}>Trang chủ</button>
             <span aria-hidden="true">/</span>
-            <span>Khám phá món ăn</span>
+            <span>{activePage === 'recipes' ? 'Khám phá món ăn' : 'Lên thực đơn'}</span>
           </nav>
         </div>
       ) : (

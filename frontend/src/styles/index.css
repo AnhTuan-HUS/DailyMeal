@@ -7721,3 +7721,868 @@ html.is-compact .panel { padding: 14px 16px; }
   .ed-showcase-media { height: 210px; }
   .ed-kitchen-duo { grid-template-columns: 1fr; gap: 26px; }
 }
+
+/* ============================================================
+   Editorial Meal Planner — Duchy Café × Modern Vietnamese Kitchen
+   ============================================================ */
+.plan-ed-page {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: 40px;
+}
+
+.plan-ed-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+  color: var(--wine);
+}
+
+/* Section 1: Asymmetric Split Hero */
+.plan-ed-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.plan-ed-hero-media {
+  position: relative;
+  min-height: 360px;
+  max-height: 440px;
+  overflow: hidden;
+  background: #e4eae1;
+  cursor: pointer;
+}
+
+.plan-ed-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.plan-ed-hero-media:hover img {
+  transform: scale(1.03);
+}
+
+.plan-ed-hero-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 36px 24px 18px;
+  background: linear-gradient(180deg, rgba(22, 34, 26, 0) 0%, rgba(22, 34, 26, 0.72) 100%);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-ed-hero-caption span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.plan-ed-hero-caption strong {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.plan-ed-hero-copy {
+  padding: 36px 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  background: #ffffff;
+}
+
+.plan-ed-title {
+  font-family: var(--font-serif);
+  font-size: clamp(26px, 2.5vw, 35px);
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--ink);
+  margin: 0;
+}
+
+.plan-ed-desc {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 0;
+}
+
+.plan-ed-hero-rule {
+  width: 56px;
+  height: 1px;
+  background: var(--line);
+  margin: 4px 0;
+}
+
+.plan-ed-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.plan-ed-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--wine);
+  color: #ffffff;
+  border: 1px solid var(--wine);
+  border-radius: 4px;
+  padding: 10px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.plan-ed-btn-primary:hover {
+  background: var(--wine2);
+  border-color: var(--wine2);
+}
+
+.plan-ed-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.plan-ed-btn-outline:hover {
+  border-color: var(--wine);
+  color: var(--wine);
+  background: var(--sand);
+}
+
+.plan-ed-inline-cta {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  border-bottom: 1.5px solid var(--wine);
+  padding: 2px 0 3px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--wine);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.plan-ed-inline-cta:hover {
+  color: var(--rust);
+  border-bottom-color: var(--rust);
+}
+
+/* Section 2: Double-Rule Day Strip */
+.plan-ed-day-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.plan-ed-day-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 14px 8px;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--line);
+  border-bottom: 2.5px solid transparent;
+  color: var(--ink);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.plan-ed-day-tab:last-child {
+  border-right: none;
+}
+
+.plan-ed-day-tab:hover {
+  background: #ffffff;
+}
+
+.plan-ed-day-tab.is-active {
+  background: #ffffff;
+  border-bottom-color: var(--wine);
+}
+
+.plan-ed-day-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.plan-ed-day-tab.is-active .plan-ed-day-name {
+  color: var(--wine);
+}
+
+.plan-ed-today-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--rust);
+}
+
+.plan-ed-day-date {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ed-day-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ed-day-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rust);
+}
+
+/* Section 3: Asymmetric Daily Culinary Showcase */
+.plan-ed-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  scroll-margin-top: 84px;
+}
+
+.plan-ed-showcase-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.plan-ed-day-heading {
+  font-family: var(--font-serif);
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 4px 0 4px;
+  line-height: 1.2;
+}
+
+.plan-ed-day-summary {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ed-allergy-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #fdf6f1;
+  border-left: 3px solid var(--rust);
+  color: #7c3a17;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.plan-ed-meals-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+/* Lead Meal (Left Spotlight) */
+.plan-ed-lead-meal {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-ed-lead-media {
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #e4eae1;
+  cursor: pointer;
+}
+
+.plan-ed-lead-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.45s ease;
+}
+
+.plan-ed-lead-meal:hover .plan-ed-lead-media img {
+  transform: scale(1.03);
+}
+
+.plan-ed-lead-body {
+  padding: 24px 26px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plan-ed-slot-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  color: var(--wine);
+}
+
+.plan-ed-warn-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--rust);
+}
+
+.plan-ed-meal-title {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  margin: 0;
+}
+
+.plan-ed-meal-desc {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plan-ed-meal-specs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ed-meal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.plan-ed-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  transition: color 0.15s ease;
+}
+
+.plan-ed-link-action:hover {
+  color: var(--wine);
+}
+
+.plan-ed-link-primary {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  border-bottom: 1.5px solid var(--wine);
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--wine);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.plan-ed-link-primary:hover {
+  color: var(--rust);
+  border-bottom-color: var(--rust);
+}
+
+/* Companion Meals (Right Editorial Stack) */
+.plan-ed-companions {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.plan-ed-row-meal {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 20px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+
+.plan-ed-row-thumb {
+  width: 148px;
+  height: 132px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #e4eae1;
+  cursor: pointer;
+}
+
+.plan-ed-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.plan-ed-row-meal:hover .plan-ed-row-thumb img {
+  transform: scale(1.04);
+}
+
+.plan-ed-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.plan-ed-row-title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  margin: 0;
+}
+
+.plan-ed-row-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Section 4: 50/50 Editorial Split — Ingredients & Family */
+.plan-ed-prep-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.plan-ed-prep-col,
+.plan-ed-family-col {
+  padding: 30px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plan-ed-family-col {
+  background: #fafbf7;
+  border-left: 1px solid var(--line);
+}
+
+.plan-ed-split-title {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+.plan-ed-ing-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+}
+
+.plan-ed-ing-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.plan-ed-family-intro {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 0;
+}
+
+.plan-ed-member-list {
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-ed-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.plan-ed-member-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.plan-ed-member-main strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.plan-ed-member-main span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-ed-member-warn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rust);
+  text-align: right;
+}
+
+.plan-ed-member-safe {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-ed-split-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.plan-ed-empty-note {
+  font-size: 13.5px;
+  color: var(--muted);
+  padding: 12px 0;
+}
+
+/* Section 5: Editorial Weekly Folio */
+.plan-ed-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.plan-ed-folio-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-ed-folio-title {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 4px 0 0;
+}
+
+.plan-ed-folio-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #ffffff;
+}
+
+.plan-ed-folio-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--line);
+  border-top: 2.5px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.plan-ed-folio-col:last-child {
+  border-right: none;
+}
+
+.plan-ed-folio-col:hover {
+  background: #fafbf7;
+}
+
+.plan-ed-folio-col.is-active {
+  background: #f6f9f4;
+  border-top-color: var(--wine);
+}
+
+.plan-ed-folio-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-ed-folio-short {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--wine);
+}
+
+.plan-ed-folio-date {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ed-folio-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.plan-ed-folio-meals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.plan-ed-folio-meal {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.plan-ed-folio-slot {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.plan-ed-folio-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plan-ed-folio-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modal picker refinements */
+.plan-picker-item {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.plan-picker-item:hover {
+  border-color: var(--wine);
+  background: #fafbf7;
+}
+
+.plan-ed-clear-input {
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.plan-ed-picked-ico {
+  color: var(--wine);
+  flex-shrink: 0;
+}
+
+/* Responsive Breakpoints — Editorial Meal Planner */
+@media (min-width: 1121px) {
+  .plan-ed-folio-head .overview-controls {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .plan-ed-hero {
+    grid-template-columns: 1fr;
+  }
+  .plan-ed-hero-media {
+    min-height: 260px;
+    max-height: 320px;
+  }
+  .plan-ed-hero-copy {
+    padding: 26px 28px;
+  }
+  .plan-ed-meals-grid {
+    grid-template-columns: 1fr;
+  }
+  .plan-ed-prep-split {
+    grid-template-columns: 1fr;
+  }
+  .plan-ed-family-col {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .plan-ed-folio-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .plan-ed-folio-col {
+    flex: 0 0 210px;
+    min-width: 210px;
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 720px) {
+  .plan-ed-page {
+    gap: 30px;
+  }
+  .plan-ed-hero-copy {
+    padding: 22px 20px;
+  }
+  .plan-ed-day-tab {
+    padding: 11px 4px;
+  }
+  .plan-ed-day-date {
+    font-size: 14px;
+  }
+  .plan-ed-day-meta,
+  .plan-ed-today-tag {
+    display: none;
+  }
+  .plan-ed-lead-body {
+    padding: 18px 18px 20px;
+  }
+  .plan-ed-row-meal {
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px 0;
+  }
+  .plan-ed-row-thumb {
+    width: 100px;
+    height: 96px;
+  }
+  .plan-ed-prep-col,
+  .plan-ed-family-col {
+    padding: 22px 20px;
+  }
+  .plan-ed-ing-list {
+    grid-template-columns: 1fr;
+  }
+}

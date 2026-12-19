@@ -8,6 +8,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useMemo } 
 import { initialIngredients, familyMembers, initialMealProfile, initialHistory, dishes as fallbackDishes } from '@/data/dishes'
 import { recipesApi } from '@/services'
 import { useAuth } from '@/context/AuthContext'
+import { getDishAllergyMatches } from '@/utils/allergies'
 
 const AppContext = createContext(null)
 
@@ -100,10 +101,13 @@ function dishFamilyKey(dish) {
 }
 
 /**
- * Sinh kế hoạch thực đơn 7 ngày × 3 bữa đa dạng & cân bằng dinh dưỡng từ danh sách món ăn hiện có.
+ * Sinh kế hoạch thực đơn 7 ngày × 3 bữa đa dạng, cân bằng dinh dưỡng và tránh nguyên liệu dị ứng gia đình.
  */
-function buildWeekPlanIds(pool) {
+function buildWeekPlanIds(pool, members = []) {
   const safePool = Array.isArray(pool) && pool.length > 0 ? pool : fallbackDishes
+  const allergyFreePool = safePool.filter(d => getDishAllergyMatches(d, members).length === 0)
+  const workingPool = allergyFreePool.length >= 9 ? allergyFreePool : safePool
+
   const used = new Set()
   const plan = []
 
@@ -118,10 +122,10 @@ function buildWeekPlanIds(pool) {
     const dayFamilies = new Set()
 
     for (const key of MEAL_KEYS) {
-      let candidates = safePool.filter(d => !used.has(d.id))
+      let candidates = workingPool.filter(d => !used.has(d.id))
       if (candidates.length === 0) {
         used.clear()
-        candidates = [...safePool]
+        candidates = [...workingPool]
       }
 
       let preferred = candidates
@@ -358,23 +362,63 @@ export function AppProvider({ children }) {
       .filter(Boolean)
   }, [saved, dishCache, catalogDishes])
 
-  /** Đổi ngẫu nhiên 1 bữa trong kế hoạch thực đơn tuần từ kho món ăn thật. */
+  /** Đổi ngẫu nhiên 1 bữa trong kế hoạch thực đơn tuần (tránh lặp trong tuần và tránh dị ứng gia đình). */
   const swapWeekMeal = useCallback((dayIdx, mealKey) => {
     setWeekPlan(prev => {
       const next = prev.map(d => ({ ...d }))
       const currentId = next[dayIdx]?.[mealKey]
+      const usedInWeek = new Set()
+      next.forEach(day => {
+        MEAL_KEYS.forEach(k => {
+          if (day?.[k]) usedInWeek.add(day[k])
+        })
+      })
+      const dayFamilies = new Set(
+        MEAL_KEYS.filter(k => k !== mealKey)
+          .map(k => catalogDishes.find(d => d.id === next[dayIdx]?.[k]))
+          .filter(Boolean)
+          .map(dishFamilyKey)
+      )
+
       const others = catalogDishes.filter(d => d.id !== currentId)
-      if (others.length > 0) {
-        next[dayIdx][mealKey] = others[Math.floor(Math.random() * others.length)].id
+      const safeOthers = others.filter(d => getDishAllergyMatches(d, members).length === 0)
+      const safeFreshWeek = safeOthers.filter(
+        d => !usedInWeek.has(d.id) && !dayFamilies.has(dishFamilyKey(d))
+      )
+      const safeFreshDay = safeOthers.filter(d => !dayFamilies.has(dishFamilyKey(d)))
+
+      const pool =
+        safeFreshWeek.length > 0
+          ? safeFreshWeek
+          : safeFreshDay.length > 0
+            ? safeFreshDay
+            : safeOthers.length > 0
+              ? safeOthers
+              : others
+
+      if (pool.length > 0) {
+        next[dayIdx][mealKey] = pool[Math.floor(Math.random() * pool.length)].id
       }
       return next
     })
-  }, [catalogDishes])
+  }, [catalogDishes, members])
+
+  /** Đặt đích danh một món ăn vào bữa đã chọn trong kế hoạch tuần. */
+  const setWeekMeal = useCallback((dayIdx, mealKey, dishId) => {
+    if (!dishId) return
+    setWeekPlan(prev => {
+      const next = prev.map(d => ({ ...d }))
+      if (next[dayIdx]) {
+        next[dayIdx][mealKey] = dishId
+      }
+      return next
+    })
+  }, [])
 
   /** Tạo mới toàn bộ kế hoạch 7 ngày × 3 bữa từ kho công thức CSDL. */
   const regenerateWeekPlan = useCallback(() => {
-    setWeekPlan(buildWeekPlanIds(catalogDishes))
-  }, [catalogDishes])
+    setWeekPlan(buildWeekPlanIds(catalogDishes, members))
+  }, [catalogDishes, members])
 
   const checkIngredient = useCallback((idx, val) => {
     setChecked(prev => {
@@ -499,6 +543,7 @@ export function AppProvider({ children }) {
         toggleSave,
         weekPlan,
         swapWeekMeal,
+        setWeekMeal,
         regenerateWeekPlan,
         ingredients,
         checked,
