@@ -14,8 +14,26 @@ export function ageGroup(age) {
   return 'Người lớn'
 }
 
+export const SPICE_LEVELS = [
+  { level: 0, label: 'Không cay', short: '0' },
+  { level: 1, label: 'Cay nhẹ', short: '1' },
+  { level: 2, label: 'Cay vừa', short: '2' },
+  { level: 3, label: 'Khá cay', short: '3' },
+  { level: 5, label: 'Rất cay', short: '5' },
+]
+
+export function spiceLabel(level) {
+  const n = Number(level)
+  if (n <= 0) return 'Không cay'
+  if (n === 1) return 'Cay nhẹ'
+  if (n === 2) return 'Cay vừa'
+  if (n === 3 || n === 4) return 'Khá cay'
+  return 'Rất cay'
+}
+
 export function prefLabel(member) {
-  return member.likes.length ? 'Thích: ' + member.likes.join(', ') : 'Chưa ghi sở thích'
+  const likes = Array.isArray(member?.likes) ? member.likes : []
+  return likes.length ? 'Thích: ' + likes.join(', ') : 'Chưa ghi sở thích'
 }
 
 // ---------- Dị ứng / nguyên liệu loại trừ ----------
@@ -45,7 +63,13 @@ function keywordsFor(term) {
  * Kết quả: [{ term: 'Dứa' }, ...] (mỗi cụm tối đa 1 lần)
  */
 export function findConflicts(dish, terms) {
-  const haystack = [dish.name, ...dish.ingredients].join(', ').toLowerCase()
+  if (!dish || !Array.isArray(terms) || terms.length === 0) return []
+  const ingredientsText = Array.isArray(dish.ingredients)
+    ? dish.ingredients
+        .map(ing => (typeof ing === 'string' ? ing : ing?.ingredient_name || ing?.name || ''))
+        .filter(Boolean)
+    : []
+  const haystack = [dish.name || '', ...ingredientsText].join(', ').toLowerCase()
   const hits = []
   terms.forEach(term => {
     if (!term || !term.trim()) return
@@ -59,11 +83,23 @@ export function findConflicts(dish, terms) {
   return hits
 }
 
-// Gộp mọi dị ứng của cả nhà + nguyên liệu loại trừ (không trùng nhau)
+// Gộp mọi dị ứng + không ăn được của cả nhà + nguyên liệu loại trừ (không trùng nhau)
 export function collectAvoidTerms(members, excluded) {
   const set = new Map()
-  members.forEach(m => m.allergies.forEach(a => set.set(a.toLowerCase(), a)))
-  excluded.forEach(e => set.set(e.toLowerCase(), e))
+  ;(Array.isArray(members) ? members : []).forEach(m => {
+    ;(Array.isArray(m?.allergies) ? m.allergies : []).forEach(a => {
+      const clean = String(a || '').trim()
+      if (clean) set.set(clean.toLowerCase(), clean)
+    })
+    ;(Array.isArray(m?.cannotEat) ? m.cannotEat : []).forEach(c => {
+      const clean = String(c || '').trim()
+      if (clean) set.set(clean.toLowerCase(), clean)
+    })
+  })
+  ;(Array.isArray(excluded) ? excluded : []).forEach(e => {
+    const clean = String(e || '').trim()
+    if (clean) set.set(clean.toLowerCase(), clean)
+  })
   return [...set.values()]
 }
 

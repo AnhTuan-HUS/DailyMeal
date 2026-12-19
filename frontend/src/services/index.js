@@ -7,6 +7,7 @@
  *   - `rbacApi.js`: Quản trị Vai trò, Quyền hạn & gán vai trò tài khoản (`/api/v1/roles/*`, `/api/v1/permissions/*`, `/api/v1/users/{id}/role`)
  *   - `ingredientsApi.js`: Danh mục nguyên liệu & dinh dưỡng (`/api/v1/ingredients/*`)
  *   - `recipesApi.js`: Công thức món ăn & danh mục loại món (`/api/v1/recipes/*`, `/api/v1/dish-types`)
+ *   - `eatingProfilesApi.js`: Hồ sơ ăn uống & khẩu vị thành viên gia đình (`/api/v1/eating-profiles/*`)
  */
 
 export { healthApi } from './healthApi'
@@ -32,6 +33,8 @@ export {
 } from './rbacApi'
 
 export { ingredientsApi } from './ingredientsApi'
+
+export { eatingProfilesApi, RESTRICTION_TYPES } from './eatingProfilesApi'
 
 export {
   recipesApi,

@@ -19,10 +19,9 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
-import heroKitchenPhoto from '@/assets/recipes-hero-kitchen.jpg'
+import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
 import feastPhoto from '@/assets/landing-cta-feast.jpg'
 import officePhoto from '@/assets/audience-office.jpg'
-import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
 import ingMeatPhoto from '@/assets/ing-meat.jpg'
 import ingFishPhoto from '@/assets/ing-fish.jpg'
 import ingEggPhoto from '@/assets/ing-egg.jpg'
@@ -610,7 +609,12 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     <section id="page-recipes" className="exp-page">
       {/* ── KHU VỰC 1: HERO BANNER GRADIENT ẤM + TÌM KIẾM TRUNG TÂM ── */}
       <section className="exp-hero" aria-label="Tìm kiếm và khám phá món ăn">
-        <img src={heroKitchenPhoto} alt="" className="exp-hero-bg" />
+        <img
+          src={heroMealPhoto}
+          alt="Mâm cơm Việt Nam tươi sáng với canh chua, rau xanh xào và thảo mộc"
+          className="exp-hero-bg"
+          loading="eager"
+        />
         <div className="exp-hero-scrim" aria-hidden="true" />
 
         <div className="exp-hero-content">

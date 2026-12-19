@@ -1,169 +1,144 @@
-import { useMemo } from 'react'
-import { dishes } from '../../data/dishes'
-import { dayLabel, dateShort } from '../../utils/family'
+import { useState } from 'react'
+import { ChevronDown, ChevronUp, Clock, RotateCcw } from 'lucide-react'
+import { useToast } from '@/context/ToastContext'
+import { stripDishEmoji } from '@/services/recipesApi'
+import { dateShort, dayLabel } from '@/utils/family'
 
-const STATUS = {
-  cooked:  { label: 'Đã nấu',     cls: 'tag-ok' },
-  skipped: { label: 'Chưa nấu',   cls: 'tag-neutral' },
-  swapped: { label: 'Đã đổi món', cls: 'tag-warn' },
-}
+const STATUS_ACTIONS = [
+  { id: 'cooked', label: 'Đã nấu' },
+  { id: 'skipped', label: 'Bỏ qua' },
+  { id: 'swapped', label: 'Đổi món' },
+]
 
-export default function HistoryTab({ history, onSetStatus, onShowRecipe }) {
-  const rows = [...history].sort((a, b) => a.daysAgo - b.daysAgo)
-  const yesterday = rows.find(r => r.daysAgo === 1)
-  const yesterdayDish = yesterday && dishes.find(d => d.id === yesterday.dishId)
+export default function HistoryTab({ history = [], catalogDishes = [], onSetStatus, onShowRecipe }) {
+  const { toast } = useToast()
+  const [expanded, setExpanded] = useState(false)
+  const [swapPickerFor, setSwapPickerFor] = useState(null)
 
-  const count = s => rows.filter(r => r.status === s).length
-  const pending = rows.filter(r => r.status === null).length
-  const cookedPct = Math.round((count('cooked') / rows.length) * 100) || 0
+  const getDishById = id => catalogDishes.find(d => d.id === id) || catalogDishes[0] || null
+  const recentIds = new Set(history.map(h => h.dishId))
+  const suggestions = catalogDishes.filter(d => !recentIds.has(d.id)).slice(0, 5)
+  const cookedCount = history.filter(h => h.status === 'cooked').length
 
-  const suggestions = useMemo(() => {
-    const used = new Set()
-    const counts = {}
-    history.forEach(h => {
-      used.add(h.dishId)
-      const swapped = h.swappedTo && dishes.find(d => d.name === h.swappedTo)
-      if (swapped) used.add(swapped.id)
-      if (h.status !== 'skipped') counts[h.dishId] = (counts[h.dishId] || 0) + 1
-    })
+  function pickStatus(entry, status) {
+    if (status === 'swapped') {
+      setSwapPickerFor(swapPickerFor === entry.daysAgo ? null : entry.daysAgo)
+      return
+    }
+    setSwapPickerFor(null)
+    onSetStatus(entry.daysAgo, entry.status === status ? null : status)
+    toast(entry.status === status ? 'Đã bỏ đánh dấu' : `Đã cập nhật: ${status === 'cooked' ? 'Đã nấu' : 'Bỏ qua'}`)
+  }
 
-    const out = []
-    Object.entries(counts)
-      .filter(([, n]) => n >= 2)
-      .forEach(([id, n]) => {
-        const from = dishes.find(d => d.id === Number(id))
-        const to = dishes.find(d => d.type === from.type && !used.has(d.id))
-        if (from && to) out.push({ key: `rep-${id}`, text: `${from.name} đã xuất hiện ${n} lần trong tuần.`, to })
-      })
-
-    const usedTypes = new Set(history.map(h => dishes.find(d => d.id === h.dishId)?.type))
-    ;['rau', 'canh'].forEach(type => {
-      if (!usedTypes.has(type)) {
-        const to = dishes.find(d => d.type === type && !used.has(d.id))
-        if (to) out.push({ key: `type-${type}`, text: `Tuần này chưa có món ${type === 'rau' ? 'rau' : 'canh'} nào.`, to })
-      }
-    })
-    return out.slice(0, 3)
-  }, [history])
+  function applySwap(entry, newDish) {
+    const cleanName = stripDishEmoji(newDish.name)
+    onSetStatus(entry.daysAgo, 'swapped', cleanName)
+    setSwapPickerFor(null)
+    toast(`Đã đổi sang ${cleanName}`)
+  }
 
   return (
-    <div className="fam-history">
-      {yesterday && yesterday.status === null && yesterdayDish && (
-        <section className="panel ask-card">
-          <div className="ask-card-text">
-            <small>HỎI NHANH</small>
-            <h3>Hôm qua nhà mình có nấu món {yesterdayDish.name} không?</h3>
-            <p>Cập nhật giúp DailyMeal biết nhà đã ăn gì để gợi ý đổi vị cho hôm nay.</p>
+    <section className="oft-history-bar-section" aria-labelledby="oft-history-heading">
+      <div className="oft-history-bar">
+        <div className="oft-history-bar-copy">
+          <Clock size={16} strokeWidth={1.9} />
+          <div>
+            <strong id="oft-history-heading">Nhật ký bữa cơm 7 ngày gần nhất</strong>
+            <span>• Đã ghi nhận {cookedCount}/{history.length} bữa nấu tại nhà để tránh lặp món</span>
           </div>
-          <div className="ask-card-actions">
-            <button className="primary" onClick={() => onSetStatus(1, 'cooked')}>✓ Đã nấu</button>
-            <button className="btn-ghost" onClick={() => onSetStatus(1, 'skipped')}>Chưa nấu</button>
-            <button
-              className="btn-ghost"
-              onClick={() => {
-                const alt = dishes.find(d => d.id !== yesterdayDish.id)
-                onSetStatus(1, 'swapped', alt.name)
-              }}
-            >
-              Đã đổi món
-            </button>
-          </div>
-        </section>
-      )}
+        </div>
 
-      <div className="fam-stats">
-        <div className="fam-stat"><span className="fam-stat-ico ok">✓</span><div><strong>{count('cooked')}</strong><small>Đã nấu</small></div></div>
-        <div className="fam-stat"><span className="fam-stat-ico">–</span><div><strong>{count('skipped')}</strong><small>Chưa nấu</small></div></div>
-        <div className="fam-stat"><span className="fam-stat-ico warn">⇄</span><div><strong>{count('swapped')}</strong><small>Đã đổi món</small></div></div>
-        <div className="fam-stat"><span className="fam-stat-ico">?</span><div><strong>{pending}</strong><small>Chưa cập nhật</small></div></div>
+        <button
+          type="button"
+          className="oft-btn-ghost-sm"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(prev => !prev)}
+        >
+          <span>{expanded ? 'Thu gọn' : 'Xem nhật ký'}</span>
+          {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
       </div>
 
-      <div className="fam-history-grid">
-        <section className="panel">
-          <div className="history-head">
-            <h3>7 ngày gần nhất</h3>
-            <span className="history-pct">{cookedPct}% bữa nấu tại nhà</span>
-          </div>
-          <div className="progress" aria-hidden="true"><div style={{ width: `${cookedPct}%` }} /></div>
-
-          <div className="history-list">
-            {rows.map(r => {
-              const dish = dishes.find(d => d.id === r.dishId)
+      {expanded && (
+        <div className="oft-history-body">
+          <div className="oft-history-list">
+            {history.map(entry => {
+              const dish = getDishById(entry.dishId)
               if (!dish) return null
-              const st = r.status ? STATUS[r.status] : null
+              const picking = swapPickerFor === entry.daysAgo
+              const cleanName = stripDishEmoji(dish.name)
+              const swapCandidates = catalogDishes.filter(d => d.id !== entry.dishId).slice(0, 6)
+
               return (
-                <div key={r.daysAgo} className="history-row">
-                  <div className="history-date">
-                    <strong>{dayLabel(r.daysAgo)}</strong>
-                    <small>{dateShort(r.daysAgo)}</small>
+                <div key={entry.daysAgo} className={`oft-history-row is-${entry.status || 'none'}`}>
+                  <div className="oft-history-date">
+                    <strong>{dayLabel(entry.daysAgo)}</strong>
+                    <span>{dateShort(entry.daysAgo)}</span>
                   </div>
-                  <img src={dish.img} alt="" loading="lazy" />
-                  <div className="history-dish">
-                    <strong>{dish.name}</strong>
-                    <small>{dish.category} · {dish.time} phút</small>
-                    {r.status === 'swapped' && (
-                      <label className="swap-select">
-                        Đổi sang:
-                        <select
-                          value={r.swappedTo || ''}
-                          onChange={e => onSetStatus(r.daysAgo, 'swapped', e.target.value)}
-                        >
-                          {dishes.filter(d => d.id !== dish.id).map(d => (
-                            <option key={d.id} value={d.name}>{d.name}</option>
-                          ))}
-                        </select>
-                      </label>
+
+                  <button
+                    type="button"
+                    className="oft-history-dish"
+                    onClick={() => onShowRecipe(dish.id)}
+                  >
+                    <strong>{cleanName}</strong>
+                    {entry.status === 'swapped' && entry.swappedTo ? (
+                      <small>Đã đổi sang: {entry.swappedTo}</small>
+                    ) : (
+                      <small>{dish.time || 25} phút • {dish.kcal ? `${dish.kcal} kcal` : 'Món gia đình'}</small>
                     )}
+                  </button>
+
+                  <div className="oft-history-actions">
+                    {STATUS_ACTIONS.map(action => {
+                      const active = entry.status === action.id
+                      return (
+                        <button
+                          key={action.id}
+                          type="button"
+                          className={`oft-history-pill${active ? ` is-active is-${action.id}` : ''}`}
+                          onClick={() => pickStatus(entry, action.id)}
+                        >
+                          {action.label}
+                        </button>
+                      )
+                    })}
                   </div>
-                  <span className={`tag ${st ? st.cls : 'tag-muted'}`}>{st ? st.label : 'Chưa cập nhật'}</span>
-                  <div className="seg" role="group" aria-label={`Trạng thái ${dayLabel(r.daysAgo)}`}>
-                    {Object.entries(STATUS).map(([key, s]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className={r.status === key ? 'active' : ''}
-                        onClick={() =>
-                          onSetStatus(
-                            r.daysAgo,
-                            key,
-                            key === 'swapped' ? (r.swappedTo || dishes.find(d => d.id !== dish.id).name) : undefined
-                          )
-                        }
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
+
+                  {picking && (
+                    <div className="oft-swap-drawer">
+                      <div className="oft-swap-label">
+                        <RotateCcw size={13} />
+                        <span>Chọn món thay thế cho {dayLabel(entry.daysAgo).toLowerCase()}:</span>
+                      </div>
+                      <div className="oft-swap-chips">
+                        {swapCandidates.map(cand => (
+                          <button key={cand.id} type="button" onClick={() => applySwap(entry, cand)}>
+                            {stripDishEmoji(cand.name)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })}
           </div>
-        </section>
 
-        <section className="panel">
-          <h3>Gợi ý đổi vị</h3>
-          <p className="panel-sub">Dựa trên những món nhà mình đã ăn trong tuần.</p>
-          {suggestions.length === 0 ? (
-            <p className="empty-state">Thực đơn tuần này khá đa dạng rồi, cứ phát huy nhé! 👏</p>
-          ) : (
-            <div className="suggest-list">
-              {suggestions.map(s => (
-                <div key={s.key} className="suggest-card">
-                  <p>{s.text} Thử đổi vị với:</p>
-                  <div className="suggest-dish">
-                    <img src={s.to.img} alt="" loading="lazy" />
-                    <div>
-                      <strong>{s.to.name}</strong>
-                      <small>{s.to.time} phút · {s.to.servings} người</small>
-                    </div>
-                    <button className="mini-btn" onClick={() => onShowRecipe && onShowRecipe(s.to.id)}>Xem</button>
-                  </div>
-                </div>
-              ))}
+          {suggestions.length > 0 && (
+            <div className="oft-history-fresh">
+              <span>Gợi ý đổi vị chưa lặp trong 7 ngày qua:</span>
+              <div className="oft-swap-chips">
+                {suggestions.map(d => (
+                  <button key={d.id} type="button" onClick={() => onShowRecipe(d.id)}>
+                    {stripDishEmoji(d.name)}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-        </section>
-      </div>
-    </div>
+        </div>
+      )}
+    </section>
   )
 }

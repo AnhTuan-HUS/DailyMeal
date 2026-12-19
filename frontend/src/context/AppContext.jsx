@@ -6,7 +6,7 @@
  */
 import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import { initialIngredients, familyMembers, initialMealProfile, initialHistory, dishes as fallbackDishes } from '@/data/dishes'
-import { recipesApi } from '@/services'
+import { recipesApi, eatingProfilesApi, ingredientsApi, RESTRICTION_TYPES } from '@/services'
 import { useAuth } from '@/context/AuthContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import { getWeekKey } from '@/utils/date'
@@ -20,7 +20,168 @@ const WEEK_PLANS_BY_KEY_STORAGE = 'dm_week_plans_by_key_v1'
 const FRIDGE_STORAGE_KEY = 'dm_fridge_items_v1'
 const GROCERY_ITEMS_STORAGE_KEY = 'dm_grocery_items_v1'
 const GROCERY_CHECKED_STORAGE_KEY = 'dm_grocery_checked_v1'
+const FAMILY_MEMBERS_STORAGE_KEY = 'dm_family_members_v1'
+const FAMILY_PROFILE_STORAGE_KEY = 'dm_family_meal_profile_v1'
+const FAMILY_HISTORY_STORAGE_KEY = 'dm_family_history_v1'
+const FAMILY_META_STORAGE_KEY = 'dm_family_meta_v1'
 const MEAL_KEYS = ['breakfast', 'lunch', 'dinner']
+
+function normalizeMemberRecord(raw, index = 0) {
+  const ageVal = raw?.age !== undefined && raw?.age !== null && raw?.age !== '' ? Number(raw.age) : null
+  const isChild = raw?.isChild !== undefined ? Boolean(raw.isChild) : (ageVal !== null ? ageVal < 12 : false)
+  const isElderly = raw?.isElderly !== undefined ? Boolean(raw.isElderly) : (!isChild && ageVal !== null ? ageVal >= 60 : false)
+  const spiceNum = Number(raw?.spiceLevel)
+  return {
+    id: raw?.id ?? raw?.profileId ?? (Date.now() + index),
+    profileId: raw?.profileId ?? null,
+    role: raw?.role || 'khac',
+    name: String(raw?.name || raw?.profile_name || 'Thành viên').trim() || 'Thành viên',
+    age: ageVal !== null && Number.isFinite(ageVal) ? Math.max(0, Math.min(120, ageVal)) : (isChild ? 8 : isElderly ? 65 : 30),
+    isChild,
+    isElderly,
+    spiceLevel: Number.isFinite(spiceNum) ? Math.max(0, Math.min(5, spiceNum)) : 2,
+    likes: Array.isArray(raw?.likes) ? raw.likes.filter(Boolean) : [],
+    allergies: Array.isArray(raw?.allergies) ? raw.allergies.filter(Boolean) : [],
+    cannotEat: Array.isArray(raw?.cannotEat) ? raw.cannotEat.filter(Boolean) : [],
+    dislikes: Array.isArray(raw?.dislikes) ? raw.dislikes.filter(Boolean) : [],
+    restrictionRefs: Array.isArray(raw?.restrictionRefs) ? raw.restrictionRefs : [],
+  }
+}
+
+function loadInitialMembers() {
+  try {
+    const raw = localStorage.getItem(FAMILY_MEMBERS_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((m, idx) => normalizeMemberRecord(m, idx))
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return familyMembers.map((m, idx) => normalizeMemberRecord(m, idx))
+}
+
+function loadInitialMealProfile() {
+  try {
+    const raw = localStorage.getItem(FAMILY_PROFILE_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { ...initialMealProfile, ...parsed }
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return initialMealProfile
+}
+
+function loadInitialHistory() {
+  try {
+    const raw = localStorage.getItem(FAMILY_HISTORY_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return initialHistory
+}
+
+function loadInitialFamilyMeta() {
+  try {
+    const raw = localStorage.getItem(FAMILY_META_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return {
+          familyName: String(parsed.familyName || ''),
+          familyNote: String(parsed.familyNote || ''),
+        }
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return { familyName: '', familyNote: '' }
+}
+
+function mapEatingProfileToMember(profile, localMatches = []) {
+  const existing = localMatches.find(
+    m => (m.profileId && m.profileId === profile.profile_id) ||
+      m.name.trim().toLowerCase() === String(profile.profile_name || '').trim().toLowerCase()
+  )
+  const restrictions = Array.isArray(profile.restrictions) ? profile.restrictions : []
+  const byType = type => restrictions.filter(r => r.restriction_type === type).map(r => r.ingredient_name).filter(Boolean)
+
+  const mergeTerms = (serverTerms, localTerms) => {
+    const map = new Map()
+    ;[...serverTerms, ...(Array.isArray(localTerms) ? localTerms : [])].forEach(t => {
+      const clean = String(t || '').trim()
+      if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean)
+    })
+    return Array.from(map.values())
+  }
+
+  return normalizeMemberRecord({
+    id: existing?.id ?? profile.profile_id,
+    profileId: profile.profile_id,
+    role: existing?.role || (profile.is_child ? 'con-trai' : profile.is_elderly ? 'ong' : 'khac'),
+    name: profile.profile_name,
+    age: existing?.age ?? (profile.is_child ? 8 : profile.is_elderly ? 65 : 32),
+    isChild: Boolean(profile.is_child),
+    isElderly: Boolean(profile.is_elderly),
+    spiceLevel: profile.spice_level ?? 2,
+    likes: existing?.likes || [],
+    allergies: mergeTerms(byType(RESTRICTION_TYPES.ALLERGY), existing?.allergies),
+    cannotEat: mergeTerms(byType(RESTRICTION_TYPES.CANNOT_EAT), existing?.cannotEat),
+    dislikes: mergeTerms(byType(RESTRICTION_TYPES.DISLIKE), existing?.dislikes),
+    restrictionRefs: restrictions,
+  })
+}
+
+async function resolveRestrictionsForMember(member) {
+  const groups = [
+    { terms: member.allergies || [], type: RESTRICTION_TYPES.ALLERGY },
+    { terms: member.cannotEat || [], type: RESTRICTION_TYPES.CANNOT_EAT },
+    { terms: member.dislikes || [], type: RESTRICTION_TYPES.DISLIKE },
+  ]
+  const refLookup = new Map()
+  ;(member.restrictionRefs || []).forEach(r => {
+    if (r?.ingredient_name && r?.ingredient_id) {
+      refLookup.set(r.ingredient_name.trim().toLowerCase(), Number(r.ingredient_id))
+    }
+  })
+
+  const out = []
+  const seenKey = new Set()
+  for (const grp of groups) {
+    for (const rawTerm of grp.terms) {
+      const term = String(rawTerm || '').trim()
+      if (!term) continue
+      const key = term.toLowerCase()
+      let ingId = refLookup.get(key)
+      if (!ingId) {
+        try {
+          const { items } = await ingredientsApi.list({ q: term, limit: 6 })
+          const exact = items.find(it => String(it?.ingredient_name || '').trim().toLowerCase() === key)
+          const match = exact || items[0]
+          if (match?.ingredient_id) ingId = Number(match.ingredient_id)
+        } catch {
+          // Không tìm thấy nguyên liệu trên CSDL vẫn lưu cục bộ
+        }
+      }
+      if (ingId && !seenKey.has(`${ingId}:${grp.type}`)) {
+        seenKey.add(`${ingId}:${grp.type}`)
+        out.push({ ingredient_id: ingId, restriction_type: grp.type })
+      }
+    }
+  }
+  return out
+}
 
 function loadInitialGroceryItems() {
   try {
@@ -256,9 +417,11 @@ export function AppProvider({ children }) {
   const [fridgeItems, setFridgeItems] = useState(loadInitialFridgeItems)
   const [ingredients, setIngredients] = useState(loadInitialGroceryItems)
   const [checked, setChecked] = useState(loadInitialGroceryChecked)
-  const [members, setMembers] = useState(familyMembers)
-  const [mealProfile, setMealProfile] = useState(initialMealProfile)
-  const [history, setHistory] = useState(initialHistory)
+  const [members, setMembers] = useState(loadInitialMembers)
+  const [mealProfile, setMealProfile] = useState(loadInitialMealProfile)
+  const [history, setHistory] = useState(loadInitialHistory)
+  const [familyMeta, setFamilyMeta] = useState(loadInitialFamilyMeta)
+  const [familySyncStatus, setFamilySyncStatus] = useState(() => (isAuthenticated ? 'syncing' : 'local'))
   const [notifications, setNotifications] = useState(loadInitialNotifications)
 
   const applyCatalogResult = useCallback(({ items, meta }) => {
@@ -399,6 +562,62 @@ export function AppProvider({ children }) {
       // Bỏ qua lỗi bộ nhớ
     }
   }, [notifications])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAMILY_MEMBERS_STORAGE_KEY, JSON.stringify(members))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [members])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAMILY_PROFILE_STORAGE_KEY, JSON.stringify(mealProfile))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [mealProfile])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAMILY_HISTORY_STORAGE_KEY, JSON.stringify(history))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [history])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAMILY_META_STORAGE_KEY, JSON.stringify(familyMeta))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [familyMeta])
+
+  // Đồng bộ danh sách hồ sơ ăn uống từ `/api/v1/eating-profiles` khi người dùng đã đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated) return undefined
+    let active = true
+    eatingProfilesApi
+      .list()
+      .then(profiles => {
+        if (!active) return
+        if (profiles.length > 0) {
+          setMembers(prev => profiles.map(p => mapEatingProfileToMember(p, prev)))
+        }
+        setFamilySyncStatus('synced')
+      })
+      .catch(() => {
+        if (!active) return
+        setFamilySyncStatus('local')
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated])
+
+  const effectiveFamilySyncStatus = isAuthenticated ? familySyncStatus : 'local'
 
   const registerDishInCache = useCallback(dish => {
     if (!dish?.id) return
@@ -784,27 +1003,129 @@ export function AppProvider({ children }) {
     setChecked(new Set())
   }, [checked])
 
-  const addMember = useCallback(data => {
-    setMembers(prev => [...prev, { ...data, id: Date.now() }])
-    pushNotification({
-      category: 'family',
-      title: `Đã thêm thành viên ${data.name}`,
-      message: 'Hồ sơ khẩu vị và dị ứng của gia đình đã được cập nhật cho thực đơn tuần.',
-      targetPage: 'family',
-      actionLabel: 'Xem gia đình',
-    })
-  }, [pushNotification])
+  const addMember = useCallback(
+    data => {
+      const created = normalizeMemberRecord({ ...data, id: Date.now() })
+      setMembers(prev => [...prev, created])
+      pushNotification({
+        category: 'family',
+        title: `Đã thêm thành viên ${created.name}`,
+        message: 'Hồ sơ khẩu vị và dị ứng của gia đình đã được cập nhật cho thực đơn tuần.',
+        targetPage: 'family',
+        actionLabel: 'Xem gia đình',
+      })
 
-  const updateMember = useCallback((id, data) => {
-    setMembers(prev => prev.map(m => (m.id === id ? { ...m, ...data } : m)))
-  }, [])
+      if (isAuthenticated) {
+        setFamilySyncStatus('syncing')
+        resolveRestrictionsForMember(created)
+          .then(restrictions =>
+            eatingProfilesApi.create({
+              profile_name: created.name,
+              is_child: Boolean(created.isChild),
+              is_elderly: Boolean(created.isElderly && !created.isChild),
+              spice_level: created.spiceLevel,
+              restrictions,
+            })
+          )
+          .then(savedProfile => {
+            setMembers(prev =>
+              prev.map(m =>
+                m.id === created.id
+                  ? {
+                      ...m,
+                      profileId: savedProfile?.profile_id ?? m.profileId,
+                      restrictionRefs: savedProfile?.restrictions || m.restrictionRefs,
+                    }
+                  : m
+              )
+            )
+            setFamilySyncStatus('synced')
+          })
+          .catch(() => {
+            setFamilySyncStatus('local')
+          })
+      }
 
-  const removeMember = useCallback(id => {
-    setMembers(prev => prev.filter(m => m.id !== id))
-  }, [])
+      return created
+    },
+    [isAuthenticated, pushNotification]
+  )
+
+  const updateMember = useCallback(
+    (id, data) => {
+      let mergedSnapshot = null
+      setMembers(prev =>
+        prev.map(m => {
+          if (m.id !== id) return m
+          mergedSnapshot = normalizeMemberRecord({ ...m, ...data, id: m.id, profileId: m.profileId })
+          return mergedSnapshot
+        })
+      )
+
+      if (isAuthenticated && mergedSnapshot) {
+        const target = mergedSnapshot
+        setFamilySyncStatus('syncing')
+        resolveRestrictionsForMember(target)
+          .then(restrictions => {
+            const payload = {
+              profile_name: target.name,
+              is_child: Boolean(target.isChild),
+              is_elderly: Boolean(target.isElderly && !target.isChild),
+              spice_level: target.spiceLevel,
+              restrictions,
+            }
+            return target.profileId
+              ? eatingProfilesApi.update(target.profileId, payload)
+              : eatingProfilesApi.create(payload)
+          })
+          .then(savedProfile => {
+            setMembers(prev =>
+              prev.map(m =>
+                m.id === id
+                  ? {
+                      ...m,
+                      profileId: savedProfile?.profile_id ?? m.profileId,
+                      restrictionRefs: savedProfile?.restrictions || m.restrictionRefs,
+                    }
+                  : m
+              )
+            )
+            setFamilySyncStatus('synced')
+          })
+          .catch(() => {
+            setFamilySyncStatus('local')
+          })
+      }
+    },
+    [isAuthenticated]
+  )
+
+  const removeMember = useCallback(
+    id => {
+      let removedProfileId = null
+      setMembers(prev => {
+        const target = prev.find(m => m.id === id)
+        removedProfileId = target?.profileId ?? null
+        return prev.filter(m => m.id !== id)
+      })
+
+      if (isAuthenticated && removedProfileId) {
+        setFamilySyncStatus('syncing')
+        eatingProfilesApi
+          .remove(removedProfileId)
+          .then(() => setFamilySyncStatus('synced'))
+          .catch(() => setFamilySyncStatus('local'))
+      }
+    },
+    [isAuthenticated]
+  )
 
   const updateMealProfile = useCallback(patch => {
     setMealProfile(prev => ({ ...prev, ...patch }))
+  }, [])
+
+  const updateFamilyMeta = useCallback(patch => {
+    setFamilyMeta(prev => ({ ...prev, ...patch }))
   }, [])
 
   const setHistoryStatus = useCallback((daysAgo, status, swappedTo) => {
@@ -859,6 +1180,9 @@ export function AppProvider({ children }) {
         removeMember,
         mealProfile,
         updateMealProfile,
+        familyMeta,
+        updateFamilyMeta,
+        familySyncStatus: effectiveFamilySyncStatus,
         history,
         setHistoryStatus,
         notifications,
