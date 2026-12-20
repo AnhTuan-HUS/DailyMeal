@@ -221,8 +221,8 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn / Đi chợ / Vào bếp / Gia đình, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
-      {activePage === 'recipes' || activePage === 'plan' || activePage === 'shopping' || activePage === 'cook' || activePage === 'family' ? (
+      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn / Đi chợ / Vào bếp / Gia đình / Đã lưu, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
+      {activePage === 'recipes' || activePage === 'plan' || activePage === 'shopping' || activePage === 'cook' || activePage === 'family' || activePage === 'saved' ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
             <button type="button" onClick={() => onNavigate('home')}>Trang chủ</button>
@@ -236,7 +236,9 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
                     ? 'Đi chợ'
                     : activePage === 'cook'
                       ? 'Vào bếp'
-                      : 'Gia đình'}
+                      : activePage === 'family'
+                        ? 'Gia đình'
+                        : 'Món đã lưu'}
             </span>
           </nav>
         </div>

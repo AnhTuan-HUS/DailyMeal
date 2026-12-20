@@ -1,402 +1,264 @@
 /**
  * @file pages/SavedPage.jsx
- * @description Trang Bộ sưu tập món ăn đã lưu (Saved Favorites Collection Page).
- * Hỗ trợ thống kê thời gian/calo trung bình, tìm kiếm, sắp xếp, lọc theo loại món, cảnh báo nguyên liệu dị ứng
- * theo hồ sơ gia đình và đẩy nhanh nguyên liệu sang giỏ Đi chợ.
+ * @description Trang Món đã lưu ("MY RECIPE COLLECTION – Bộ sưu tập món ăn của tôi"):
+ * Thiết kế tối giản gồm 3 khu vực cốt lõi: Page Header gọn · Search & Filter mảnh · Lưới bộ sưu tập 3 cột.
  */
-import { useState, useMemo } from 'react'
-import { dishes as fallbackDishes, dishTypes } from '@/data/dishes'
+import { useMemo, useState } from 'react'
+import { ArrowRight, Bookmark, Clock, Search, X } from 'lucide-react'
+import { dishTypes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import { stripDishEmoji } from '@/services/recipesApi'
+import { getDishAllergyMatches } from '@/utils/allergies'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 export default function SavedPage({ onShowRecipe, onNavigate }) {
-  const { savedDishes: allSavedDishes, catalogDishes, toggleSave, addBulkIngredients, members, mealProfile } = useApp()
-  const toast = useToast()
+  const { savedDishes: allSavedDishes, toggleSave, members } = useApp()
+  const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeType, setActiveType] = useState('all') // 'all', 'man', 'canh', 'rau', 'quick'
-  const [sortBy, setSortBy] = useState('default') // 'default', 'time-asc', 'cal-asc', 'name-asc'
+  const [activeType, setActiveType] = useState('all')
+  const [sortBy, setSortBy] = useState('recent')
 
-  const suggestionPool = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
-
-  // Tính toán cảnh báo khẩu vị gia đình (dị ứng, món hạn chế)
-  function getDishWarnings(dish) {
-    const warnings = []
-    if (mealProfile?.excluded && Array.isArray(mealProfile.excluded)) {
-      for (const exc of mealProfile.excluded) {
-        if (dish.ingredients.some(ing => ing.toLowerCase().includes(exc.toLowerCase()))) {
-          warnings.push(`Chứa "${exc}" (trong mục gia đình hạn chế)`)
-        }
-      }
-    }
-    if (members && Array.isArray(members)) {
-      members.forEach(m => {
-        if (m.allergies && Array.isArray(m.allergies)) {
-          m.allergies.forEach(all => {
-            if (dish.ingredients.some(ing => ing.toLowerCase().includes(all.toLowerCase()))) {
-              warnings.push(`${m.name} dị ứng: ${all}`)
-            }
-          })
-        }
-      })
-    }
-    return warnings
-  }
-
-  // Đếm số món theo từng phân loại để hiển thị trên badge
-  const counts = useMemo(() => {
-    const res = { all: allSavedDishes.length, sang: 0, man: 0, canh: 0, rau: 0, quick: 0 }
-    allSavedDishes.forEach(d => {
-      if (d.type && res[d.type] !== undefined) res[d.type]++
-      if (d.time <= 30) res.quick++
-    })
-    return res
-  }, [allSavedDishes])
-
-  // Lọc và sắp xếp
   const filteredDishes = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim()
+
     return allSavedDishes
       .filter(dish => {
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim()
-          const matchName = dish.name.toLowerCase().includes(q)
-          const matchDesc = dish.desc?.toLowerCase().includes(q)
-          const matchCat = dish.category?.toLowerCase().includes(q)
-          const matchIng = dish.ingredients?.some(i => i.toLowerCase().includes(q))
-          if (!matchName && !matchDesc && !matchCat && !matchIng) return false
+        if (q) {
+          const cleanName = stripDishEmoji(dish.name).toLowerCase()
+          const matchName = cleanName.includes(q)
+          const matchCat = String(dish.category || '').toLowerCase().includes(q)
+          const matchIng = Array.isArray(dish.ingredients)
+            ? dish.ingredients.some(ing => {
+                const text = typeof ing === 'string' ? ing : ing?.ingredient_name || ing?.name || ''
+                return text.toLowerCase().includes(q)
+              })
+            : false
+          if (!matchName && !matchCat && !matchIng) return false
         }
-        if (activeType === 'quick') {
-          if (dish.time > 30) return false
-        } else if (activeType !== 'all') {
-          if (dish.type !== activeType) return false
+
+        if (activeType !== 'all' && dish.type !== activeType) {
+          return false
         }
         return true
       })
       .sort((a, b) => {
-        if (sortBy === 'time-asc') return a.time - b.time
-        if (sortBy === 'cal-asc') return (parseInt(a.cal) || 0) - (parseInt(b.cal) || 0)
-        if (sortBy === 'name-asc') return a.name.localeCompare(b.name, 'vi')
+        if (sortBy === 'recent') return (b.savedAt || 0) - (a.savedAt || 0)
+        if (sortBy === 'time-asc') return (a.time || 999) - (b.time || 999)
+        if (sortBy === 'name-asc') return stripDishEmoji(a.name).localeCompare(stripDishEmoji(b.name), 'vi')
         return 0
       })
   }, [allSavedDishes, searchQuery, activeType, sortBy])
 
-  // Thống kê nhanh
-  const stats = useMemo(() => {
-    const total = allSavedDishes.length
-    if (total === 0) return { total: 0, avgTime: 0, minTime: 0, avgCal: 0 }
-    const totalTime = allSavedDishes.reduce((acc, d) => acc + (d.time || 0), 0)
-    const minTime = Math.min(...allSavedDishes.map(d => d.time || 0))
-    const totalCal = allSavedDishes.reduce((acc, d) => acc + (parseInt(d.cal) || 0), 0)
-    return {
-      total,
-      avgTime: Math.round(totalTime / total),
-      minTime,
-      avgCal: Math.round(totalCal / total),
-    }
-  }, [allSavedDishes])
-
-  // Thao tác: Bỏ lưu món
-  function handleToggleSave(dishId, dishName, e) {
+  function handleUnsave(dish, e) {
     e.stopPropagation()
-    toggleSave(dishId)
-    toast(`Đã bỏ "${dishName}" khỏi danh sách lưu`)
+    const cleanName = stripDishEmoji(dish.name)
+    toggleSave(dish.id)
+    toast(`Đã bỏ "${cleanName}" khỏi bộ sưu tập đã lưu`)
   }
 
-  // Thao tác: Đẩy tất cả nguyên liệu của các món đang hiển thị sang Đi chợ
-  function pushAllToShopping() {
-    if (filteredDishes.length === 0) return
-    const raw = filteredDishes.flatMap(d => d.ingredients)
-    const { addedCount, skippedFromFridge } = addBulkIngredients(raw)
-    toast(
-      skippedFromFridge > 0
-        ? `Đã thêm ${addedCount} nguyên liệu vào Đi chợ (trừ ${skippedFromFridge} món sẵn trong tủ lạnh)!`
-        : `Đã thêm ${addedCount} nguyên liệu của ${filteredDishes.length} món vào Đi chợ!`
-    )
-  }
-
-  // Thao tác: Thêm nguyên liệu 1 món vào Đi chợ
-  function pushDishToShopping(dish, e) {
-    e.stopPropagation()
-    const { addedCount } = addBulkIngredients(dish.ingredients)
-    toast(`Đã thêm ${addedCount} nguyên liệu của "${dish.name}" vào Đi chợ!`)
+  function resetFilters() {
+    setSearchQuery('')
+    setActiveType('all')
+    setSortBy('recent')
   }
 
   return (
-    <section id="page-saved" className="saved-page">
-      {/* ── Thống kê tổng quan bộ sưu tập ── */}
-      <div className="fam-stats saved-stats">
-        <div className="fam-stat">
-          <div className="fam-stat-ico" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-            </svg>
-          </div>
+    <section id="page-saved" className="mrc-page">
+      {/* A. PAGE HEADER GỌN GÀNG */}
+      <header className="mrc-header">
+        <span className="mrc-eyebrow">BỘ SƯU TẬP CÁ NHÂN</span>
+        <div className="mrc-header-row">
           <div>
-            <strong>{stats.total} món</strong>
-            <small>Đã lưu vào bộ sưu tập</small>
+            <h1 className="mrc-title">Món ăn đã lưu</h1>
+            <p className="mrc-lead">
+              Những món ngon bạn muốn giữ lại để thưởng thức cùng gia đình.
+            </p>
+          </div>
+          {allSavedDishes.length > 0 && (
+            <span className="mrc-total-count">
+              <strong>{allSavedDishes.length}</strong> món đã lưu
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* B. SEARCH & FILTER TỐI GIẢN */}
+      {allSavedDishes.length > 0 && (
+        <div className="mrc-controls" role="region" aria-label="Tìm kiếm và lọc món đã lưu">
+          <div className="mrc-search">
+            <Search size={16} strokeWidth={2} className="mrc-search-ico" aria-hidden="true" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Tìm theo tên món ăn hoặc nguyên liệu..."
+              aria-label="Tìm kiếm trong món ăn đã lưu"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="mrc-search-clear"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => setSearchQuery('')}
+              >
+                <X size={14} strokeWidth={2.2} />
+              </button>
+            )}
+          </div>
+
+          <div className="mrc-filter-group">
+            <div className="mrc-tabs" role="tablist" aria-label="Lọc theo danh mục món">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeType === 'all'}
+                className={`mrc-tab${activeType === 'all' ? ' is-active' : ''}`}
+                onClick={() => setActiveType('all')}
+              >
+                Tất cả
+              </button>
+              {dishTypes.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeType === t.id}
+                  className={`mrc-tab${activeType === t.id ? ' is-active' : ''}`}
+                  onClick={() => setActiveType(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              className="mrc-sort"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+              aria-label="Sắp xếp món ăn đã lưu"
+            >
+              <option value="recent">Mới lưu gần đây</option>
+              <option value="time-asc">Nấu nhanh nhất</option>
+              <option value="name-asc">Tên món: A → Z</option>
+            </select>
           </div>
         </div>
+      )}
 
-        <div className="fam-stat">
-          <div className="fam-stat-ico ok" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
+      {/* C. SAVED RECIPE COLLECTION / EMPTY STATE */}
+      {allSavedDishes.length === 0 ? (
+        <div className="mrc-empty">
+          <div className="mrc-empty-ico" aria-hidden="true">
+            <Bookmark size={26} strokeWidth={1.6} />
           </div>
-          <div>
-            <strong>~{stats.avgTime} phút</strong>
-            <small>Nhanh nhất: {stats.minTime > 0 ? `${stats.minTime}p` : '0p'}</small>
-          </div>
-        </div>
-
-        <div className="fam-stat">
-          <div className="fam-stat-ico warn" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
-            </svg>
-          </div>
-          <div>
-            <strong>~{stats.avgCal} kcal</strong>
-            <small>Trung bình mỗi khẩu phần</small>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Thanh công cụ: Tìm kiếm, lọc và sắp xếp ── */}
-      <div className="saved-toolbar">
-        <div className="saved-search">
-          <input
-            type="text"
-            placeholder="Tìm theo tên món, nguyên liệu (thịt, cá, tỏi...)..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
+          <h2 className="mrc-empty-title">Bộ sưu tập của bạn đang chờ những món ngon đầu tiên.</h2>
+          <p className="mrc-empty-desc">
+            Hãy khám phá các công thức và lưu lại những món bạn muốn thử.
+          </p>
+          {typeof onNavigate === 'function' && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Xóa từ khóa"
-              title="Xóa tìm kiếm"
+              className="mrc-empty-cta"
+              onClick={() => onNavigate('recipes')}
             >
-              ×
+              <span>Khám phá món ăn</span>
+              <ArrowRight size={15} strokeWidth={2} />
             </button>
           )}
         </div>
-
-        <select
-          value={sortBy}
-          onChange={e => setSortBy(e.target.value)}
-          aria-label="Sắp xếp món đã lưu"
-        >
-          <option value="default">Sắp xếp: Mặc định</option>
-          <option value="time-asc">Nấu nhanh nhất</option>
-          <option value="cal-asc">Ít calo nhất</option>
-          <option value="name-asc">Tên món: A → Z</option>
-        </select>
-
-        {filteredDishes.length > 0 && (
-          <button
-            type="button"
-            className="btn-plan-outline"
-            onClick={pushAllToShopping}
-            title="Gom tất cả nguyên liệu của các món hiển thị sang danh sách đi chợ"
-          >
-            Đẩy {filteredDishes.length} món sang Đi chợ
+      ) : filteredDishes.length === 0 ? (
+        <div className="mrc-empty mrc-empty--search">
+          <h2 className="mrc-empty-title">Không tìm thấy món ăn phù hợp</h2>
+          <p className="mrc-empty-desc">
+            Không có món nào trong bộ sưu tập khớp với từ khóa hoặc bộ lọc đang chọn.
+          </p>
+          <button type="button" className="mrc-btn-reset" onClick={resetFilters}>
+            Đặt lại bộ lọc
           </button>
-        )}
-      </div>
-
-      {/* ── Hàng chip phân loại món ── */}
-      <div className="chip-row">
-        <button
-          type="button"
-          className={`filter-chip${activeType === 'all' ? ' active' : ''}`}
-          onClick={() => setActiveType('all')}
-        >
-          Tất cả <em>{counts.all}</em>
-        </button>
-        {dishTypes.map(t => (
-          <button
-            key={t.id}
-            type="button"
-            className={`filter-chip${activeType === t.id ? ' active' : ''}`}
-            onClick={() => setActiveType(t.id)}
-          >
-            {t.label} <em>{counts[t.id] || 0}</em>
-          </button>
-        ))}
-        <button
-          type="button"
-          className={`filter-chip${activeType === 'quick' ? ' active' : ''}`}
-          onClick={() => setActiveType('quick')}
-        >
-          Nấu nhanh ≤ 30p <em>{counts.quick}</em>
-        </button>
-      </div>
-
-      {/* ── Danh sách thẻ món ăn ── */}
-      {filteredDishes.length > 0 ? (
-        <div className="wide-recipes">
+        </div>
+      ) : (
+        <div className="mrc-grid">
           {filteredDishes.map(dish => {
-            const warnings = getDishWarnings(dish)
-            const typeInfo = dishTypes.find(t => t.id === dish.type)
+            const cleanName = stripDishEmoji(dish.name)
+            const allergyMatches = getDishAllergyMatches(dish, members)
 
             return (
-              <article key={dish.id} className="recipe saved-card">
-                <div className="recipe-img">
-                  <img
-                    src={dish.img}
-                    alt={dish.name}
-                    loading="lazy"
-                    onError={e => {
-                      e.currentTarget.onerror = null
-                      e.currentTarget.src = dishFallback
-                    }}
-                  />
-                  <span className="pill">{dish.category}</span>
+              <article key={dish.id} className="mrc-item">
+                <div className="mrc-media-wrap">
                   <button
-                    className="heart saved"
-                    onClick={e => handleToggleSave(dish.id, dish.name, e)}
-                    aria-label={`Bỏ lưu ${dish.name}`}
+                    type="button"
+                    className="mrc-media-btn"
+                    onClick={() => onShowRecipe && onShowRecipe(dish.id)}
+                    aria-label={`Xem công thức ${cleanName}`}
+                  >
+                    <img
+                      src={dish.img || dishFallback}
+                      alt={cleanName}
+                      loading="lazy"
+                      onError={e => {
+                        e.currentTarget.onerror = null
+                        e.currentTarget.src = dishFallback
+                      }}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="mrc-save-btn"
+                    onClick={e => handleUnsave(dish, e)}
+                    aria-label={`Bỏ lưu ${cleanName}`}
                     title="Bỏ lưu món này"
                   >
-                    ♥
+                    <Bookmark size={16} strokeWidth={2} fill="currentColor" />
                   </button>
                 </div>
 
-                <div className="recipe-body">
-                  <div className="saved-card-top">
-                    <h4 className="recipe-title">{dish.name}</h4>
-                    {typeInfo && <span className="tag">{typeInfo.label}</span>}
+                <div className="mrc-body">
+                  <button
+                    type="button"
+                    className="mrc-name-btn"
+                    onClick={() => onShowRecipe && onShowRecipe(dish.id)}
+                  >
+                    <h2 className="mrc-name">{cleanName}</h2>
+                  </button>
+
+                  <div className="mrc-meta">
+                    {dish.time ? (
+                      <span className="mrc-meta-time">
+                        <Clock size={13} strokeWidth={1.9} aria-hidden="true" />
+                        <span>{dish.time} phút</span>
+                      </span>
+                    ) : null}
+                    {dish.category ? (
+                      <>
+                        {dish.time ? <span aria-hidden="true">•</span> : null}
+                        <span>{dish.category}</span>
+                      </>
+                    ) : null}
+                    <span aria-hidden="true">•</span>
+                    <span className="mrc-saved-label">Đã lưu</span>
                   </div>
 
-                  <p className="recipe-desc">{dish.desc}</p>
-
-                  {/* Cảnh báo khẩu vị gia đình nếu có */}
-                  {warnings.length > 0 && (
-                    <div className="saved-warn" title="Khẩu vị gia đình">
-                      Lưu ý: {warnings.join(' • ')}
-                    </div>
+                  {allergyMatches.length > 0 && (
+                    <p className="mrc-allergy-note">
+                      Lưu ý dị ứng: {allergyMatches.map(m => `${m.memberName} (${m.allergy})`).slice(0, 2).join(', ')}
+                    </p>
                   )}
 
-                  {/* Danh sách nguyên liệu tiêu biểu */}
-                  {dish.ingredients && (
-                    <div className="saved-ings">
-                      {dish.ingredients.slice(0, 3).map((ing, idx) => (
-                        <span key={idx} className="saved-ing-tag">{ing}</span>
-                      ))}
-                      {dish.ingredients.length > 3 && (
-                        <span className="saved-ing-more">+{dish.ingredients.length - 3}</span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="recipe-meta">
-                    <span>◷ {dish.time} phút</span>
-                    <span>♧ {dish.servings} người</span>
-                    <span>⚡ {dish.cal}</span>
-                  </div>
-
-                  {/* Nút hành động trực tiếp */}
-                  <div className="saved-actions">
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => onShowRecipe && onShowRecipe(dish.id)}
-                    >
-                      Vào bếp nấu →
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={e => pushDishToShopping(dish, e)}
-                      title="Thêm nguyên liệu món này vào danh sách đi chợ"
-                    >
-                      + Đi chợ
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="mrc-cook-link"
+                    onClick={() => onShowRecipe && onShowRecipe(dish.id)}
+                  >
+                    <span>Vào bếp nấu</span>
+                    <ArrowRight size={14} strokeWidth={2} />
+                  </button>
                 </div>
               </article>
             )
           })}
-        </div>
-      ) : allSavedDishes.length > 0 ? (
-        /* Trạng thái tìm kiếm không có kết quả */
-        <div className="saved-empty">
-          <div className="saved-empty-ico" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          </div>
-          <h4>Không tìm thấy món ăn phù hợp</h4>
-          <p>Không có món nào trong bộ sưu tập khớp với từ khóa "{searchQuery}" hoặc bộ lọc được chọn.</p>
-          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn-plan-outline"
-              onClick={() => { setSearchQuery(''); setActiveType('all'); setSortBy('default') }}
-            >
-              Đặt lại bộ lọc
-            </button>
-          </div>
-        </div>
-      ) : (
-        /* Trạng thái chưa lưu món nào (Empty collection) */
-        <div className="saved-empty">
-          <div className="saved-empty-ico" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-            </svg>
-          </div>
-          <h4>Bộ sưu tập món ăn đang trống</h4>
-          <p>
-            Lưu lại những công thức yêu thích bằng cách bấm vào biểu tượng trái tim để dễ dàng
-            lên thực đơn, vào bếp và mua nguyên liệu bất cứ khi nào!
-          </p>
-
-          {onNavigate && (
-            <button
-              type="button"
-              className="btn-plan-primary"
-              style={{ marginTop: 10 }}
-              onClick={() => onNavigate('recipes')}
-            >
-              Khám phá món ăn ngay →
-            </button>
-          )}
-
-          {/* Gợi ý món ngon để lưu nhanh */}
-          <div className="saved-suggestions">
-            <h5 className="saved-suggestions-title">Gợi ý món ăn ngon cho gia đình:</h5>
-            <div className="saved-suggestions-grid">
-              {suggestionPool.slice(0, 3).map(dish => (
-                <div key={dish.id} className="saved-suggestion-card">
-                  <img
-                    src={dish.img}
-                    alt={dish.name}
-                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                  />
-                  <div className="saved-suggestion-info">
-                    <h6>{dish.name}</h6>
-                    <span>◷ {dish.time}p · {dish.cal}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-quick-save"
-                    onClick={() => {
-                      toggleSave(dish.id, dish)
-                      toast(`Đã lưu "${dish.name}" vào bộ sưu tập!`)
-                    }}
-                  >
-                    + Lưu món
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       )}
     </section>

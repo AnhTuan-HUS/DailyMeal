@@ -38,7 +38,7 @@ import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import dishFallback from '@/assets/dish-fallback.svg'
-import cookingHeroPhoto from '@/assets/landing-kitchen-fresh.jpg'
+import cookingHeroPhoto from '@/assets/cooking-hero-kitchen.jpg'
 
 const COOK_PROGRESS_STORAGE_KEY = 'dm_cook_progress_v1'
 const COOK_EXTRA_DISHES_STORAGE_KEY = 'dm_cook_extra_dishes_v1'
@@ -786,7 +786,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
         <header className="cs-intro">
           <img
             src={cookingHeroPhoto}
-            alt="Gian bếp sáng nắng bên cửa sổ với thớt gỗ, thảo mộc và nguyên liệu tươi sơ chế sẵn sàng vào bếp"
+            alt="Chảo gang đang chế biến món ăn ấm nóng trên bếp cùng hành lá và rau xanh chuẩn bị sẵn"
             className="cs-intro-bg"
             loading="eager"
           />

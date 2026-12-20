@@ -13,6 +13,7 @@ import { ToastProvider } from '@/context/ToastContext'
 import { AppProvider } from '@/context/AppContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import AuthModal from '@/components/auth/AuthModal'
+import KitchenChatbot from '@/components/chat/KitchenChatbot'
 
 import Topbar from '@/components/layout/Topbar'
 
@@ -177,6 +178,7 @@ function Shell() {
         </main>
       </div>
 
+      <KitchenChatbot onShowRecipe={showRecipe} onNavigate={navigate} />
       <AuthModal />
     </>
   )

@@ -9,7 +9,7 @@ import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
-import { prefLabel, roleOf } from '@/utils/family'
+import { prefLabel } from '@/utils/family'
 import MemberProfileEditor from '@/components/family/MemberProfileEditor'
 import ProfileTab from '@/components/family/ProfileTab'
 import HistoryTab from '@/components/family/HistoryTab'
@@ -84,7 +84,6 @@ export default function FamilyPage({ onShowRecipe }) {
     <section id="page-family" className="oft-page">
       {/* KHU VỰC 1: PAGE HEADER GỌN GÀNG + THANH TÓM TẮT 1 DÒNG */}
       <header className="oft-compact-header">
-        <span className="oft-eyebrow">NẾP BẾP GIA ĐÌNH • MỖI NHÀ MỘT KHẨU VỊ</span>
         <h1 className="oft-title">Bữa cơm của gia đình</h1>
 
         <div className="oft-summary-bar">
@@ -177,7 +176,6 @@ export default function FamilyPage({ onShowRecipe }) {
             ) : (
               members.map(m => {
                 const isSelected = !addingNew && activeMember?.id === m.id
-                const role = roleOf(m.role)
                 const stageBadge = m.isChild ? 'Trẻ nhỏ' : m.isElderly ? 'Cao tuổi' : null
                 return (
                   <button
@@ -198,9 +196,7 @@ export default function FamilyPage({ onShowRecipe }) {
                         <strong>{m.name}</strong>
                         {stageBadge && <span className="oft-stage-tag">{stageBadge}</span>}
                       </div>
-                      <span className="oft-member-sub">
-                        {role.label} • {m.age} tuổi
-                      </span>
+                      <span className="oft-member-sub">{m.age} tuổi</span>
                       <span className="oft-member-taste">
                         {m.allergies.length > 0
                           ? `Dị ứng: ${m.allergies.join(', ')}`

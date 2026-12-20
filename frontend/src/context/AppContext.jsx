@@ -15,6 +15,7 @@ const AppContext = createContext(null)
 
 const NOTIF_STORAGE_KEY = 'dm_notifications_v1'
 const SAVED_STORAGE_KEY = 'dm_saved_recipe_ids_v1'
+const SAVED_TIMESTAMPS_STORAGE_KEY = 'dm_saved_recipe_timestamps_v1'
 const WEEK_PLAN_STORAGE_KEY = 'dm_week_plan_ids_v1'
 const WEEK_PLANS_BY_KEY_STORAGE = 'dm_week_plans_by_key_v1'
 const FRIDGE_STORAGE_KEY = 'dm_fridge_items_v1'
@@ -314,6 +315,19 @@ function loadInitialSavedIds() {
   return new Set([1, 2])
 }
 
+function loadInitialSavedTimestamps() {
+  try {
+    const raw = localStorage.getItem(SAVED_TIMESTAMPS_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return {}
+}
+
 /**
  * Lấy từ khóa chủ đề đầu tên món (VD: "cánh gà", "thịt kho") để tránh lặp cùng một món nhiều biến thể trong ngày.
  */
@@ -412,6 +426,7 @@ export function AppProvider({ children }) {
 
   const currentWeekKey = useMemo(() => getWeekKey(0), [])
   const [saved, setSaved] = useState(loadInitialSavedIds)
+  const [savedTimestamps, setSavedTimestamps] = useState(loadInitialSavedTimestamps)
   const [weekPlan, setWeekPlan] = useState(loadInitialWeekPlanIds)
   const [weekPlansByKey, setWeekPlansByKey] = useState(loadInitialWeekPlansByKey)
   const [fridgeItems, setFridgeItems] = useState(loadInitialFridgeItems)
@@ -514,6 +529,14 @@ export function AppProvider({ children }) {
       // Bỏ qua lỗi bộ nhớ
     }
   }, [saved])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_TIMESTAMPS_STORAGE_KEY, JSON.stringify(savedTimestamps))
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [savedTimestamps])
 
   useEffect(() => {
     try {
@@ -666,37 +689,47 @@ export function AppProvider({ children }) {
    */
   const toggleSave = useCallback((id, dishObj) => {
     const numId = Number(id)
+    if (!Number.isFinite(numId) || numId <= 0) return
     if (dishObj?.id) {
       setDishCache(prev => ({ ...prev, [dishObj.id]: dishObj }))
     }
+    const isRemoving = saved.has(numId)
     setSaved(prev => {
       const next = new Set(prev)
-      const isRemoving = next.has(numId)
-      if (isRemoving) {
-        next.delete(numId)
-      } else {
-        next.add(numId)
-        const dish = dishObj || dishCache[numId] || catalogDishes.find(d => d.id === numId)
-        if (dish) {
-          pushNotification({
-            category: 'meal',
-            title: `Đã lưu món "${dish.name}"`,
-            message: `Món ăn đã được thêm vào Bộ sưu tập yêu thích (${dish.time} phút • ${dish.cal}).`,
-            targetPage: 'saved',
-            actionLabel: 'Xem món đã lưu',
-          })
-        }
-      }
+      if (isRemoving) next.delete(numId)
+      else next.add(numId)
       return next
     })
-  }, [dishCache, catalogDishes, pushNotification])
+    setSavedTimestamps(tsPrev => {
+      const tsNext = { ...tsPrev }
+      if (isRemoving) delete tsNext[numId]
+      else tsNext[numId] = Date.now()
+      return tsNext
+    })
+    if (!isRemoving) {
+      const dish = dishObj || dishCache[numId] || catalogDishes.find(d => d.id === numId)
+      if (dish) {
+        pushNotification({
+          category: 'meal',
+          title: `Đã lưu món "${dish.name}"`,
+          message: `Món ăn đã được thêm vào Bộ sưu tập yêu thích (${dish.time} phút • ${dish.cal}).`,
+          targetPage: 'saved',
+          actionLabel: 'Xem món đã lưu',
+        })
+      }
+    }
+  }, [saved, dishCache, catalogDishes, pushNotification])
 
-  /** Danh sách đầy đủ các đối tượng món ăn đã lưu của người dùng. */
+  /** Danh sách đầy đủ các đối tượng món ăn đã lưu của người dùng kèm thứ tự thời gian lưu. */
   const savedDishes = useMemo(() => {
     return Array.from(saved)
-      .map(id => dishCache[id] || catalogDishes.find(d => d.id === id))
+      .map((id, idx) => {
+        const dish = dishCache[id] || catalogDishes.find(d => d.id === id)
+        if (!dish) return null
+        return { ...dish, savedAt: Number(savedTimestamps[id]) || idx + 1 }
+      })
       .filter(Boolean)
-  }, [saved, dishCache, catalogDishes])
+  }, [saved, savedTimestamps, dishCache, catalogDishes])
 
   const getPlanForWeek = useCallback(
     (weekKey = currentWeekKey) => {

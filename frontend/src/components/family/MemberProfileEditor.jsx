@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { AlertTriangle, Check, Flame, Heart, Trash2, X } from 'lucide-react'
-import { memberRoles } from '@/data/dishes'
 import { useToast } from '@/context/ToastContext'
 import { ageGroup, SPICE_LEVELS, spiceLabel } from '@/utils/family'
 import TagInput from './TagInput'
@@ -67,14 +66,6 @@ export default function MemberProfileEditor({
       age: num,
       isChild: num < 12,
       isElderly: num >= 60,
-    })
-  }
-
-  function handleRolePick(roleObj) {
-    const shouldAutoFillName = isNew && !draft.name.trim()
-    applyPatch({
-      role: roleObj.id,
-      ...(shouldAutoFillName ? { name: roleObj.label } : {}),
     })
   }
 
@@ -231,23 +222,6 @@ export default function MemberProfileEditor({
           </div>
         </div>
 
-        <div className="oft-field-split">
-          <div className="oft-field">
-            <span className="oft-label">Vai trò</span>
-            <div className="oft-pill-group">
-              {memberRoles.map(r => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`oft-pill${draft.role === r.id ? ' is-active' : ''}`}
-                  onClick={() => handleRolePick(r)}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="oft-field">
             <span className="oft-label">Nhóm độ tuổi</span>
             <div className="oft-pill-group">
@@ -274,7 +248,6 @@ export default function MemberProfileEditor({
               </button>
             </div>
           </div>
-        </div>
       </div>
 
       {/* Nhóm 2: Thanh chọn Mức độ ăn cay 5 mức gọn trên 1 hàng mảnh */}

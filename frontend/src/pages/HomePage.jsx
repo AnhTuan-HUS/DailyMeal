@@ -29,9 +29,11 @@ const FULL_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ
 
 const TASTE_TABS = [
   { id: 'all', label: 'Tất cả' },
-  { id: 'quick', label: 'Dưới 30 phút' },
-  { id: 'fresh', label: 'Thanh mát' },
-  { id: 'stir', label: 'Món xào' },
+  { id: 'savory', label: 'Món mặn' },
+  { id: 'soup', label: 'Món canh' },
+  { id: 'veggie', label: 'Món xào & Rau' },
+  { id: 'fry_grill', label: 'Chiên & Nướng' },
+  { id: 'quick', label: 'Nấu nhanh 30p' },
 ]
 
 function dishPrefix(dish) {
@@ -46,12 +48,46 @@ function matchesTasteTab(dish, tabId) {
   if (!dish || tabId === 'all') return true
   const name = stripDishEmoji(dish.name || '').toLowerCase()
   const cat = String(dish.category || '').toLowerCase()
+  const methodId = Number(dish.cooking_method_id)
+  const text = `${name} ${cat}`
 
-  if (tabId === 'quick') return Number(dish.time) > 0 && Number(dish.time) <= 30
-  if (tabId === 'fresh') {
-    return dish.type === 'canh' || dish.type === 'rau' || /canh|súp|salad|nộm|gỏi|thanh mát|chua/.test(`${name} ${cat}`)
+  if (tabId === 'savory') {
+    return (
+      dish.type === 'man' ||
+      dish.dishTypeName === 'main' ||
+      methodId === 1 ||
+      methodId === 6 ||
+      /(\bkho\b|\brim\b|\bom\b|\bhầm\b|tiềm|món mặn)/.test(text)
+    )
   }
-  if (tabId === 'stir') return /xào|áp chảo|rang/.test(`${name} ${cat}`)
+  if (tabId === 'soup') {
+    return (
+      dish.type === 'canh' ||
+      dish.dishTypeName === 'soup' ||
+      methodId === 2 ||
+      /(canh|súp|cháo|lẩu)/.test(text)
+    )
+  }
+  if (tabId === 'veggie') {
+    return (
+      dish.type === 'rau' ||
+      dish.dishTypeName === 'side' ||
+      methodId === 3 ||
+      methodId === 4 ||
+      methodId === 8 ||
+      /(\bxào\b|rau|luộc|hấp|nộm|gỏi|salad)/.test(text)
+    )
+  }
+  if (tabId === 'fry_grill') {
+    return (
+      methodId === 5 ||
+      methodId === 7 ||
+      /(chiên|rán|nướng|áp chảo|quay|giòn)/.test(text)
+    )
+  }
+  if (tabId === 'quick') {
+    return Number(dish.time) > 0 && Number(dish.time) <= 30
+  }
   return true
 }
 
@@ -216,11 +252,24 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDayPlan, activeCatalog, dishCache, upcomingKey, activeDay, todayIdx, members])
 
+  // Đếm số lượng món thực tế theo từng danh mục & ẩn tab trống (trừ "Tất cả")
+  const visibleTasteTabs = useMemo(() => {
+    return TASTE_TABS.map(tab => ({
+      ...tab,
+      count:
+        tab.id === 'all'
+          ? activeCatalog.length
+          : activeCatalog.filter(d => matchesTasteTab(d, tab.id)).length,
+    })).filter(tab => tab.id === 'all' || tab.count > 0)
+  }, [activeCatalog])
+
+  const effectiveTab = visibleTasteTabs.some(t => t.id === activeTab) ? activeTab : 'all'
+
   // KHU VỰC 4A: 3 món khám phá bất đối xứng (50% / 25% / 25%) không trùng Khu vực 3
   const tasteDishes = useMemo(() => {
-    const filtered = activeCatalog.filter(d => matchesTasteTab(d, activeTab))
+    const filtered = activeCatalog.filter(d => matchesTasteTab(d, effectiveTab))
     return pickDistinctGallery(filtered, todayTable.usedIds, 3)
-  }, [activeCatalog, activeTab, todayTable.usedIds])
+  }, [activeCatalog, effectiveTab, todayTable.usedIds])
 
   // Dữ liệu thật cho section "Mọi thứ cho căn bếp của bạn"
   const totalShopCount = ingredients.length
@@ -458,19 +507,22 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           </button>
         </div>
 
-        <div className="ed-taste-tabs" role="tablist" aria-label="Lọc nhanh theo hương vị">
-          {TASTE_TABS.map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`ed-taste-tab${activeTab === tab.id ? ' is-active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="ed-taste-tabs" role="tablist" aria-label="Lọc nhanh theo danh mục món ăn">
+          {visibleTasteTabs.map(tab => {
+            const isSelected = effectiveTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={`ed-taste-tab${isSelected ? ' is-active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+              </button>
+            )
+          })}
         </div>
 
         {tasteDishes.length > 0 ? (
