@@ -93,8 +93,11 @@ export default function UserMenu({ onNavigate }) {
         onClick={() => setOpen(o => !o)}
         title="Hồ sơ cá nhân & Cài đặt"
       >
-        <span className="avatar user-pill-avatar" aria-hidden="true">
-          {user.avatarUrl ? <img src={user.avatarUrl} alt={user.fullName} className="avatar-img" /> : getInitials(user.fullName)}
+        <span className="user-pill-avatar-wrap" aria-hidden="true">
+          <span className="avatar user-pill-avatar">
+            {user.avatarUrl ? <img src={user.avatarUrl} alt={user.fullName} className="avatar-img" /> : getInitials(user.fullName)}
+          </span>
+          <span className="user-avatar-dot" />
         </span>
         <span className="user-pill-name">{displayFirst}</span>
         <ChevronDown size={14} strokeWidth={2} className={`user-pill-chev${open ? ' is-open' : ''}`} aria-hidden="true" />

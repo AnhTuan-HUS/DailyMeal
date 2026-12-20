@@ -42,10 +42,10 @@
 
 .lp-section-head h2,
 .lp-h2 {
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   font-size: clamp(26px, 3.2vw, 36px);
-  font-weight: 700;
-  line-height: 1.24;
+  font-weight: 600;
+  line-height: 1.22;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -1266,11 +1266,12 @@
 }
 
 .lp-cta-emote-text {
-  font-family: 'Patrick Hand', 'Segoe Print', cursive;
-  font-size: 21px;
-  line-height: 1.18;
-  letter-spacing: 0.01em;
-  transform: rotate(-6deg);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  transform: rotate(-4deg);
   display: flex;
   flex-direction: column;
   align-items: flex-start;

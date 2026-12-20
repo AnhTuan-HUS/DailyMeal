@@ -1,7 +1,17 @@
-import { useState } from 'react'
-import { AlertTriangle, Check, Flame, Heart, Trash2, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertTriangle, Camera, Check, Flame, Heart, Leaf, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
-import { ageGroup, SPICE_LEVELS, spiceLabel } from '@/utils/family'
+import {
+  FAMILY_AVATAR_PRESETS,
+  inferAvatarPresetId,
+  SPICE_LEVELS,
+  spiceLabel,
+} from '@/utils/family'
+import {
+  AvatarPresetPreview,
+  ChiliIcon,
+  MemberAvatar,
+} from './FamilyIllustrations'
 import TagInput from './TagInput'
 
 const LIKE_SUGGESTIONS = ['Thịt', 'Cá', 'Rau xanh', 'Trứng', 'Canh thanh mát', 'Súp', 'Trái cây', 'Đậu phụ']
@@ -21,22 +31,81 @@ function createEmptyDraft() {
     allergies: [],
     cannotEat: [],
     dislikes: [],
+    avatarPreset: '',
+    avatarDataUrl: '',
   }
+}
+
+function getChiliCount(level) {
+  const n = Number(level)
+  if (n <= 0) return 0
+  if (n === 1) return 1
+  if (n === 2) return 2
+  if (n === 3 || n === 4) return 3
+  return 4
+}
+
+function renderSpiceIcons(level, isActive = false) {
+  const count = getChiliCount(level)
+  if (count === 0) {
+    return (
+      <span className="oft-spice-icons" aria-hidden="true">
+        <Leaf size={12} strokeWidth={2.2} className={isActive ? 'is-leaf-active' : 'is-leaf'} />
+      </span>
+    )
+  }
+  return (
+    <span className="oft-spice-icons" aria-hidden="true">
+      {Array.from({ length: count }, (_, idx) => (
+        <ChiliIcon key={idx} size={11} active={isActive} />
+      ))}
+    </span>
+  )
+}
+
+function resizeImageToSquareDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const size = 160
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          reject(new Error('Canvas không khả dụng'))
+          return
+        }
+        const minSide = Math.min(img.width, img.height)
+        const sx = (img.width - minSide) / 2
+        const sy = (img.height - minSide) / 2
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size)
+        resolve(canvas.toDataURL('image/jpeg', 0.85))
+      }
+      img.onerror = reject
+      img.src = String(reader.result || '')
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
 }
 
 export default function MemberProfileEditor({
   member,
   isNew = false,
-  syncStatus = 'local',
   onUpdate,
   onCreate,
   onCancelNew,
   onDelete,
 }) {
-  const { toast } = useToast()
+  const toast = useToast()
+  const fileInputRef = useRef(null)
   const [prevKey, setPrevKey] = useState(isNew ? 'new' : member?.id)
   const [draft, setDraft] = useState(() => (isNew ? createEmptyDraft() : { ...createEmptyDraft(), ...member }))
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const [nameError, setNameError] = useState('')
 
   const currentKey = isNew ? 'new' : member?.id
@@ -44,6 +113,7 @@ export default function MemberProfileEditor({
     setPrevKey(currentKey)
     setDraft(isNew ? createEmptyDraft() : { ...createEmptyDraft(), ...member })
     setConfirmDelete(false)
+    setAvatarPickerOpen(false)
     setNameError('')
   }
 
@@ -91,6 +161,24 @@ export default function MemberProfileEditor({
     }
   }
 
+  async function handleAvatarUpload(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      toast('Vui lòng chọn tệp hình ảnh hợp lệ')
+      return
+    }
+    try {
+      const dataUrl = await resizeImageToSquareDataUrl(file)
+      applyPatch({ avatarDataUrl: dataUrl })
+      setAvatarPickerOpen(false)
+      toast('Đã cập nhật ảnh đại diện thành viên')
+    } catch {
+      toast('Không thể đọc ảnh này, vui lòng thử ảnh khác')
+    }
+  }
+
   function handleExplicitSave(e) {
     e.preventDefault()
     if (!draft.name.trim()) {
@@ -119,26 +207,34 @@ export default function MemberProfileEditor({
   }
 
   const stageKey = draft.isChild ? 'child' : draft.isElderly ? 'elderly' : 'adult'
-  const syncLabel =
-    syncStatus === 'synced'
-      ? 'Đã đồng bộ tài khoản'
-      : syncStatus === 'syncing'
-        ? 'Đang đồng bộ…'
-        : 'Lưu cục bộ'
-
   const activeSpiceVal = draft.spiceLevel === 4 ? 3 : draft.spiceLevel
+  const effectivePresetId = inferAvatarPresetId(draft)
 
   return (
     <form className="oft-editor" onSubmit={handleExplicitSave}>
-      {/* Hàng đầu gọn: Tiêu đề + Lưu thay đổi / Xóa thành viên ở góc phải */}
+      {/* Hàng đầu gọn: Avatar minh họa bấm đổi + Tiêu đề + Lưu thay đổi / Xóa ở góc phải */}
       <div className="oft-editor-head">
-        <div>
-          <span className="oft-editor-kicker">
-            {isNew ? 'THÊM THÀNH VIÊN MỚI' : `${ageGroup(draft.age).toUpperCase()} • ${syncLabel.toUpperCase()}`}
-          </span>
-          <h3 className="oft-editor-title">
-            {isNew ? (draft.name.trim() || 'Thành viên mới') : draft.name}
-          </h3>
+        <div className="oft-editor-identity">
+          <button
+            type="button"
+            className="oft-editor-avatar-btn"
+            onClick={() => setAvatarPickerOpen(prev => !prev)}
+            title="Đổi avatar minh họa hoặc tải ảnh lên"
+            aria-expanded={avatarPickerOpen}
+            aria-label="Đổi avatar thành viên"
+          >
+            <MemberAvatar member={draft} size={56} />
+            <span className="oft-avatar-edit-badge" aria-hidden="true">
+              <Camera size={11} strokeWidth={2.2} />
+            </span>
+          </button>
+
+          <div>
+            {isNew && <span className="oft-editor-kicker">THÊM THÀNH VIÊN MỚI</span>}
+            <h3 className="oft-editor-title">
+              {isNew ? (draft.name.trim() || 'Thành viên mới') : draft.name}
+            </h3>
+          </div>
         </div>
 
         <div className="oft-editor-head-actions">
@@ -194,6 +290,70 @@ export default function MemberProfileEditor({
         </div>
       </div>
 
+      {/* Bộ chọn Avatar minh họa + Tải ảnh cá nhân */}
+      {avatarPickerOpen && (
+        <div className="oft-avatar-picker" role="region" aria-label="Chọn avatar thành viên">
+          <div className="oft-avatar-picker-head">
+            <span>Chọn hình minh họa gia đình hoặc ảnh cá nhân</span>
+            <div className="oft-avatar-picker-tools">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={handleAvatarUpload}
+              />
+              <button
+                type="button"
+                className="oft-avatar-upload-btn"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={13} strokeWidth={2} />
+                <span>Tải ảnh lên</span>
+              </button>
+              {draft.avatarDataUrl && (
+                <button
+                  type="button"
+                  className="oft-avatar-reset-btn"
+                  onClick={() => applyPatch({ avatarDataUrl: '' })}
+                >
+                  <RotateCcw size={12} strokeWidth={2} />
+                  <span>Dùng minh họa</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="oft-inline-icon-btn"
+                onClick={() => setAvatarPickerOpen(false)}
+                aria-label="Đóng chọn avatar"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="oft-avatar-preset-grid">
+            {FAMILY_AVATAR_PRESETS.map(preset => {
+              const selected = !draft.avatarDataUrl && effectivePresetId === preset.id
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`oft-avatar-preset-btn${selected ? ' is-active' : ''}`}
+                  onClick={() => {
+                    applyPatch({ avatarPreset: preset.id, avatarDataUrl: '' })
+                    setAvatarPickerOpen(false)
+                  }}
+                >
+                  <AvatarPresetPreview presetId={preset.id} size={36} />
+                  <span>{preset.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Nhóm 1: Thông tin cơ bản gọn */}
       <div className="oft-field-block">
         <div className="oft-field-row">
@@ -222,35 +382,35 @@ export default function MemberProfileEditor({
           </div>
         </div>
 
-          <div className="oft-field">
-            <span className="oft-label">Nhóm độ tuổi</span>
-            <div className="oft-pill-group">
-              <button
-                type="button"
-                className={`oft-pill${stageKey === 'child' ? ' is-active' : ''}`}
-                onClick={() => handleAgeGroupPick('child')}
-              >
-                Trẻ nhỏ (&lt;12t)
-              </button>
-              <button
-                type="button"
-                className={`oft-pill${stageKey === 'adult' ? ' is-active' : ''}`}
-                onClick={() => handleAgeGroupPick('adult')}
-              >
-                Trưởng thành
-              </button>
-              <button
-                type="button"
-                className={`oft-pill${stageKey === 'elderly' ? ' is-active' : ''}`}
-                onClick={() => handleAgeGroupPick('elderly')}
-              >
-                Cao tuổi (60+)
-              </button>
-            </div>
+        <div className="oft-field">
+          <span className="oft-label">Nhóm độ tuổi</span>
+          <div className="oft-pill-group">
+            <button
+              type="button"
+              className={`oft-pill${stageKey === 'child' ? ' is-active' : ''}`}
+              onClick={() => handleAgeGroupPick('child')}
+            >
+              Trẻ nhỏ (&lt;12t)
+            </button>
+            <button
+              type="button"
+              className={`oft-pill${stageKey === 'adult' ? ' is-active' : ''}`}
+              onClick={() => handleAgeGroupPick('adult')}
+            >
+              Trưởng thành
+            </button>
+            <button
+              type="button"
+              className={`oft-pill${stageKey === 'elderly' ? ' is-active' : ''}`}
+              onClick={() => handleAgeGroupPick('elderly')}
+            >
+              Cao tuổi (60+)
+            </button>
           </div>
+        </div>
       </div>
 
-      {/* Nhóm 2: Thanh chọn Mức độ ăn cay 5 mức gọn trên 1 hàng mảnh */}
+      {/* Nhóm 2: Thanh chọn Mức độ ăn cay 5 mức với biểu tượng trực quan */}
       <div className="oft-spice-inline">
         <div className="oft-spice-meta">
           <span className="oft-label-ico">
@@ -258,21 +418,26 @@ export default function MemberProfileEditor({
             <span>Mức độ ăn cay:</span>
           </span>
           <strong className="oft-spice-value">{spiceLabel(draft.spiceLevel)}</strong>
+          {renderSpiceIcons(activeSpiceVal, false)}
         </div>
 
         <div className="oft-spice-bar" role="radiogroup" aria-label="Mức độ ăn cay">
-          {SPICE_LEVELS.map(item => (
-            <button
-              key={item.level}
-              type="button"
-              role="radio"
-              aria-checked={activeSpiceVal === item.level}
-              className={`oft-spice-seg${activeSpiceVal === item.level ? ' is-active' : ''}`}
-              onClick={() => applyPatch({ spiceLevel: item.level })}
-            >
-              {item.label}
-            </button>
-          ))}
+          {SPICE_LEVELS.map(item => {
+            const isActive = activeSpiceVal === item.level
+            return (
+              <button
+                key={item.level}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                className={`oft-spice-seg${isActive ? ' is-active' : ''}`}
+                onClick={() => applyPatch({ spiceLevel: item.level })}
+              >
+                {renderSpiceIcons(item.level, isActive)}
+                <span>{item.label}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 

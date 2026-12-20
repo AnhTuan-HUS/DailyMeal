@@ -9,16 +9,19 @@ import {
   AlertTriangle,
   ArrowRight,
   Clock,
+  Flame,
   Heart,
   RefreshCw,
   Search,
   Users,
 } from 'lucide-react'
+import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { getCurrentWeekDates } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { useHeroParallax, useRotatingPlaceholder } from '@/utils/useHeroMotion'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
@@ -34,6 +37,13 @@ const TASTE_TABS = [
   { id: 'veggie', label: 'Món xào & Rau' },
   { id: 'fry_grill', label: 'Chiên & Nướng' },
   { id: 'quick', label: 'Nấu nhanh 30p' },
+]
+
+const HERO_SEARCH_HINTS = [
+  'Thịt kho tàu đậm đà...',
+  'Canh chua cá lóc thanh mát...',
+  'Món ngon từ ức gà...',
+  'Rau muống xào tỏi giòn xanh...',
 ]
 
 function dishPrefix(dish) {
@@ -192,6 +202,8 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const [activeDay, setActiveDay] = useState(todayIdx)
   const [heroQuery, setHeroQuery] = useState('')
   const [activeTab, setActiveTab] = useState('all')
+  const heroPlaceholder = useRotatingPlaceholder(HERO_SEARCH_HINTS, 3500)
+  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
   const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
   const findDish = id => dishCache[id] || activeCatalog.find(d => d.id === id) || activeCatalog[0]
@@ -308,20 +320,37 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
 
   return (
     <section id="page-home" ref={pageRef} className="ed-home">
-      {/* ── KHU VỰC 2: HERO BANNER BAN ĐẦU (GIỮ NGUYÊN 100%) ── */}
-      <section className="hero" aria-label="Banner chào mừng">
+      {/* ── KHU VỰC 2: HERO BANNER BAN ĐẦU (Ken Burns + Parallax + Stagger + Spotlight) ── */}
+      <section
+        className="hero"
+        aria-label="Banner chào mừng"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+          <img
+            src={heroMealPhoto}
+            alt=""
+            className="dm-hero-kenburns"
+            loading="eager"
+          />
+        </div>
+        <div className="hero-scrim" aria-hidden="true" />
+
         <div className="hero-content">
-          <div className="eyebrow">♥ TỪ BẾP NHÀ ĐẾN TRÁI TIM</div>
-          <h2>
+          <div className="eyebrow dm-stagger-1">TỪ BẾP NHÀ ĐẾN TRÁI TIM</div>
+          <h2 className="dm-stagger-2">
             Hôm nay<br />nhà mình ăn gì?
           </h2>
-          <p>Khám phá hàng nghìn công thức ngon, dễ nấu và lên thực đơn phù hợp cho gia đình bạn.</p>
-          <form className="search" id="heroSearch" onSubmit={handleHeroSearch}>
+          <p className="dm-stagger-3">
+            Khám phá hàng nghìn công thức ngon, dễ nấu và lên thực đơn phù hợp cho gia đình bạn.
+          </p>
+          <form className="search dm-stagger-4" id="heroSearch" onSubmit={handleHeroSearch}>
             <input
               id="heroQuery"
               value={heroQuery}
               onChange={e => setHeroQuery(e.target.value)}
-              placeholder="Tìm món ăn, nguyên liệu, công thức..."
+              placeholder={heroPlaceholder}
               aria-label="Tìm món ăn"
             />
             <button type="submit" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -330,13 +359,34 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             </button>
           </form>
         </div>
+
+        {todayTable?.mainSlot?.dish && (
+          <button
+            type="button"
+            className="dm-hero-spotlight"
+            onClick={() => onShowRecipe(todayTable.mainSlot.dish.id)}
+            title="Xem công thức món nổi bật hôm nay"
+          >
+            <span className="dm-hero-spotlight-ico" aria-hidden="true">
+              <Flame size={15} strokeWidth={2.1} />
+            </span>
+            <span className="dm-hero-spotlight-copy">
+              <span className="dm-hero-spotlight-label">
+                Gợi ý hôm nay · {todayTable.mainSlot.dish.time || 25} phút
+              </span>
+              <strong className="dm-hero-spotlight-title">
+                {stripDishEmoji(todayTable.mainSlot.dish.name)}
+              </strong>
+            </span>
+          </button>
+        )}
       </section>
 
       {/* ── KHU VỰC 3: BỮA CƠM HÔM NAY (Tinh giản — ưu tiên ảnh lớn & tên món) ── */}
       <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-table-heading">
         <div className="ed-sec-header">
           <div>
-            <span className="ed-eyebrow">BỮA CƠM HÔM NAY · {FULL_DAYS[activeDay].toUpperCase()} ({dates[activeDay]})</span>
+            <span className="ed-eyebrow">01 · Bữa cơm {FULL_DAYS[activeDay].toLowerCase()} ({dates[activeDay]})</span>
             <h3 id="ed-table-heading" className="ed-h3">
               Một bữa cơm ngon bắt đầu từ những lựa chọn giản dị.
             </h3>
@@ -495,11 +545,11 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       </section>
 
       {/* ── KHU VỰC 4: KHÁM PHÁ HƯƠNG VỊ & TIỆN ÍCH NHÀ BẾP ── */}
-      <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-taste-heading">
+      <section className="ed-section ed-section--tonal ed-reveal" data-reveal aria-labelledby="ed-taste-heading">
         {/* Phần A: 3 món khám phá bất đối xứng (50% / 25% / 25%) sạch gọn */}
         <div className="ed-sec-header ed-sec-header--rule">
           <div>
-            <span className="ed-eyebrow">HƯƠNG VỊ CHỌN LỌC</span>
+            <span className="ed-eyebrow">02 · Hương vị chọn lọc</span>
             <h3 id="ed-taste-heading" className="ed-h3">Khám phá những hương vị mới.</h3>
           </div>
           <button type="button" className="ed-text-cta" onClick={() => onNavigate('recipes')}>
@@ -588,7 +638,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       <section className="ed-section ed-kitchen-showcase ed-reveal" data-reveal aria-labelledby="ed-kitchen-heading">
         <div className="ed-sec-header ed-sec-header--rule">
           <div>
-            <span className="ed-eyebrow">TIỆN ÍCH NHÀ BẾP</span>
+            <span className="ed-eyebrow">03 · Tiện ích nhà bếp</span>
             <h3 id="ed-kitchen-heading" className="ed-h3">Mọi thứ cho căn bếp của bạn.</h3>
           </div>
         </div>

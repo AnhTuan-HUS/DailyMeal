@@ -20,6 +20,7 @@ import marketFreshPhoto from '@/assets/shopping-market-hero.jpg'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { GROCERY_GROUPS, classifyIngredient, groupByStall } from '@/utils/groceryStalls'
+import { useHeroParallax } from '@/utils/useHeroMotion'
 import { ingredientsApi } from '@/services'
 import { stripDishEmoji } from '@/services/recipesApi'
 
@@ -130,6 +131,7 @@ function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
 
 export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     ingredients,
     checked,
@@ -463,24 +465,30 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-shopping" className="sj-page">
-      {/* A. ĐẦU TRANG EDITORIAL TOÀN KHUNG + TIẾN ĐỘ MUA SẮM */}
-      <header className="sj-intro">
-        <img
-          src={marketFreshPhoto}
-          alt="Sạp rau củ tươi sống tại chợ Việt Nam"
-          className="sj-intro-bg"
-          loading="eager"
-        />
+      {/* A. ĐẦU TRANG EDITORIAL TOÀN KHUNG + TIẾN ĐỘ MUA SẮM + MOTION */}
+      <header
+        className="sj-intro"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+          <img
+            src={marketFreshPhoto}
+            alt="Sạp rau củ tươi sống tại chợ Việt Nam"
+            className="sj-intro-bg dm-hero-kenburns"
+            loading="eager"
+          />
+        </div>
         <div className="sj-intro-scrim" aria-hidden="true" />
 
         <div className="sj-intro-copy">
-          <span className="sj-eyebrow">SỔ TAY ĐI CHỢ • MÂM CƠM GIA ĐÌNH</span>
-          <h1 className="sj-title">Đi chợ thôi!</h1>
-          <p className="sj-lead">
+          <span className="sj-eyebrow dm-stagger-1">SỔ TAY ĐI CHỢ • MÂM CƠM GIA ĐÌNH</span>
+          <h1 className="sj-title dm-stagger-2">Đi chợ thôi!</h1>
+          <p className="sj-lead dm-stagger-3">
             Mọi nguyên liệu cho những bữa cơm ngon đều bắt đầu từ đây.
           </p>
 
-          <div className="sj-progress-wrap">
+          <div className="sj-progress-wrap dm-stagger-4">
             <div className="sj-progress-text">
               {total === 0 ? (
                 <span>Sổ đi chợ hiện đang trống</span>

@@ -26,6 +26,7 @@ import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getWeekDates, getWeekKey } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { useHeroParallax } from '@/utils/useHeroMotion'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import dishFallback from '@/assets/dish-fallback.svg'
 
@@ -176,6 +177,7 @@ function buildRealMealCombo(pool, excludeIds, members, seed = 0) {
 
 export default function PlanPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     catalogDishes,
     catalogLoading,
@@ -426,24 +428,30 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-plan" className="mp2-page">
-      {/* SECTION 1 – INTRODUCTION (Full-Frame Photographic Editorial Intro) */}
-      <header className="mp2-intro">
-        <img
-          src={planHeroPhoto}
-          alt="Bàn ăn gia đình Việt Nam ấm cúng kèm sổ lên thực đơn hàng tuần"
-          className="mp2-intro-bg"
-          loading="eager"
-        />
+      {/* SECTION 1 – INTRODUCTION (Full-Frame Photographic Editorial Intro + Motion) */}
+      <header
+        className="mp2-intro"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+          <img
+            src={planHeroPhoto}
+            alt="Bàn ăn gia đình Việt Nam ấm cúng kèm sổ lên thực đơn hàng tuần"
+            className="mp2-intro-bg dm-hero-kenburns"
+            loading="eager"
+          />
+        </div>
         <div className="mp2-intro-scrim" aria-hidden="true" />
 
         <div className="mp2-intro-copy">
-          <span className="mp2-intro-eyebrow">KẾ HOẠCH BỮA CƠM GIA ĐÌNH</span>
-          <h1 className="mp2-title">Lên thực đơn cho gia đình</h1>
-          <p className="mp2-lead">
+          <span className="mp2-intro-eyebrow dm-stagger-1">KẾ HOẠCH BỮA CƠM GIA ĐÌNH</span>
+          <h1 className="mp2-title dm-stagger-2">Lên thực đơn cho gia đình</h1>
+          <p className="mp2-lead dm-stagger-3">
             Chủ động lên kế hoạch cho những bữa cơm ngon, đủ đầy và phù hợp với cả nhà.
           </p>
 
-          <div className="mp2-status-line" aria-live="polite">
+          <div className="mp2-status-line dm-stagger-4" aria-live="polite">
             <span className="mp2-save-state">
               <Check size={13} strokeWidth={2.4} aria-hidden="true" />
               {lastPlanSavedAt

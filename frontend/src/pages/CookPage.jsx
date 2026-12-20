@@ -37,6 +37,7 @@ import { stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
+import { useHeroParallax } from '@/utils/useHeroMotion'
 import dishFallback from '@/assets/dish-fallback.svg'
 import cookingHeroPhoto from '@/assets/cooking-hero-kitchen.jpg'
 
@@ -299,6 +300,7 @@ function extractRealSteps(dish) {
 
 export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     catalogDishes,
     dishCache,
@@ -781,25 +783,42 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-cook" className={`cs-page${isLargeText ? ' is-large-text' : ''}`}>
-      {/* A. HEADER BANNER ẢNH TOÀN KHUNG (Đồng bộ phong cách Editorial DailyMeal) */}
+      {/* A. HEADER BANNER ẢNH TOÀN KHUNG + KEN BURNS + PARALLAX + RISING STEAM */}
       {!(studioUtility === 'studio' && studioMode === 'cooking') && (
-        <header className="cs-intro">
-          <img
-            src={cookingHeroPhoto}
-            alt="Chảo gang đang chế biến món ăn ấm nóng trên bếp cùng hành lá và rau xanh chuẩn bị sẵn"
-            className="cs-intro-bg"
-            loading="eager"
-          />
+        <header
+          className="cs-intro"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
+        >
+          <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+            <img
+              src={cookingHeroPhoto}
+              alt="Chảo gang đang chế biến món ăn ấm nóng trên bếp cùng hành lá và rau xanh chuẩn bị sẵn"
+              className="cs-intro-bg dm-hero-kenburns"
+              loading="eager"
+            />
+          </div>
           <div className="cs-intro-scrim" aria-hidden="true" />
 
+          {/* Làn hơi ấm bay nhẹ ở vùng chảo thức ăn bên phải */}
+          <svg
+            className="cs-steam-layer"
+            viewBox="0 0 180 160"
+            aria-hidden="true"
+          >
+            <path className="cs-steam-path" d="M46 135 C 34 105, 58 80, 44 48 C 36 30, 48 16, 42 4" />
+            <path className="cs-steam-path is-delay-1" d="M90 142 C 78 108, 102 82, 88 50 C 80 30, 92 14, 86 2" />
+            <path className="cs-steam-path is-delay-2" d="M134 132 C 122 102, 146 78, 132 46 C 124 28, 136 16, 130 6" />
+          </svg>
+
           <div className="cs-intro-copy">
-            <span className="cs-eyebrow">GÓC BẾP GIA ĐÌNH • TRỢ LÝ NẤU ĂN</span>
-            <h1 className="cs-title">Cùng vào bếp nhé!</h1>
-            <p className="cs-lead">
+            <span className="cs-eyebrow dm-stagger-1">GÓC BẾP GIA ĐÌNH • TRỢ LÝ NẤU ĂN</span>
+            <h1 className="cs-title dm-stagger-2">Cùng vào bếp nhé!</h1>
+            <p className="cs-lead dm-stagger-3">
               Từng bước nhỏ để tạo nên những bữa cơm ngon cho gia đình.
             </p>
 
-            <div className="cs-utility-links" role="navigation" aria-label="Công cụ hỗ trợ vào bếp">
+            <div className="cs-utility-links dm-stagger-4" role="navigation" aria-label="Công cụ hỗ trợ vào bếp">
               {studioUtility !== 'studio' ? (
                 <button
                   type="button"

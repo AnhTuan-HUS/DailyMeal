@@ -1,8 +1,9 @@
 /**
  * @file pages/FamilyPage.jsx
  * @description Trang Gia đình tinh gọn ("Hồ sơ & Khẩu vị gia đình"):
- * Header gọn 1 dòng (không ảnh lớn/không dải KPI lặp), Split View 30/70 quản lý thành viên trực tiếp,
- * Nếp nấu chung & Cảnh báo công thức 50/50, cùng thanh Nhật ký 7 ngày thu gọn cuối trang.
+ * Header gọn 1 dòng, Split View 30/70 quản lý thành viên với Avatar minh họa SVG,
+ * Tranh minh họa mâm cơm gia đình ở cột trái, Bức tranh khẩu vị cả nhà ở cột phải,
+ * Nếp nấu chung & Cảnh báo công thức 50/50, cùng Nhật ký 7 ngày thu gọn cuối trang.
  */
 import { useMemo, useState } from 'react'
 import { Check, Pencil, Plus, X } from 'lucide-react'
@@ -10,14 +11,13 @@ import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { prefLabel } from '@/utils/family'
+import {
+  FamilyTableIllustration,
+  MemberAvatar,
+} from '@/components/family/FamilyIllustrations'
 import MemberProfileEditor from '@/components/family/MemberProfileEditor'
 import ProfileTab from '@/components/family/ProfileTab'
 import HistoryTab from '@/components/family/HistoryTab'
-
-function getInitialLetter(name) {
-  const clean = String(name || '').trim()
-  return clean ? clean.charAt(0).toUpperCase() : 'G'
-}
 
 export default function FamilyPage({ onShowRecipe }) {
   const { user, isAuthenticated } = useAuth()
@@ -35,7 +35,7 @@ export default function FamilyPage({ onShowRecipe }) {
     history,
     setHistoryStatus,
   } = useApp()
-  const { toast } = useToast()
+  const toast = useToast()
 
   const [selectedMemberId, setSelectedMemberId] = useState(() => members[0]?.id ?? null)
   const [addingNew, setAddingNew] = useState(false)
@@ -168,57 +168,65 @@ export default function FamilyPage({ onShowRecipe }) {
       {/* KHU VỰC 2: THÀNH VIÊN & KHẨU VỊ CÁ NHÂN (SPLIT VIEW 30% / 70%) */}
       <section className="oft-section oft-workspace" aria-label="Thành viên và hồ sơ khẩu vị">
         <div className="oft-split-layout">
-          <aside className="oft-member-rail" aria-label="Danh sách thành viên gia đình">
-            {members.length === 0 ? (
-              <div className="oft-rail-empty">
-                <p>Chưa có thành viên nào. Bấm &ldquo;Thêm thành viên&rdquo; để bắt đầu thiết lập khẩu vị.</p>
-              </div>
-            ) : (
-              members.map(m => {
-                const isSelected = !addingNew && activeMember?.id === m.id
-                const stageBadge = m.isChild ? 'Trẻ nhỏ' : m.isElderly ? 'Cao tuổi' : null
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`oft-member-item${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => {
-                      setAddingNew(false)
-                      setSelectedMemberId(m.id)
-                    }}
-                  >
-                    <span className="oft-monogram" aria-hidden="true">
-                      {getInitialLetter(m.name)}
-                    </span>
+          <div className="oft-left-col">
+            <aside className="oft-member-rail" aria-label="Danh sách thành viên gia đình">
+              {members.length === 0 ? (
+                <div className="oft-rail-empty">
+                  <p>Chưa có thành viên nào. Bấm &ldquo;Thêm thành viên&rdquo; để bắt đầu thiết lập khẩu vị.</p>
+                </div>
+              ) : (
+                members.map(m => {
+                  const isSelected = !addingNew && activeMember?.id === m.id
+                  const stageBadge = m.isChild ? 'Trẻ nhỏ' : m.isElderly ? 'Cao tuổi' : null
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`oft-member-item${isSelected ? ' is-selected' : ''}`}
+                      onClick={() => {
+                        setAddingNew(false)
+                        setSelectedMemberId(m.id)
+                      }}
+                    >
+                      <MemberAvatar
+                        member={m}
+                        size={42}
+                        className={isSelected ? 'is-selected' : ''}
+                      />
 
-                    <div className="oft-member-meta">
-                      <div className="oft-member-top">
-                        <strong>{m.name}</strong>
-                        {stageBadge && <span className="oft-stage-tag">{stageBadge}</span>}
+                      <div className="oft-member-meta">
+                        <div className="oft-member-top">
+                          <strong>{m.name}</strong>
+                          {stageBadge && <span className="oft-stage-tag">{stageBadge}</span>}
+                        </div>
+                        <span className="oft-member-sub">{m.age} tuổi</span>
+                        <span className="oft-member-taste">
+                          {m.allergies.length > 0
+                            ? `Dị ứng: ${m.allergies.join(', ')}`
+                            : prefLabel(m)}
+                        </span>
                       </div>
-                      <span className="oft-member-sub">{m.age} tuổi</span>
-                      <span className="oft-member-taste">
-                        {m.allergies.length > 0
-                          ? `Dị ứng: ${m.allergies.join(', ')}`
-                          : prefLabel(m)}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </aside>
+                    </button>
+                  )
+                })
+              )}
+            </aside>
 
-          <div className="oft-editor-pane">
-            <MemberProfileEditor
-              member={activeMember}
-              isNew={addingNew}
-              syncStatus={familySyncStatus}
-              onUpdate={updateMember}
-              onCreate={handleCreateMember}
-              onCancelNew={() => setAddingNew(false)}
-              onDelete={handleDeleteMember}
-            />
+            <FamilyTableIllustration />
+          </div>
+
+          <div className="oft-right-col">
+            <div className="oft-editor-pane">
+              <MemberProfileEditor
+                member={activeMember}
+                isNew={addingNew}
+                syncStatus={familySyncStatus}
+                onUpdate={updateMember}
+                onCreate={handleCreateMember}
+                onCancelNew={() => setAddingNew(false)}
+                onDelete={handleDeleteMember}
+              />
+            </div>
           </div>
         </div>
       </section>

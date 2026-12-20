@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, ImagePlus, RotateCcw, Send, Sprout, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
-import { recipesApi, stripDishEmoji } from '@/services/recipesApi'
+import { recipesApi, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
 import MascotAvatar from './MascotAvatar'
 
@@ -135,7 +135,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     members,
     mealProfile,
   } = useApp()
-  const { toast } = useToast()
+  const toast = useToast()
 
   const [open, setOpen] = useState(false)
   const [welcomeDismissed, setWelcomeDismissed] = useState(loadWelcomeDismissed)
@@ -752,26 +752,46 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
                         {Array.isArray(msg.dishes) && msg.dishes.length > 0 && (
                           <div className="dmc-dish-links">
-                            {msg.dishes.map(dish => (
-                              <button
-                                key={dish.id}
-                                type="button"
-                                className="dmc-dish-chip"
-                                onClick={() => {
-                                  if (onShowRecipe) onShowRecipe(dish.id)
-                                  if (window.innerWidth <= 640) setOpen(false)
-                                }}
-                              >
-                                <div className="dmc-dish-chip-copy">
-                                  <strong>{dish.name}</strong>
-                                  <span>
-                                    <Clock size={11} strokeWidth={2} />
-                                    {dish.time}p · {dish.category}
-                                  </span>
-                                </div>
-                                <ArrowRight size={13} strokeWidth={2} />
-                              </button>
-                            ))}
+                            {msg.dishes.map(dish => {
+                              const resolvedDish =
+                                dishCache?.[dish.id] ||
+                                catalogDishes.find(c => c.id === dish.id) ||
+                                dish
+                              const thumbSrc = sanitizeFoodImageUrl(
+                                resolvedDish?.img || resolvedDish?.image_url || dish.img,
+                                dish.id
+                              )
+                              return (
+                                <button
+                                  key={dish.id}
+                                  type="button"
+                                  className="dmc-dish-chip"
+                                  onClick={() => {
+                                    if (onShowRecipe) onShowRecipe(dish.id)
+                                    if (window.innerWidth <= 640) setOpen(false)
+                                  }}
+                                >
+                                  <img
+                                    src={thumbSrc}
+                                    alt={dish.name}
+                                    className="dmc-dish-thumb"
+                                    loading="lazy"
+                                    onError={e => {
+                                      e.currentTarget.onerror = null
+                                      e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
+                                    }}
+                                  />
+                                  <div className="dmc-dish-chip-copy">
+                                    <strong>{dish.name}</strong>
+                                    <span>
+                                      <Clock size={11} strokeWidth={2} />
+                                      {dish.time}p · {dish.category}
+                                    </span>
+                                  </div>
+                                  <ArrowRight size={13} strokeWidth={2} className="dmc-dish-arrow" />
+                                </button>
+                              )
+                            })}
                           </div>
                         )}
 

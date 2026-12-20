@@ -46,6 +46,8 @@ function normalizeMemberRecord(raw, index = 0) {
     cannotEat: Array.isArray(raw?.cannotEat) ? raw.cannotEat.filter(Boolean) : [],
     dislikes: Array.isArray(raw?.dislikes) ? raw.dislikes.filter(Boolean) : [],
     restrictionRefs: Array.isArray(raw?.restrictionRefs) ? raw.restrictionRefs : [],
+    avatarPreset: typeof raw?.avatarPreset === 'string' ? raw.avatarPreset : '',
+    avatarDataUrl: typeof raw?.avatarDataUrl === 'string' ? raw.avatarDataUrl : '',
   }
 }
 
@@ -141,6 +143,8 @@ function mapEatingProfileToMember(profile, localMatches = []) {
     cannotEat: mergeTerms(byType(RESTRICTION_TYPES.CANNOT_EAT), existing?.cannotEat),
     dislikes: mergeTerms(byType(RESTRICTION_TYPES.DISLIKE), existing?.dislikes),
     restrictionRefs: restrictions,
+    avatarPreset: existing?.avatarPreset || '',
+    avatarDataUrl: existing?.avatarDataUrl || '',
   })
 }
 

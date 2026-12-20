@@ -115,3 +115,59 @@ export function dateShort(daysAgo) {
   const d = new Date(Date.now() - daysAgo * 86400000)
   return d.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' })
 }
+
+// ---------- Avatar minh họa thành viên ----------
+
+export const FAMILY_AVATAR_PRESETS = [
+  { id: 'me', label: 'Mẹ', bg: '#e9f0e7' },
+  { id: 'bo', label: 'Bố', bg: '#f6ebe2' },
+  { id: 'ong', label: 'Ông', bg: '#eceee6' },
+  { id: 'ba', label: 'Bà', bg: '#f5ece4' },
+  { id: 'be-trai', label: 'Bé trai', bg: '#e7efe8' },
+  { id: 'be-gai', label: 'Bé gái', bg: '#faece4' },
+  { id: 'thanh-nien', label: 'Thanh niên', bg: '#eef2ea' },
+]
+
+const VALID_PRESET_IDS = new Set(FAMILY_AVATAR_PRESETS.map(p => p.id))
+
+/**
+ * Tự động suy luận mẫu avatar phù hợp từ tên gọi, vai trò và độ tuổi thành viên.
+ */
+export function inferAvatarPresetId(member) {
+  if (member?.avatarPreset && VALID_PRESET_IDS.has(member.avatarPreset)) {
+    return member.avatarPreset
+  }
+
+  const name = String(member?.name || '').toLowerCase().trim()
+  const role = String(member?.role || '').toLowerCase()
+  const age = Number(member?.age)
+  const isChild = Boolean(member?.isChild) || (Number.isFinite(age) && age > 0 && age < 12)
+  const isElderly = Boolean(member?.isElderly) || (Number.isFinite(age) && age >= 60)
+
+  if (/\b(ông|cụ ông)\b/i.test(name) || role === 'ong') return 'ong'
+  if (/\b(bà|cụ bà)\b/i.test(name) || role === 'ba') return 'ba'
+  if (/\b(mẹ|má|u)\b/i.test(name) || role === 'me') return 'me'
+  if (/\b(bố|tía|cha|papa)\b/i.test(name) || role === 'bo') return 'bo'
+
+  const looksFemale = /(gái|chị|cô|dì|mợ|em gái|bé na|bông|nhím|thỏ|cún|my|linh|lan|hoa|mai|hương|trang|anh thư|ngọc|thảo)/i.test(
+    name
+  )
+
+  if (isChild || /\b(bé|cu|bo|tý|sóc|bin|nhím)\b/i.test(name)) {
+    if (role === 'con-gai' || looksFemale) return 'be-gai'
+    return 'be-trai'
+  }
+
+  if (isElderly) {
+    return looksFemale ? 'ba' : 'ong'
+  }
+
+  if (Number.isFinite(age) && age >= 12 && age < 26) {
+    return 'thanh-nien'
+  }
+
+  if (role === 'con-trai') return 'thanh-nien'
+  if (role === 'con-gai') return 'me'
+
+  return looksFemale ? 'me' : 'bo'
+}

@@ -16,6 +16,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Sprout,
   Utensils,
   X,
 } from 'lucide-react'
@@ -40,8 +41,16 @@ import {
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
+import { useHeroParallax, useRotatingPlaceholder } from '@/utils/useHeroMotion'
 
 const PAGE_LIMIT = 12
+
+const EXPLORE_SEARCH_HINTS = [
+  'Thịt kho tàu đậm đà...',
+  'Canh chua cá lóc thanh mát...',
+  'Món ngon từ ức gà...',
+  'Đậu hũ sốt cà chua...',
+]
 
 /** 6 nhóm nguyên liệu trực quan cho Khu vực 2 ("Bạn đang có gì trong căn bếp?") */
 const INGREDIENT_GROUPS = [
@@ -272,6 +281,8 @@ function getGroupAllergyWarnings(group, members) {
 export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const { registerDishInCache, totalRecipesCount, members, saved, toggleSave } = useApp()
   const toast = useToast()
+  const heroPlaceholder = useRotatingPlaceholder(EXPLORE_SEARCH_HINTS, 3500)
+  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
   const [query, setQuery] = useState(initialQuery)
   const [debouncedQ, setDebouncedQ] = useState(initialQuery.trim())
@@ -606,27 +617,36 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     activeChips.push({ key: 'nd', label: nd?.label || need, onRemove: () => { setNeed('all'); setPage(1) } })
   }
 
+  const spotlightDish = processedResults.items[0] || fallbackDishes[0]
+
   return (
     <section id="page-recipes" className="exp-page">
-      {/* ── KHU VỰC 1: HERO BANNER GRADIENT ẤM + TÌM KIẾM TRUNG TÂM ── */}
-      <section className="exp-hero" aria-label="Tìm kiếm và khám phá món ăn">
-        <img
-          src={heroKitchenPhoto}
-          alt="Bàn ăn gia đình Việt Nam với thịt kho tàu, canh chua và rau xanh tươi"
-          className="exp-hero-bg"
-          loading="eager"
-        />
+      {/* ── KHU VỰC 1: HERO BANNER GRADIENT ẤM + KEN BURNS + PARALLAX + SPOTLIGHT ── */}
+      <section
+        className="exp-hero"
+        aria-label="Tìm kiếm và khám phá món ăn"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+          <img
+            src={heroKitchenPhoto}
+            alt="Bàn ăn gia đình Việt Nam với thịt kho tàu, canh chua và rau xanh tươi"
+            className="exp-hero-bg dm-hero-kenburns"
+            loading="eager"
+          />
+        </div>
         <div className="exp-hero-scrim" aria-hidden="true" />
 
         <div className="exp-hero-content">
-          <span className="exp-hero-badge">KHO CÔNG THỨC BẾP VIỆT</span>
-          <h1>Tìm cảm hứng cho bữa cơm hôm nay</h1>
-          <p>
+          <span className="exp-hero-badge dm-stagger-1">KHO CÔNG THỨC BẾP VIỆT</span>
+          <h1 className="dm-stagger-2">Tìm cảm hứng cho bữa cơm hôm nay</h1>
+          <p className="dm-stagger-3">
             Hơn {totalRecipesCount.toLocaleString('vi-VN')} công thức món ngon dễ nấu, phân loại rõ ràng theo nguyên liệu, thời gian và khẩu vị gia đình.
           </p>
 
           <form
-            className="exp-hero-search"
+            className="exp-hero-search dm-stagger-4"
             onSubmit={e => {
               e.preventDefault()
               setPage(1)
@@ -641,7 +661,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
                 setQuery(e.target.value)
                 setPage(1)
               }}
-              placeholder="Bạn đang muốn nấu món gì? (tên món, nguyên liệu...)"
+              placeholder={heroPlaceholder}
               aria-label="Tìm kiếm món ăn hoặc nguyên liệu"
             />
             {query && (
@@ -663,6 +683,27 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             </button>
           </form>
         </div>
+
+        {spotlightDish && (
+          <button
+            type="button"
+            className="dm-hero-spotlight"
+            onClick={() => onShowRecipe && onShowRecipe(spotlightDish.id)}
+            title="Mở công thức món đang nổi bật"
+          >
+            <span className="dm-hero-spotlight-ico" aria-hidden="true">
+              <Sprout size={15} strokeWidth={2.1} />
+            </span>
+            <span className="dm-hero-spotlight-copy">
+              <span className="dm-hero-spotlight-label">
+                Gợi ý nổi bật · {spotlightDish.time || 20} phút
+              </span>
+              <strong className="dm-hero-spotlight-title">
+                {stripDishEmoji(spotlightDish.name)}
+              </strong>
+            </span>
+          </button>
+        )}
       </section>
 
       {/* ── KHU VỰC 2: CHỌN NGUYÊN LIỆU GỌN + SUB-CHIPS + CẢNH BÁO DỊ ỨNG GIA ĐÌNH ── */}

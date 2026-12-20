@@ -4,8 +4,9 @@
  * Tìm kiếm, Thông báo & Tài khoản bên phải). Trên màn hình nhỏ, dải điều hướng tự chuyển gọn
  * thành hàng vuốt ngang ngay dưới Logo & Tài khoản (không dùng nút hamburger).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
+import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import BrandLogo from '@/components/common/BrandLogo'
 import NotificationMenu from '@/components/layout/NotificationMenu'
@@ -76,10 +77,40 @@ function getGreeting() {
  */
 export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
   const { user, isAuthenticated, openAuth } = useAuth()
+  const { ingredients, checked } = useApp()
   const [prevActiveQuery, setPrevActiveQuery] = useState(activeQuery)
   const [searchText, setSearchText] = useState(activeQuery)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(() =>
+    typeof window !== 'undefined' ? window.scrollY > 10 : false
+  )
   const searchInputRef = useRef(null)
+
+  const unboughtGroceryCount = useMemo(() => {
+    if (!Array.isArray(ingredients) || ingredients.length === 0) return 0
+    const seen = new Set()
+    let count = 0
+    ingredients.forEach((item, idx) => {
+      if (checked?.has(idx)) return
+      const key = String(item?.[0] || '').trim().toLowerCase()
+      if (!key) return
+      if (!seen.has(key)) {
+        seen.add(key)
+        count += 1
+      }
+    })
+    return count
+  }, [ingredients, checked])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 10)
+    }
+    handleScroll()
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
 
   if (activeQuery !== prevActiveQuery) {
     setPrevActiveQuery(activeQuery)
@@ -125,12 +156,15 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
 
   return (
     <>
-      <header className="topbar-sticky" aria-label="Điều hướng chính DailyMeal">
+      <header
+        className={`topbar-sticky${scrolled ? ' is-scrolled' : ''}`}
+        aria-label="Điều hướng chính DailyMeal"
+      >
         <div className="topbar-bar">
           {/* Bên trái: Logo DailyMeal */}
           <button
             type="button"
-            className="topbar-brand-btn"
+            className="topbar-brand-btn group"
             aria-label="DailyMeal — Về Trang chủ"
             onClick={() => onNavigate('home')}
           >
@@ -141,6 +175,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
           <nav className="topbar-nav" aria-label="Menu điều hướng chính">
             {NAV_ITEMS.map(item => {
               const isActive = activePage === item.page
+              const showShopBadge = item.page === 'shopping' && unboughtGroceryCount > 0
               return (
                 <button
                   key={item.page}
@@ -151,6 +186,14 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
                 >
                   <span className="nav-label-full">{item.label}</span>
                   <span className="nav-label-short">{item.shortLabel}</span>
+                  {showShopBadge && (
+                    <span
+                      className="topbar-nav-badge"
+                      title={`Còn ${unboughtGroceryCount} nguyên liệu chưa mua`}
+                    >
+                      {unboughtGroceryCount > 99 ? '99+' : unboughtGroceryCount}
+                    </span>
+                  )}
                 </button>
               )
             })}

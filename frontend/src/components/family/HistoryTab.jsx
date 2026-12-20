@@ -11,7 +11,7 @@ const STATUS_ACTIONS = [
 ]
 
 export default function HistoryTab({ history = [], catalogDishes = [], onSetStatus, onShowRecipe }) {
-  const { toast } = useToast()
+  const toast = useToast()
   const [expanded, setExpanded] = useState(false)
   const [swapPickerFor, setSwapPickerFor] = useState(null)
 

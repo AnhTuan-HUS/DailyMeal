@@ -15,7 +15,7 @@ const PREFERENCES = [
 ]
 
 export default function ProfileTab({ members, profile, catalogDishes = [], onChange, onShowRecipe }) {
-  const { toast } = useToast()
+  const toast = useToast()
   const [modalOpen, setModalOpen] = useState(false)
 
   const avoidTerms = collectAvoidTerms(members, profile.excluded)
@@ -37,7 +37,7 @@ export default function ProfileTab({ members, profile, catalogDishes = [], onCha
         {/* Cột trái (50%): Nếp nấu chung & nguyên liệu cả nhà tránh */}
         <div className="oft-shared-col">
           <div>
-            <span className="oft-eyebrow">NẾP NẤU CHUNG CỦA MÂM CƠM</span>
+            <span className="oft-eyebrow">Nếp nấu chung của mâm cơm</span>
             <h2 id="oft-shared-heading" className="oft-h2">Khẩu vị &amp; kiêng kỵ cả nhà</h2>
           </div>
 
@@ -80,7 +80,7 @@ export default function ProfileTab({ members, profile, catalogDishes = [], onCha
         <div className="oft-shared-col">
           <div className="oft-conflict-head">
             <div>
-              <span className="oft-eyebrow">BỘ LỌC AN TOÀN TỰ ĐỘNG</span>
+              <span className="oft-eyebrow">Bộ lọc an toàn tự động</span>
               <h3 className="oft-h2">Cảnh báo món trong kho công thức</h3>
             </div>
           </div>
