@@ -178,7 +178,7 @@ function Shell() {
         </main>
       </div>
 
-      <KitchenChatbot onShowRecipe={showRecipe} onNavigate={navigate} />
+      <KitchenChatbot activePage={current} onShowRecipe={showRecipe} onNavigate={navigate} />
       <AuthModal />
     </>
   )

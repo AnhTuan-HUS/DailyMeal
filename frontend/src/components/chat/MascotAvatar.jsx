@@ -66,6 +66,7 @@ export default function MascotAvatar({ className = '' }) {
       src="/images/chatbot-mascot.png"
       alt="Trợ lý Bếp DailyMeal"
       className={className}
+      draggable={false}
       onError={() => setImgFailed(true)}
     />
   )
