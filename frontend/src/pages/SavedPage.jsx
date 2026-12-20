@@ -5,31 +5,20 @@
  * theo hồ sơ gia đình và đẩy nhanh nguyên liệu sang giỏ Đi chợ.
  */
 import { useState, useMemo } from 'react'
-import { dishes, dishTypes } from '@/data/dishes'
+import { dishes as fallbackDishes, dishTypes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import dishFallback from '@/assets/dish-fallback.svg'
 
-/**
- * Hiển thị bộ sưu tập các công thức yêu thích của người dùng kèm thanh lọc và gợi ý lưu nhanh khi trống.
- *
- * Đầu vào:
- *   props ({ onShowRecipe: (dishId: number) => void, onNavigate?: (page: string) => void })
- * Đầu ra:
- *   JSX.Element
- */
 export default function SavedPage({ onShowRecipe, onNavigate }) {
-  const { saved, toggleSave, addBulkIngredients, members, mealProfile } = useApp()
+  const { savedDishes: allSavedDishes, catalogDishes, toggleSave, addBulkIngredients, members, mealProfile } = useApp()
   const toast = useToast()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [activeType, setActiveType] = useState('all') // 'all', 'man', 'canh', 'rau', 'quick'
   const [sortBy, setSortBy] = useState('default') // 'default', 'time-asc', 'cal-asc', 'name-asc'
 
-  // Danh sách tất cả món đã lưu
-  const allSavedDishes = useMemo(() => {
-    return dishes.filter(d => saved.has(d.id))
-  }, [saved])
+  const suggestionPool = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
 
   // Tính toán cảnh báo khẩu vị gia đình (dị ứng, món hạn chế)
   function getDishWarnings(dish) {
@@ -383,9 +372,13 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
           <div className="saved-suggestions">
             <h5 className="saved-suggestions-title">Gợi ý món ăn ngon cho gia đình:</h5>
             <div className="saved-suggestions-grid">
-              {dishes.slice(0, 3).map(dish => (
+              {suggestionPool.slice(0, 3).map(dish => (
                 <div key={dish.id} className="saved-suggestion-card">
-                  <img src={dish.img} alt={dish.name} />
+                  <img
+                    src={dish.img}
+                    alt={dish.name}
+                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                  />
                   <div className="saved-suggestion-info">
                     <h6>{dish.name}</h6>
                     <span>◷ {dish.time}p · {dish.cal}</span>
@@ -394,7 +387,7 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
                     type="button"
                     className="btn-quick-save"
                     onClick={() => {
-                      toggleSave(dish.id)
+                      toggleSave(dish.id, dish)
                       toast(`Đã lưu "${dish.name}" vào bộ sưu tập!`)
                     }}
                   >
