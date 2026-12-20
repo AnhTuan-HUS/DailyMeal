@@ -400,7 +400,6 @@ async def update_purchase_status(
         )
 
     was_purchased = item.is_purchased
-    item.is_purchased = payload.is_purchased
 
     if payload.is_purchased and not was_purchased and payload.auto_add_to_fridge:
         fridge_item = await shopping_list_repo.get_available_ingredient_by_key(
@@ -415,23 +414,25 @@ async def update_purchase_status(
             )
             await shopping_list_repo.create_available_ingredient(db, new_fridge_item)
         else:
-            if fridge_item.unit.strip().lower() != item.unit.strip().lower():
-                await db.rollback()
+            fridge_unit = fridge_item.unit
+            item_unit = item.unit
+            if fridge_unit.strip().lower() != item_unit.strip().lower():
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=(
                         f"Không thể tự động cộng dồn vào tủ lạnh do khác đơn vị tính "
-                        f"('{fridge_item.unit}' và '{item.unit}')"
+                        f"('{fridge_unit}' và '{item_unit}')"
                     ),
                 )
             new_quantity = Decimal(fridge_item.quantity) + Decimal(item.quantity)
             if new_quantity > MAX_QUANTITY:
-                await db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Số lượng sau khi cộng dồn vào tủ lạnh vượt quá giới hạn cho phép",
                 )
             fridge_item.quantity = new_quantity
+
+    item.is_purchased = payload.is_purchased
 
     try:
         await db.commit()
