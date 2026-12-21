@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Recipe, RecipeIngredient, RecipeStep
 from app.repositories import recipe_repo
+from app.services.recipe_cache_service import invalidate_recipe_index
 from app.schemas.common import PaginationMeta
 from app.schemas.recipe import (
     CookingMethodOut,
@@ -228,6 +229,7 @@ async def create_recipe(db: AsyncSession, payload: RecipeCreate) -> RecipeOut:
             detail="Không thể tạo công thức món ăn do vi phạm ràng buộc dữ liệu",
         )
 
+    await invalidate_recipe_index()
     loaded_recipe = await recipe_repo.get_by_id_full(db, new_recipe.recipe_id)
     return map_recipe_to_out(loaded_recipe)
 
@@ -387,6 +389,7 @@ async def update_recipe(
             detail="Không thể cập nhật công thức món ăn do vi phạm ràng buộc dữ liệu",
         )
 
+    await invalidate_recipe_index()
     db.expire(recipe)
     updated_recipe = await recipe_repo.get_by_id_full(db, recipe_id)
     return map_recipe_to_out(updated_recipe)
@@ -418,3 +421,4 @@ async def delete_recipe(db: AsyncSession, recipe_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Không thể xóa công thức món ăn do đang có ràng buộc dữ liệu liên quan",
         )
+    await invalidate_recipe_index()
