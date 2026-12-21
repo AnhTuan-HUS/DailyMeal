@@ -13,9 +13,8 @@ import { ToastProvider } from '@/context/ToastContext'
 import { AppProvider } from '@/context/AppContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import AuthModal from '@/components/auth/AuthModal'
+import KitchenChatbot from '@/components/chat/KitchenChatbot'
 
-import Sidebar from '@/components/layout/Sidebar'
-import MobileNav from '@/components/layout/MobileNav'
 import Topbar from '@/components/layout/Topbar'
 
 import HomePage from '@/pages/HomePage'
@@ -72,7 +71,7 @@ const PROTECTED = ['profile', 'admin']
 const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
 
 function Shell() {
-  const { isAuthenticated, openAuth, hasPermission } = useAuth()
+  const { isAuthenticated, authModal, openAuth, hasPermission } = useAuth()
   const [route, setRoute] = useState(() => parseLocationRoute())
 
   // Lắng nghe sự kiện nhấn nút Back / Forward trên trình duyệt
@@ -128,13 +127,13 @@ function Shell() {
   useEffect(() => {
     if (PROTECTED.includes(route.page) && !isAuthenticated) {
       openAuth('login')
-      window.history.replaceState({}, '', '/')
     } else if (blocked) {
       window.history.replaceState({}, '', '/')
-    } else if (route.page !== 'home') {
-      // Đồng bộ lại thanh URL với trang đang hiển thị (VD: vừa đăng nhập xong từ trang bị chặn)
+    } else if (isAuthenticated) {
+      // Đồng bộ lại thanh URL khi đã đăng nhập (VD: xóa `/login` hoặc đồng bộ đúng route trang chính)
       const expectedPath = PAGE_TO_PATH[route.page] || '/'
-      if (window.location.pathname.replace(/\/+$/, '') !== expectedPath) {
+      const currentClean = window.location.pathname.replace(/\/+$/, '') || '/'
+      if (currentClean !== expectedPath) {
         window.history.replaceState({}, '', expectedPath)
       }
     }
@@ -142,31 +141,33 @@ function Shell() {
 
   const current = blocked ? 'home' : route.page
 
-  // Khi khách chưa đăng nhập -> hiển thị Landing Page giới thiệu + AuthModal để đăng ký/đăng nhập vào trang chính
+  // Khi khách chưa đăng nhập:
+  // - Nếu bấm Đăng nhập / Đăng ký -> chuyển hẳn sang màn hình xác thực toàn trang (không hiển thị Landing Page phía sau)
+  // - Nếu chưa mở xác thực -> hiển thị Landing Page giới thiệu
   if (!isAuthenticated) {
-    return (
-      <>
-        <LandingPage />
-        <AuthModal />
-      </>
-    )
+    if (authModal) {
+      return <AuthModal />
+    }
+    return <LandingPage />
   }
 
   return (
     <>
       <div className="app">
-        <Sidebar activePage={current} onNavigate={navigate} />
+        <Topbar
+          activePage={current}
+          onNavigate={navigate}
+          activeQuery={current === 'recipes' ? route.query : ''}
+        />
 
         <main className="main">
-          <Topbar activePage={current} onNavigate={navigate} />
-
           {current === 'home' && <HomePage onNavigate={navigate} onShowRecipe={showRecipe} />}
           {current === 'recipes' && (
             <RecipesPage onShowRecipe={showRecipe} initialQuery={route.query} key={route.query} />
           )}
           {current === 'plan' && <PlanPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'shopping' && <ShoppingPage onShowRecipe={showRecipe} onNavigate={navigate} />}
-          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} />}
+          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'family' && <FamilyPage onShowRecipe={showRecipe} />}
           {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'account' && <AccountPage onNavigate={navigate} />}
@@ -177,7 +178,7 @@ function Shell() {
         </main>
       </div>
 
-      <MobileNav activePage={current} onNavigate={navigate} />
+      <KitchenChatbot activePage={current} onShowRecipe={showRecipe} onNavigate={navigate} />
       <AuthModal />
     </>
   )
