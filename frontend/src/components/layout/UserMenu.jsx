@@ -4,7 +4,7 @@
  * Cung cấp lối tắt tới Hồ sơ cá nhân, Cài đặt tài khoản, Hướng dẫn sử dụng, Quản trị hệ thống (nếu có quyền) và Đăng xuất.
  */
 import { useEffect, useRef, useState } from 'react'
-import { LogOut, Settings, User, SlidersHorizontal, BookOpen, LifeBuoy, ShieldCheck } from 'lucide-react'
+import { BookOpen, ChevronDown, LifeBuoy, LogOut, ShieldCheck, SlidersHorizontal, User } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { getInitials } from '@/utils/user'
@@ -81,17 +81,26 @@ export default function UserMenu({ onNavigate }) {
     }
   }
 
+  const displayFirst = String(user?.fullName || '').trim().split(/\s+/).slice(-1)[0] || 'Tài khoản'
+
   return (
     <div className="user-menu" ref={ref}>
       <button
         id="btn-account"
-        className="icon-btn"
+        className="user-pill-btn"
         aria-label="Cài đặt & Tài khoản"
         aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        title="Cài đặt & Tài khoản"
+        title="Hồ sơ cá nhân & Cài đặt"
       >
-        <Settings size={18} strokeWidth={2} />
+        <span className="user-pill-avatar-wrap" aria-hidden="true">
+          <span className="avatar user-pill-avatar">
+            {user.avatarUrl ? <img src={user.avatarUrl} alt={user.fullName} className="avatar-img" /> : getInitials(user.fullName)}
+          </span>
+          <span className="user-avatar-dot" />
+        </span>
+        <span className="user-pill-name">{displayFirst}</span>
+        <ChevronDown size={14} strokeWidth={2} className={`user-pill-chev${open ? ' is-open' : ''}`} aria-hidden="true" />
       </button>
 
       {open && (
