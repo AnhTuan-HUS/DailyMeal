@@ -15,7 +15,7 @@ import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
 /**
  * Hiển thị thẻ Hero thông tin người dùng và lưới 2 biểu mẫu: Thông tin cơ bản & Đổi mật khẩu.
  *
- * Đầu vào: Không có (lấy `user` và `refreshUser` trực tiếp từ `useAuth()`).
+ * Đầu vào: { onNavigate?: (page: string) => void }
  * Đầu ra: JSX.Element
  */
 export default function ProfilePage({ onNavigate }) {
