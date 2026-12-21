@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Float, Numeric, CheckConstraint, Index, UniqueConstraint
+    Column, Integer, String, Boolean, Date, DateTime, ForeignKey, Text, Float, Numeric, CheckConstraint, Index, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
@@ -107,6 +107,9 @@ class Ingredient(Base):
     food_group = Column(String(100), index=True, nullable=False)
     market_stall = Column(String(100), default="Quầy gia vị & đồ khô", nullable=False)
     waste_rate_percent = Column(Numeric(5, 2), default=0.0, nullable=False)
+    price_per_100g = Column(Numeric(12, 2), default=0.0, nullable=False)
+    price_source = Column(String(100), nullable=True)
+    price_updated_at = Column(Date, nullable=True)
     description = Column(Text, nullable=True)
     image_url = Column(Text, nullable=True)
 
@@ -119,6 +122,7 @@ class Ingredient(Base):
 
     __table_args__ = (
         CheckConstraint("waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0", name="chk_ingredient_waste_rate"),
+        CheckConstraint("price_per_100g >= 0", name="chk_ingredient_price_per_100g"),
     )
 
 

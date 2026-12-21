@@ -38,6 +38,7 @@ _NUTRIENT_KEY_MAP = {
 _NUTRIENT_KEYS = tuple(_NUTRIENT_KEY_MAP.values())
 _TOP_K_COMBOS = 24
 _BUCKET_LIMITS = {"MAIN": 15, "SOUP": 10, "SIDE": 10}
+_BUCKET_BUDGET_SHARE = {"MAIN": 0.65, "SOUP": 0.45, "SIDE": 0.40}
 
 _BASE_UNIT_TO_GRAMS = {
     "g": 1.0,
@@ -48,6 +49,22 @@ _BASE_UNIT_TO_GRAMS = {
 
 
 _HARD_RESTRICTION_TYPES = frozenset({"ALLERGY", "CANNOT_EAT", "DISLIKE"})
+
+_NON_MAIN_PRICE_FOOD_GROUPS = frozenset({
+    "Gia vị, nước chấm",
+    "Dầu, mỡ, bơ",
+    "Đồ ngọt (đường, bánh, mứt, kẹo)",
+})
+_NON_MAIN_PRICE_CODES = frozenset({"14008"})  # Nước khoáng / nước lọc nấu ăn
+
+
+def _is_main_cost_ingredient(ingredient: Any) -> bool:
+    """Trả về True nếu nguyên liệu được tính vào chi phí nguyên liệu chính của món ăn."""
+    food_group = getattr(ingredient, "food_group", None)
+    code = str(getattr(ingredient, "code", "") or "").strip()
+    if food_group in _NON_MAIN_PRICE_FOOD_GROUPS or code in _NON_MAIN_PRICE_CODES:
+        return False
+    return True
 
 
 def _extract_profile_context(profiles: List[EatingProfile]) -> Dict:
@@ -182,31 +199,80 @@ def _primary_ingredient_id(recipe: Recipe, person_count: int = 1) -> Optional[in
 
 
 def _select_bucket_candidates(
-    items: List[Dict], limit: int, has_available: bool
+    items: List[Dict],
+    limit: int,
+    has_available: bool,
+    budget: Optional[float] = None,
+    role: Optional[str] = None,
+    effective_persons: int = 1,
 ) -> List[Dict]:
-    """Rút gọn ứng viên trong một rổ vai trò món (ưu tiên món có kcal, >= 2 nguyên liệu và đa dạng)."""
+    """
+    Rút gọn ứng viên trong một rổ vai trò món:
+    1. Lọc cứng theo ngân sách `budget` (ưu tiên phần ngân sách hợp lý theo vai trò món).
+    2. Lọc mềm các món có giá ngoại lệ cực đoan do lỗi dữ liệu crawl gốc.
+    3. Ưu tiên món có kcal > 0, >= 2 nguyên liệu và đa dạng lựa chọn.
+    """
+    working = list(items)
+    persons = max(1, int(effective_persons or 1))
+
+    # 1. Hard budget pre-filter trước khi lấy mẫu
+    if budget is not None:
+        within_total = [d for d in working if d.get("price", 0.0) <= budget]
+        if not within_total:
+            return []
+        max_role_price = budget * _BUCKET_BUDGET_SHARE.get(role or "", 0.6)
+        within_role = [d for d in within_total if d.get("price", 0.0) <= max_role_price]
+        if len(within_role) >= min(limit, 3):
+            working = within_role
+        else:
+            within_total.sort(key=lambda d: d.get("price", 0.0))
+            working = within_total
+
+    # 2. Soft filter loại ngoại lệ giá do lỗi đơn vị crawl (VD: 14đ hoặc 5.6 triệu/người)
+    min_sane = 1000.0 * persons
+    max_sane = 200000.0 * persons
+    sane = [d for d in working if min_sane <= d.get("price", 0.0) <= max_sane]
+    if len(sane) >= limit:
+        working = sane
+
+    # 3. Quality filter hiện có
     with_kcal_and_multi = [
-        d for d in items if d["nutrition"]["kcal"] > 0 and d["total_ing"] >= 2
+        d for d in working if d["nutrition"]["kcal"] > 0 and d["total_ing"] >= 2
     ]
     if len(with_kcal_and_multi) >= limit:
         pool = with_kcal_and_multi
     else:
-        with_kcal = [d for d in items if d["nutrition"]["kcal"] > 0]
-        pool = with_kcal if len(with_kcal) >= limit else list(items)
+        with_kcal = [d for d in working if d["nutrition"]["kcal"] > 0]
+        pool = with_kcal if len(with_kcal) >= limit else working
+
     if len(pool) <= limit:
         return pool
 
+    # 4. Sampling có ưu tiên phù hợp
     if has_available:
         pool.sort(
             key=lambda d: (
                 -d["available"] / max(1, d["total_ing"]),
                 d["missing"],
+                d.get("price", 0.0) if budget is not None else 0.0,
                 -d["available"],
             )
         )
         top_n = max(1, limit // 2)
         selected = pool[:top_n]
         remaining = pool[top_n:]
+        need = limit - len(selected)
+        if need > 0 and remaining:
+            selected.extend(random.sample(remaining, min(need, len(remaining))))
+        return selected
+
+    if budget is not None:
+        pool.sort(key=lambda d: d.get("price", 0.0))
+        top_n = max(1, limit // 2)
+        cheaper_window = pool[: min(len(pool), max(limit * 2, top_n))]
+        selected = random.sample(cheaper_window, min(top_n, len(cheaper_window)))
+        selected_ids = {id(x) for x in selected}
+        remaining = [d for d in pool if id(d) not in selected_ids]
         need = limit - len(selected)
         if need > 0 and remaining:
             selected.extend(random.sample(remaining, min(need, len(remaining))))
@@ -298,12 +364,49 @@ def _classify_dish_role(recipe: Recipe) -> str:
     return "MAIN"
 
 
-def _estimate_recipe_price(recipe: Recipe, scale: float = 1.0) -> float:
-    """Ước tính chi phí món ăn dựa trên số lượng nguyên liệu (fallback nếu DB chưa có giá)."""
+def _estimate_recipe_price(recipe: Recipe, person_count: int = 1) -> float:
+    """
+    Tính chi phí ước tính của một công thức cho `person_count` khẩu phần chỉ dựa trên
+    các nguyên liệu chính (bỏ qua gia vị/nước chấm, dầu/mỡ/bơ, đồ ngọt và nước lọc `14008`).
+    Nếu món chỉ gồm gia vị (VD: nước chấm), fallback tính trên toàn bộ nguyên liệu có giá.
+    Nếu chưa có nguyên liệu nào có đơn giá > 0 (dữ liệu test/cũ), fallback về công thức tạm.
+    """
+    scale = _recipe_scale(recipe, person_count)
+    main_cost = 0.0
+    main_priced_count = 0
+    all_cost = 0.0
+    all_priced_count = 0
+
+    for ri in recipe.recipe_ingredients:
+        ing = ri.ingredient
+        if ing is None:
+            continue
+        price_per_100g = float(getattr(ing, "price_per_100g", 0.0) or 0.0)
+        if price_per_100g <= 0:
+            continue
+        raw_grams = _estimate_grams(
+            float(ri.quantity) * scale,
+            ri.unit,
+            getattr(ing, "unit_conversions", None),
+        )
+        if raw_grams > 0:
+            item_cost = (raw_grams / 100.0) * price_per_100g
+            all_cost += item_cost
+            all_priced_count += 1
+            if _is_main_cost_ingredient(ing):
+                main_cost += item_cost
+                main_priced_count += 1
+
+    if main_priced_count > 0:
+        return round(main_cost, 0)
+    if all_priced_count > 0:
+        return round(all_cost, 0)
+
+    fallback_scale = person_count / 4.0
     base = sum(float(ri.quantity) for ri in recipe.recipe_ingredients)
     if base <= 0:
-        return 35000.0 * scale
-    return round(max(25000.0, len(recipe.recipe_ingredients) * 15000.0) * scale, 0)
+        return 35000.0 * fallback_scale
+    return round(max(25000.0, len(recipe.recipe_ingredients) * 15000.0) * fallback_scale, 0)
 
 
 async def recommend_dishes(
@@ -440,7 +543,6 @@ async def recommend_meal_sets(
     dish_target = subtract_rice_from_target(meal_target, effective_persons)
     is_estimated = bool(meal_target["is_estimated"] or profile_ctx["has_incomplete_profile"])
 
-    scale = effective_persons / 4.0
     buckets: Dict[str, List[Dict]] = {"MAIN": [], "SOUP": [], "SIDE": []}
 
     # Tính 1 lần vector dinh dưỡng + số nguyên liệu thiếu cho từng món lẻ
@@ -456,7 +558,7 @@ async def recommend_meal_sets(
                 "available": avail_cnt,
                 "total_ing": max(1, len(r.recipe_ingredients)),
                 "top_ing_id": _primary_ingredient_id(r, effective_persons),
-                "price": _estimate_recipe_price(r, scale),
+                "price": _estimate_recipe_price(r, effective_persons),
                 "time": r.cooking_time or 0,
             }
         )
@@ -467,8 +569,16 @@ async def recommend_meal_sets(
     has_available = bool(available_map)
     for role, limit in _BUCKET_LIMITS.items():
         buckets[role] = _select_bucket_candidates(
-            buckets[role], limit, has_available=has_available
+            buckets[role],
+            limit,
+            has_available=has_available,
+            budget=payload.budget,
+            role=role,
+            effective_persons=effective_persons,
         )
+
+    if not buckets["MAIN"] or not buckets["SOUP"] or not buckets["SIDE"]:
+        return []
 
     excluded_combos = set(payload.exclude_combo_ids or [])
     scored_combos: List[Tuple[float, Dict[str, Any]]] = []
@@ -642,9 +752,9 @@ async def get_or_select_meal_set_details(
 
     total_time = main.cooking_time + soup.cooking_time + side.cooking_time
     est_price = (
-        _estimate_recipe_price(main, scale)
-        + _estimate_recipe_price(soup, scale)
-        + _estimate_recipe_price(side, scale)
+        _estimate_recipe_price(main, payload.person_count)
+        + _estimate_recipe_price(soup, payload.person_count)
+        + _estimate_recipe_price(side, payload.person_count)
     )
     nutrition_summary = _calculate_meal_set_nutrition([main, soup, side], payload.person_count)
 
