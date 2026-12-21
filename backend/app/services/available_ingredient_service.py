@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -12,31 +12,37 @@ from app.schemas.available_ingredient import (
     AvailableIngredientUpdate,
 )
 
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _to_vn_datetime(dt: datetime) -> datetime:
+    """Chuyển datetime (naive UTC hoặc aware) sang múi giờ Việt Nam (UTC+7)."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(VN_TZ)
+
 
 def _calculate_expiry_info(
     expiry_date: Optional[datetime],
     now: Optional[datetime] = None,
 ) -> Tuple[Optional[int], bool]:
     """
-    Tính số ngày còn lại đến hạn sử dụng và trạng thái quá hạn.
+    Tính số ngày còn lại đến hạn sử dụng và trạng thái quá hạn theo ngày lịch Việt Nam (UTC+7).
+    Thực phẩm chỉ bị đánh dấu quá hạn (`is_expired=True`) khi `days_until_expiry < 0`.
 
     Đầu vào:
-        expiry_date (Optional[datetime]): Hạn sử dụng của thực phẩm (có thể None).
-        now (Optional[datetime]): Thời điểm hiện tại (UTC naive); mặc định `datetime.utcnow()`.
+        expiry_date (Optional[datetime]): Hạn sử dụng của thực phẩm (naive UTC hoặc aware).
+        now (Optional[datetime]): Thời điểm hiện tại (mặc định UTC hiện tại).
     Đầu ra:
         Tuple[Optional[int], bool]: `(days_until_expiry, is_expired)`.
     """
     if expiry_date is None:
         return None, False
 
-    current_time = now or datetime.utcnow()
-    expiry_naive = (
-        expiry_date.astimezone(timezone.utc).replace(tzinfo=None)
-        if expiry_date.tzinfo is not None
-        else expiry_date
-    )
-    days_until_expiry = (expiry_naive.date() - current_time.date()).days
-    is_expired = expiry_naive < current_time
+    now_vn = _to_vn_datetime(now or datetime.now(timezone.utc))
+    expiry_vn = _to_vn_datetime(expiry_date)
+    days_until_expiry = (expiry_vn.date() - now_vn.date()).days
+    is_expired = days_until_expiry < 0
     return days_until_expiry, is_expired
 
 
@@ -222,6 +228,8 @@ async def update_available_ingredient(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Trường '{field_name}' không được phép nhận giá trị null",
             )
+
+    for field_name, value in update_fields.items():
         setattr(item, field_name, value)
 
     try:

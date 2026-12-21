@@ -39,6 +39,19 @@ def test_calculate_expiry_info_cases():
         aware_future, now=now
     ) == (3, False)
 
+    # Cùng ngày VN (hết hạn lúc 08:00 VN, hiện tại 19:00 VN) -> (0, False), không mâu thuẫn
+    same_day_earlier = datetime(2026, 12, 19, 1, 0, 0)  # 08:00 VN
+    assert available_ingredient_service._calculate_expiry_info(
+        same_day_earlier, now=now  # 19:00 VN
+    ) == (0, False)
+
+    # Khung 00:00-07:00 giờ VN (18:00 UTC ngày 19 = 01:00 VN ngày 20; hạn 16:00 UTC ngày 19 = 23:00 VN ngày 19)
+    now_early_vn = datetime(2026, 12, 19, 18, 0, 0)
+    expiry_prev_vn_day = datetime(2026, 12, 19, 16, 0, 0)
+    assert available_ingredient_service._calculate_expiry_info(
+        expiry_prev_vn_day, now=now_early_vn
+    ) == (-1, True)
+
 
 @pytest.mark.asyncio
 async def test_create_integrity_error_rollbacks_and_raises_409():
@@ -89,10 +102,13 @@ async def test_update_null_required_field_raises_400():
                 db,
                 user_id=1,
                 ingredient_id=1,
-                payload=AvailableIngredientUpdate(quantity=None),
+                payload=AvailableIngredientUpdate(quantity=Decimal("50"), unit=None),
             )
 
     assert exc.value.status_code == 400
+    # Đảm bảo không làm bẩn (dirty) ORM object trong session khi payload có trường null
+    assert existing.quantity == Decimal("100")
+    assert existing.unit == "g"
 
 
 # ==============================================================
