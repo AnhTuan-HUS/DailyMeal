@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_user, require_roles, security
+from app.models import User
 from app.schemas.common import ResponseEnvelope
 from app.schemas.auth import ChangePasswordRequest
 from app.schemas.user import UserOut, UserProfileUpdate, UserRoleUpdate
@@ -11,7 +13,6 @@ from app.core.database import get_db
 from app.services import user_service
 
 router = APIRouter()
-security = HTTPBearer()
 
 
 @router.get(
@@ -22,18 +23,18 @@ security = HTTPBearer()
 )
 async def get_current_user_profile(
     db: AsyncSession = Depends(get_db),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    current_user: User = Depends(get_current_user),
 ):
     """Lấy thông tin từ người dùng"""
 
-    current_user = await user_service.get_current_user_info(
-        db, token=credentials.credentials
+    user_info = await user_service.get_current_user_info(
+        db, current_user=current_user
     )
 
     return ResponseEnvelope(
         success=True,
         message="Lấy thành công dữ liệu thông tin của người dùng",
-        data=current_user,
+        data=user_info,
     )
 
 
@@ -46,10 +47,10 @@ async def get_current_user_profile(
 async def update_current_user_profile(
     payload: UserProfileUpdate,
     db: AsyncSession = Depends(get_db),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    current_user: User = Depends(get_current_user),
 ):
     updated_user = await user_service.update_current_user_profile(
-        db, token=credentials.credentials, payload=payload
+        db, current_user=current_user, payload=payload
     )
 
     return ResponseEnvelope(
@@ -68,21 +69,15 @@ async def update_current_user_profile(
 async def change_password(
     payload: ChangePasswordRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    token = credentials.credentials
-    # lấy người dùng hiện tại
-    current_user = await user_service.get_current_user(db, token=token)
-
-    user_id = current_user.user_id
-
-    # thay doi mat khau
     await user_service.change_password(
         db,
-        user_id=user_id,
+        user_id=current_user.user_id,
         current_password=payload.current_password,
         new_password=payload.new_password,
-        token=token,
+        token=credentials.credentials,
     )
 
     return ResponseEnvelope(success=True, message="Đổi mật khẩu thành công", data=None)
@@ -98,10 +93,10 @@ async def update_user_role(
     user_id: int,
     payload: UserRoleUpdate,
     db: AsyncSession = Depends(get_db),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    current_user: User = Depends(require_roles("ADMIN")),
 ) -> ResponseEnvelope[UserOut]:
     updated_user = await user_service.update_user_role(
-        user_id, payload.role_id, db, credentials.credentials
+        user_id, payload.role_id, db, current_user=current_user
     )
 
     return ResponseEnvelope(

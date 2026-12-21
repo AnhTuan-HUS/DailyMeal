@@ -95,7 +95,7 @@ li { padding: 3px 0; }
 .dm-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   line-height: 1;
   user-select: none;
   flex-shrink: 0;
@@ -104,33 +104,39 @@ li { padding: 3px 0; }
   display: block;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 2px 6px rgba(24, 42, 31, 0.1));
+  filter: drop-shadow(0 3px 8px rgba(24, 42, 31, 0.14)) contrast(1.04) saturate(1.06);
 }
 .dm-brand-wordmark {
   display: block;
   width: auto;
   object-fit: contain;
   flex-shrink: 0;
+  filter: contrast(1.08) saturate(1.05);
 }
-.dm-brand--header { gap: 10px; }
-.dm-brand--header .dm-brand-emblem { width: 54px; height: 54px; }
-.dm-brand--header .dm-brand-wordmark { height: 42px; }
+/* Tăng kích thước & độ sắc nét cụm logo + tên thương hiệu trên Header */
+.dm-brand--header { gap: 13px; }
+.dm-brand--header .dm-brand-emblem { width: 68px; height: 68px; }
+.dm-brand--header .dm-brand-wordmark { height: 54px; }
 
+/* Cân đối tỷ lệ trên Sidebar rộng 248px (vẫn to rõ, không tràn lề) */
 .dm-brand--sidebar { gap: 10px; }
-.dm-brand--sidebar .dm-brand-emblem { width: 54px; height: 54px; }
-.dm-brand--sidebar .dm-brand-wordmark { height: 40px; }
+.dm-brand--sidebar .dm-brand-emblem { width: 60px; height: 60px; }
+.dm-brand--sidebar .dm-brand-wordmark { height: 48px; }
 
-.dm-brand--preview { gap: 8px; }
-.dm-brand--preview .dm-brand-emblem { width: 38px; height: 38px; }
-.dm-brand--preview .dm-brand-wordmark { height: 28px; }
+.dm-brand--preview { gap: 9px; }
+.dm-brand--preview .dm-brand-emblem { width: 44px; height: 44px; }
+.dm-brand--preview .dm-brand-wordmark { height: 34px; }
 
-.dm-brand--footer { gap: 12px; }
+.dm-brand--footer { gap: 14px; }
 .dm-brand--footer .dm-brand-emblem {
-  width: 58px;
-  height: 58px;
-  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.28));
+  width: 72px;
+  height: 72px;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3)) contrast(1.04);
 }
-.dm-brand--footer .dm-brand-wordmark { height: 44px; }
+.dm-brand--footer .dm-brand-wordmark {
+  height: 56px;
+  filter: brightness(1.04) contrast(1.06);
+}
 
 .nav-group {
   width: 100%;
@@ -2785,7 +2791,13 @@ li { padding: 3px 0; }
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-.fam-card-actions .mini-btn { padding: 8px 13px; font-size: 11px; }
+.fam-card-actions .mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 13px;
+  font-size: 11px;
+}
 .fam-confirm-text { flex: 1; font-size: 12px; font-weight: 600; color: #a23f2c; }
 .fam-add-card {
   min-height: 220px;
@@ -2911,6 +2923,8 @@ li { padding: 3px 0; }
   width: 32px;
   height: 32px;
   border-radius: 50%;
+  display: grid;
+  place-items: center;
   font-size: 18px;
   line-height: 1;
   flex-shrink: 0;
@@ -2962,6 +2976,559 @@ li { padding: 3px 0; }
 .role-picker button span { font-size: 22px; }
 .role-picker button:hover { background: var(--sand); }
 .role-picker button.active { border-color: var(--wine); background: #f3f7f0; color: var(--wine); }
+
+/* ============================================================
+   Hồ sơ dinh dưỡng cá nhân (Issue #56 — birth_year, sex, activity_level)
+   ============================================================ */
+.fam-tab-warn {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fde8c7;
+  color: #8f4f08;
+}
+.fam-tab.active .fam-tab-warn {
+  background: #f59e0b;
+  color: #1f1708;
+}
+
+/* Banner nhắc cập nhật hồ sơ cũ thiếu năm sinh / giới tính */
+.fam-incomplete-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #fff9ec 0%, #fef2d6 100%);
+  border: 1px solid #ecc984;
+  box-shadow: 0 4px 14px rgba(154, 100, 17, 0.08);
+}
+.fam-incomplete-banner--compact {
+  margin-top: 14px;
+  margin-bottom: 16px;
+}
+.fam-incomplete-banner-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.fam-incomplete-banner-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f8dfa5;
+  color: #8c4f09;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.fam-incomplete-banner-body strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #6b3b06;
+  line-height: 1.35;
+}
+.fam-incomplete-banner-body p {
+  font-size: 12px;
+  color: #7c4d14;
+  margin-top: 3px;
+  line-height: 1.48;
+}
+.fam-incomplete-banner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid #c97f1d;
+  background: #b56c10;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+.fam-incomplete-banner-btn:hover {
+  background: #98580a;
+  transform: translateY(-1px);
+}
+.fam-incomplete-banner-btn:focus-visible {
+  outline: 2.5px solid #98580a;
+  outline-offset: 2px;
+}
+
+/* Trạng thái hồ sơ chưa hoàn thiện & nhóm chỉ số dinh dưỡng trên thẻ thành viên */
+.fam-card--incomplete {
+  border-color: #ecc984;
+  background: linear-gradient(180deg, #fffdf8 0%, #ffffff 34%);
+}
+.fam-missing-badge {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid #ecc984;
+  background: #fef5df;
+  color: #7c4608;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.fam-missing-badge:hover {
+  background: #fdeac0;
+  border-color: #d99b38;
+  transform: translateY(-1px);
+}
+.fam-missing-badge:focus-visible {
+  outline: 2px solid #98580a;
+  outline-offset: 2px;
+}
+.fam-missing-badge svg {
+  flex-shrink: 0;
+  color: #b56c10;
+}
+
+.fam-nutrition-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fam-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #f1f6ef;
+  border: 1px solid #dbe7d8;
+  color: #294534;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.fam-meta-pill svg {
+  color: var(--wine);
+  flex-shrink: 0;
+}
+.fam-meta-pill.is-missing {
+  background: #fef6e4;
+  border-color: #ecd099;
+  color: #8c520d;
+}
+.fam-meta-pill.is-missing svg {
+  color: #b56c10;
+}
+
+.fam-btn-fix {
+  background: #fef5df;
+  border-color: #e2b866;
+  color: #7c4608;
+  font-weight: 700;
+}
+.fam-btn-fix:hover {
+  background: #fdeac0;
+  border-color: #c98821;
+}
+
+/* Cảnh báo nhỏ ở cột tóm tắt Hồ sơ bữa ăn */
+.fam-summary-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fef6e4;
+  border: 1px solid #ecc984;
+  color: #7c4608;
+}
+.fam-summary-warn svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #b56c10;
+}
+.fam-summary-warn strong {
+  display: block;
+  font-size: 12px;
+  color: #6b3b06;
+}
+.fam-summary-warn p {
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 3px 0 6px;
+  color: #7c4d14;
+}
+
+/* Modal tạo/sửa hồ sơ ăn uống — Form 3 trường dinh dưỡng */
+.modal-member {
+  width: min(580px, 100%);
+}
+.fam-modal-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #fef6e4;
+  border: 1px solid #ecc984;
+  color: #7c4608;
+}
+.fam-modal-alert svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #b56c10;
+}
+.fam-modal-alert strong {
+  display: block;
+  font-size: 12.5px;
+  color: #6b3b06;
+}
+.fam-modal-alert span {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+
+.nutrition-fieldset {
+  background: #f6f9f4;
+  border: 1px solid #dce7d8;
+  border-radius: 15px;
+  padding: 14px 15px;
+}
+.nutrition-fieldset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.nutrition-fieldset-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wine2);
+  letter-spacing: 0.01em;
+}
+.nutrition-fieldset-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--wine);
+  background: #e5f3ea;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.form-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.form-req {
+  color: #b93823;
+  font-weight: 700;
+}
+.form-field > input.is-invalid,
+.birth-year-wrap input.is-invalid {
+  border-color: #c2402b;
+  background: #fff9f8;
+}
+.field-error-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b4341f;
+  margin-top: 5px;
+  line-height: 1.35;
+}
+.field-hint-text {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.35;
+}
+
+.form-row-nutrition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.birth-year-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.birth-year-wrap input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #ffffff;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  outline-color: var(--wine);
+}
+.age-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6f4eb;
+  color: var(--wine2);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sex-toggle-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sex-toggle-group.is-invalid .sex-toggle-btn {
+  border-color: #d98272;
+}
+.sex-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1.5px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.sex-toggle-btn:hover {
+  background: var(--sand);
+}
+.sex-toggle-btn.is-active {
+  border-color: var(--wine);
+  background: #e8f5ed;
+  color: var(--wine2);
+  font-weight: 700;
+}
+.sex-toggle-btn:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+
+.activity-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.activity-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.activity-card:hover {
+  border-color: #b7d2c0;
+  background: #fbfdfb;
+}
+.activity-card.is-active {
+  border-color: var(--wine);
+  background: #ebf6ef;
+  box-shadow: 0 4px 12px rgba(46, 125, 82, 0.1);
+}
+.activity-card:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+.activity-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.activity-card-head strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.activity-card.is-active .activity-card-head strong {
+  color: var(--wine2);
+}
+.activity-card-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #cbd7cc;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+}
+.activity-card.is-active .activity-card-check {
+  background: var(--wine);
+  border-color: var(--wine);
+}
+.activity-card small {
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: var(--muted);
+}
+
+/* Modal nhắc cập nhật hồ sơ cũ khi bấm gợi ý mâm cơm */
+.modal-nutrition-warn {
+  width: min(520px, 100%);
+}
+.nutrition-warn-head-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.nutrition-warn-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #fef2d6;
+  border: 1px solid #ecc984;
+  color: #9a5a0a;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.nutrition-warn-list {
+  display: grid;
+  gap: 9px;
+}
+.nutrition-warn-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: #fffcf5;
+  border: 1px solid #edd4a0;
+}
+.nutrition-warn-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #efd4b6;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.nutrition-warn-info {
+  flex: 1;
+  min-width: 0;
+}
+.nutrition-warn-info strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.nutrition-warn-info small {
+  display: block;
+  font-size: 11.5px;
+  color: #8c520d;
+  margin-top: 2px;
+}
+
+/* Thẻ thành viên trên Trang chủ */
+.family-member--incomplete {
+  border-color: #ecc984;
+  background: #fffdf7;
+}
+.family-member-body {
+  min-width: 0;
+  flex: 1;
+}
+.home-missing-badge {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #ecc984;
+  background: #fef5df;
+  color: #7c4608;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: left;
+  line-height: 1.3;
+  transition: background 0.14s ease;
+}
+.home-missing-badge:hover {
+  background: #fdeac0;
+}
+
+/* Nhãn "Bản thân" và nhóm nút thêm hồ sơ bản thân */
+.fam-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fam-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fam-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.fam-self-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e5f3ea;
+  color: var(--wine2);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+@media (max-width: 640px) {
+  .fam-incomplete-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fam-incomplete-banner-btn {
+    justify-content: center;
+  }
+  .form-row-nutrition,
+  .activity-picker {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* ============================================================
    Hồ sơ bữa ăn

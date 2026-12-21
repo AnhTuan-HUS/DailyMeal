@@ -1,12 +1,37 @@
+/**
+ * @file utils/family.js
+ * @description Các hàm tiện ích xử lý thông tin thành viên gia đình, phân nhóm tuổi,
+ * hiển thị nhãn dinh dưỡng và phát hiện xung đột dị ứng / nguyên liệu loại trừ.
+ */
 import { memberRoles } from '../data/dishes'
 
 // ---------- Thành viên ----------
 
+/**
+ * Tra cứu thông tin vai trò hiển thị (nhãn, emoji) theo `roleId`.
+ *
+ * Đầu vào: roleId (string)
+ * Đầu ra: { id: string, label: string, emoji: string }
+ */
 export function roleOf(roleId) {
   return memberRoles.find(r => r.id === roleId) || memberRoles[memberRoles.length - 1]
 }
 
-export function ageGroup(age) {
+/**
+ * Xác định nhóm tuổi hiển thị tiếng Việt từ tuổi hoặc cờ tương thích ngược (`is_child`, `is_elderly`).
+ *
+ * Đầu vào:
+ *   age (number | null | undefined): Số tuổi của thành viên.
+ *   profile (object, optional): Hồ sơ thành viên để dự phòng khi `age` chưa có.
+ * Đầu ra:
+ *   string — Nhãn nhóm tuổi tiếng Việt.
+ */
+export function ageGroup(age, profile) {
+  if (typeof age !== 'number' || !Number.isFinite(age)) {
+    if (profile?.is_child) return 'Trẻ em'
+    if (profile?.is_elderly) return 'Người cao tuổi'
+    return 'Chưa rõ nhóm tuổi'
+  }
   if (age < 3) return 'Em bé'
   if (age < 12) return 'Trẻ em'
   if (age < 18) return 'Thiếu niên'
@@ -14,8 +39,35 @@ export function ageGroup(age) {
   return 'Người lớn'
 }
 
+/**
+ * Kiểm tra thành viên có thuộc nhóm trẻ em (< 12 tuổi hoặc `is_child === true`) hay không.
+ *
+ * Đầu vào: member (object)
+ * Đầu ra: boolean
+ */
+export function isChildMember(member) {
+  if (typeof member?.age === 'number' && Number.isFinite(member.age)) {
+    return member.age < 12
+  }
+  return Boolean(member?.is_child)
+}
+
+/**
+ * Kiểm tra thành viên có thuộc nhóm người cao tuổi (>= 60 tuổi hoặc `is_elderly === true`) hay không.
+ *
+ * Đầu vào: member (object)
+ * Đầu ra: boolean
+ */
+export function isElderlyMember(member) {
+  if (typeof member?.age === 'number' && Number.isFinite(member.age)) {
+    return member.age >= 60
+  }
+  return Boolean(member?.is_elderly)
+}
+
 export function prefLabel(member) {
-  return member.likes.length ? 'Thích: ' + member.likes.join(', ') : 'Chưa ghi sở thích'
+  const likes = Array.isArray(member?.likes) ? member.likes : []
+  return likes.length ? 'Thích: ' + likes.join(', ') : 'Chưa ghi sở thích'
 }
 
 // ---------- Dị ứng / nguyên liệu loại trừ ----------
@@ -62,8 +114,12 @@ export function findConflicts(dish, terms) {
 // Gộp mọi dị ứng của cả nhà + nguyên liệu loại trừ (không trùng nhau)
 export function collectAvoidTerms(members, excluded) {
   const set = new Map()
-  members.forEach(m => m.allergies.forEach(a => set.set(a.toLowerCase(), a)))
-  excluded.forEach(e => set.set(e.toLowerCase(), e))
+  ;(members || []).forEach(m => {
+    if (Array.isArray(m?.allergies)) {
+      m.allergies.forEach(a => set.set(a.toLowerCase(), a))
+    }
+  })
+  ;(excluded || []).forEach(e => set.set(e.toLowerCase(), e))
   return [...set.values()]
 }
 

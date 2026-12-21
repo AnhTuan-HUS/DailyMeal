@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, status, HTTPException, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.api.deps import security
 from app.core.database import get_db
 from app.services import user_service
 from sqlalchemy import text
@@ -19,7 +20,6 @@ from app.schemas.auth import (
 from app.services.redis_service import redis_service
 
 router = APIRouter()
-security = HTTPBearer()
 
 
 @router.post(

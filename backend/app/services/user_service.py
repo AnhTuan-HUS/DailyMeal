@@ -298,38 +298,41 @@ async def get_current_user(db: AsyncSession, token: str) -> User:
     return user
 
 
-async def get_current_user_info(db: AsyncSession, token: str) -> UserOut:
+async def get_current_user_info(
+    db: AsyncSession,
+    current_user: User,
+) -> UserOut:
     """
-    Lấy thông tin người dùng (UserOut) từ token.
+    Lấy thông tin người dùng (UserOut) từ đối tượng User đã xác thực.
 
     Args:
         db (AsyncSession): Phiên làm việc DB
-        token (str): Access token
+        current_user (User): Đối tượng User đã xác thực qua dependency
 
     Returns:
         UserOut: Thông tin của người dùng
     """
-    user = await get_current_user(db, token)
-    role_obj = await user_repo.get_role_by_id(db, user.role_id)
+    role_obj = await user_repo.get_role_by_id(db, current_user.role_id)
 
     return UserOut(
-        user_id=user.user_id,
-        email=user.email,
-        user_name=user.user_name,
-        avatar_url=user.avatar_url,
-        created_at=user.created_at,
-        role_id=user.role_id,
+        user_id=current_user.user_id,
+        email=current_user.email,
+        user_name=current_user.user_name,
+        avatar_url=current_user.avatar_url,
+        created_at=current_user.created_at,
+        role_id=current_user.role_id,
         role=RoleOut.model_validate(role_obj) if role_obj else None,
     )
 
 
 async def update_current_user_profile(
-    db: AsyncSession, token: str, payload: UserProfileUpdate
+    db: AsyncSession,
+    current_user: User,
+    payload: UserProfileUpdate,
 ) -> UserOut:
     """
     Cập nhật thông tin cá nhân của người dùng hiện tại và trả về đầy đủ UserOut kèm role.
     """
-    current_user = await get_current_user(db, token=token)
     await user_repo.update_profile_user(
         db, user_id=current_user.user_id, payload=payload
     )
@@ -590,7 +593,10 @@ async def verify_otp(
 
 # thay đổi quyền của người dùng khác
 async def update_user_role(
-    user_id: int, role_id: int, db: AsyncSession, token: str
+    user_id: int,
+    role_id: int,
+    db: AsyncSession,
+    current_user: User,
 ) -> UserOut:
     """
     Thay đổi quyền của người dùng (ADMIN)
@@ -599,18 +605,8 @@ async def update_user_role(
         user_id (int): user_id của người cần được thay đổi
         role_id (int): role_id cần gán
         db (AsyncSession): Phiên làm việc CSDL
-        token (str): access token
+        current_user (User): Admin đã xác thực qua dependency
     """
-
-    current_user = await get_current_user(db, token)
-    role = await user_repo.get_role_by_id(db, current_user.role_id)
-
-    if not role or not role.is_active or role.role_name.upper() != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chỉ ADMIN mới có quyền thay đổi vai trò của người dùng khác.",
-        )
-
     if user_id == current_user.user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

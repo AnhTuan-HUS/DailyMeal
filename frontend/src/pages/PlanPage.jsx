@@ -4,11 +4,13 @@
  * và kho công thức PostgreSQL từ `AppContext`, hỗ trợ đổi món, tạo lại thực đơn và đẩy nguyên liệu sang Đi chợ.
  */
 import { useState, useMemo, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getCurrentWeekDates } from '@/utils/date'
+import MemberModal from '@/components/family/MemberModal'
+import NutritionIncompleteModal from '@/components/family/NutritionIncompleteModal'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 const MEAL_TYPES = [
@@ -59,6 +61,8 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     swapWeekMeal,
     regenerateWeekPlan,
     addBulkIngredients,
+    incompleteMembers,
+    updateMember,
   } = useApp()
   const dates = useMemo(() => getCurrentWeekDates(), [])
 
@@ -67,6 +71,8 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return dow === 0 ? 6 : dow - 1
   })
   const [showIngredients, setShowIngredients] = useState(false)
+  const [showNutritionWarn, setShowNutritionWarn] = useState(false)
+  const [editingMember, setEditingMember] = useState(null)
   const weekScrollRef = useRef(null)
 
   function scrollWeekOverview(dir) {
@@ -97,8 +103,26 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   }
 
   function handleRegenerate() {
+    // Nếu còn hồ sơ gia đình thiếu năm sinh hoặc giới tính -> hiện modal nhắc cập nhật trước khi gợi ý mâm cơm
+    if (incompleteMembers.length > 0) {
+      setShowNutritionWarn(true)
+      return
+    }
     regenerateWeekPlan()
     toast('Đã tạo thực đơn tuần mới cân bằng từ CSDL')
+  }
+
+  function handleContinueRegenerate() {
+    setShowNutritionWarn(false)
+    regenerateWeekPlan()
+    toast('Đã tạo thực đơn gợi ý tạm thời (hãy bổ sung hồ sơ để tính dinh dưỡng chuẩn hơn)')
+  }
+
+  async function handleSaveIncompleteMember(data) {
+    if (!editingMember) return
+    await updateMember(editingMember.id, data)
+    toast(`Đã cập nhật thông tin dinh dưỡng cho ${data.name}`)
+    setEditingMember(null)
   }
 
   function pushToShopping(dayIdx) {
@@ -147,6 +171,31 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           </button>
         </div>
       </div>
+
+      {/* Nhắc cập nhật hồ sơ cũ thiếu năm sinh / giới tính ngay tại trang Lên thực đơn */}
+      {incompleteMembers.length > 0 && (
+        <div className="fam-incomplete-banner fam-incomplete-banner--compact" role="region" aria-label="Cảnh báo thiếu thông tin dinh dưỡng">
+          <div className="fam-incomplete-banner-body">
+            <span className="fam-incomplete-banner-ico" aria-hidden="true">
+              <AlertTriangle size={17} strokeWidth={2.2} />
+            </span>
+            <div>
+              <strong>Chưa đủ thông tin để tính dinh dưỡng — Cập nhật ngay</strong>
+              <p>
+                Hồ sơ của {incompleteMembers.map(m => m.name).join(', ')} còn thiếu năm sinh hoặc giới tính để tính đúng nhu cầu năng lượng cho mâm cơm.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="fam-incomplete-banner-btn"
+            onClick={() => setShowNutritionWarn(true)}
+          >
+            Cập nhật ngay
+            <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <div className="plan-day-strip" role="tablist">
         {WEEKDAYS.map((day, i) => {
@@ -314,6 +363,26 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           })}
         </div>
       </div>
+
+      {showNutritionWarn && incompleteMembers.length > 0 && (
+        <NutritionIncompleteModal
+          incompleteMembers={incompleteMembers}
+          onClose={() => setShowNutritionWarn(false)}
+          onSelectMember={member => {
+            setShowNutritionWarn(false)
+            setEditingMember(member)
+          }}
+          onContinueAnyway={handleContinueRegenerate}
+        />
+      )}
+
+      {editingMember && (
+        <MemberModal
+          member={editingMember}
+          onClose={() => setEditingMember(null)}
+          onSave={handleSaveIncompleteMember}
+        />
+      )}
     </section>
   )
 }

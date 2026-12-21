@@ -5,13 +5,19 @@
  * danh sách đi chợ với ngân sách động (`calculateGroceryBudget`) và hồ sơ khẩu vị gia đình.
  */
 import { useState, useMemo } from 'react'
-import { CalendarDays, ChefHat, Search, ShoppingCart, Users } from 'lucide-react'
+import { AlertTriangle, CalendarDays, ChefHat, Search, ShoppingCart, Users } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { roleOf, prefLabel } from '../utils/family'
+import {
+  getActivityLevelLabel,
+  getSexLabel,
+  isProfileMissingNutrition,
+} from '@/services/eatingProfilesApi'
 import { getCurrentWeekDates } from '@/utils/date'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import BrandLogo from '@/components/common/BrandLogo'
+import MemberModal from '@/components/family/MemberModal'
 import RecipeCard from '@/components/recipe/RecipeCard'
 import dishFallback from '@/assets/dish-fallback.svg'
 
@@ -27,6 +33,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     checked,
     checkIngredient,
     members,
+    updateMember,
     weekPlan,
   } = useApp()
   const dates = useMemo(() => getCurrentWeekDates(), [])
@@ -35,6 +42,14 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     return dow === 0 ? 6 : dow - 1
   })
   const [heroQuery, setHeroQuery] = useState('')
+  const [editingMember, setEditingMember] = useState(null)
+
+  async function handleSaveMember(data) {
+    if (!editingMember) return
+    await updateMember(editingMember.id, data)
+    toast(`Đã cập nhật thông tin dinh dưỡng cho ${data.name}`)
+    setEditingMember(null)
+  }
 
   const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
   const findDish = id => dishCache[id] || activeCatalog.find(d => d.id === id) || activeCatalog[0]
@@ -238,19 +253,52 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             <button className="text-link" onClick={() => onNavigate('family')}>Quản lý →</button>
           </div>
           <div className="family-grid">
-            {members.map(m => (
-              <div key={m.id} className="family-member">
-                <div className="avatar" style={{ fontSize: 18 }}>{roleOf(m.role).emoji}</div>
-                <div>
-                  <strong>{m.name}</strong>
-                  <small>{m.age} tuổi</small>
-                  <small>{prefLabel(m)}</small>
+            {members.map(m => {
+              const isIncomplete = isProfileMissingNutrition(m)
+              const hasAge = typeof m.age === 'number' && Number.isFinite(m.age)
+              const sexLabel = getSexLabel(m.sex)
+              const activityLabel = getActivityLevelLabel(m.activity_level)
+              const metaParts = [
+                hasAge ? `${m.age} tuổi` : 'Chưa có năm sinh',
+                sexLabel || null,
+                activityLabel,
+              ].filter(Boolean)
+
+              return (
+                <div
+                  key={m.id}
+                  className={`family-member${isIncomplete ? ' family-member--incomplete' : ''}`}
+                >
+                  <div className="avatar" style={{ fontSize: 18 }}>{roleOf(m.role).emoji}</div>
+                  <div className="family-member-body">
+                    <strong>{m.name}</strong>
+                    <small>{metaParts.join(' · ')}</small>
+                    <small>{prefLabel(m)}</small>
+                    {isIncomplete && (
+                      <button
+                        type="button"
+                        className="home-missing-badge"
+                        onClick={() => setEditingMember(m)}
+                      >
+                        <AlertTriangle size={12} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Chưa đủ thông tin để tính dinh dưỡng — Cập nhật ngay</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
       </div>
+
+      {editingMember && (
+        <MemberModal
+          member={editingMember}
+          onClose={() => setEditingMember(null)}
+          onSave={handleSaveMember}
+        />
+      )}
 
       {/* ── Footer ── */}
       <footer className="footer">

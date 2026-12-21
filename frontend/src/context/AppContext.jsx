@@ -6,7 +6,16 @@
  */
 import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import { initialIngredients, familyMembers, initialMealProfile, initialHistory, dishes as fallbackDishes } from '@/data/dishes'
-import { recipesApi } from '@/services'
+import {
+  recipesApi,
+  eatingProfilesApi,
+  buildEatingProfileCreatePayload,
+  buildEatingProfileUpdatePayload,
+  isProfileMissingNutrition,
+  loadMockEatingProfiles,
+  normalizeEatingProfile,
+  saveMockEatingProfiles,
+} from '@/services'
 import { useAuth } from '@/context/AuthContext'
 
 const AppContext = createContext(null)
@@ -143,10 +152,18 @@ export function AppProvider({ children }) {
   const [weekPlan, setWeekPlan] = useState(loadInitialWeekPlanIds)
   const [ingredients, setIngredients] = useState(initialIngredients)
   const [checked, setChecked] = useState(new Set())
-  const [members, setMembers] = useState(familyMembers)
+  const [members, setMembers] = useState(() => loadMockEatingProfiles(familyMembers))
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersSource, setMembersSource] = useState('mock')
   const [mealProfile, setMealProfile] = useState(initialMealProfile)
   const [history, setHistory] = useState(initialHistory)
   const [notifications, setNotifications] = useState(loadInitialNotifications)
+
+  // Danh sách các hồ sơ cũ còn thiếu birth_year hoặc sex cần nhắc cập nhật
+  const incompleteMembers = useMemo(
+    () => members.filter(isProfileMissingNutrition),
+    [members]
+  )
 
   const applyCatalogResult = useCallback(({ items, meta }) => {
     if (!Array.isArray(items) || items.length === 0) return
@@ -191,6 +208,31 @@ export function AppProvider({ children }) {
       active = false
     }
   }, [applyCatalogResult])
+
+  // Đồng bộ danh sách hồ sơ ăn uống từ `/api/v1/eating-profiles` khi người dùng đã đăng nhập;
+  // tự động quay về chế độ mock đúng contract nếu Backend chưa sẵn sàng.
+  const reloadMembers = useCallback(async () => {
+    if (!isAuthenticated) {
+      setMembers(loadMockEatingProfiles(familyMembers))
+      setMembersSource('mock')
+      return
+    }
+    setMembersLoading(true)
+    try {
+      const apiProfiles = await eatingProfilesApi.list()
+      setMembers(apiProfiles)
+      setMembersSource('api')
+    } catch {
+      setMembers(loadMockEatingProfiles(familyMembers))
+      setMembersSource('mock')
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    reloadMembers()
+  }, [reloadMembers])
 
   // Tự động tải chi tiết từ `GET /api/v1/recipes/{id}` cho các món đã lưu chưa có trong bộ nhớ đệm
   useEffect(() => {
@@ -415,24 +457,130 @@ export function AppProvider({ children }) {
     setChecked(new Set())
   }, [checked])
 
-  const addMember = useCallback(data => {
-    setMembers(prev => [...prev, { ...data, id: Date.now() }])
+  /**
+   * Thêm mới hồ sơ ăn uống qua `POST /api/v1/eating-profiles` kèm payload 3 trường dinh dưỡng mới.
+   * Tự động fallback sang mock đúng contract nếu Backend chưa sẵn sàng; giữ nguyên lỗi 400/422 để hiển thị trên form.
+   */
+  const addMember = useCallback(async data => {
+    if (isAuthenticated) {
+      try {
+        const created = await eatingProfilesApi.create(data)
+        setMembers(prev => [...prev, created])
+        setMembersSource('api')
+        pushNotification({
+          category: 'family',
+          title: `Đã thêm thành viên ${created.name}`,
+          message: 'Hồ sơ dinh dưỡng, khẩu vị và dị ứng của gia đình đã được cập nhật.',
+          targetPage: 'family',
+          actionLabel: 'Xem gia đình',
+        })
+        return created
+      } catch (err) {
+        if (err?.status >= 400 && err?.status < 500 && err?.status !== 401 && err?.status !== 404) {
+          throw err
+        }
+      }
+    }
+
+    // Chế độ mock đúng contract trong lúc chờ Backend sẵn sàng
+    const payload = buildEatingProfileCreatePayload(data)
+    const mockId = Date.now()
+    const createdMock = normalizeEatingProfile(
+      {
+        ...payload,
+        id: mockId,
+        profile_id: mockId,
+        role: data.role,
+        likes: Array.isArray(data.likes) ? data.likes : [],
+        allergies: Array.isArray(data.allergies) ? data.allergies : [],
+      },
+      { useOverlay: false, source: 'mock' }
+    )
+    setMembers(prev => {
+      const next = [...prev, createdMock]
+      saveMockEatingProfiles(next)
+      return next
+    })
+    setMembersSource('mock')
     pushNotification({
       category: 'family',
-      title: `Đã thêm thành viên ${data.name}`,
-      message: 'Hồ sơ khẩu vị và dị ứng của gia đình đã được cập nhật cho thực đơn tuần.',
+      title: `Đã thêm thành viên ${createdMock.name}`,
+      message: 'Hồ sơ dinh dưỡng, khẩu vị và dị ứng của gia đình đã được cập nhật.',
       targetPage: 'family',
       actionLabel: 'Xem gia đình',
     })
-  }, [pushNotification])
+    return createdMock
+  }, [isAuthenticated, pushNotification])
 
-  const updateMember = useCallback((id, data) => {
-    setMembers(prev => prev.map(m => (m.id === id ? { ...m, ...data } : m)))
-  }, [])
+  /**
+   * Cập nhật hồ sơ ăn uống qua `PUT /api/v1/eating-profiles/{profile_id}` (hoặc `PATCH`).
+   */
+  const updateMember = useCallback(async (id, data, { usePatch = false } = {}) => {
+    if (isAuthenticated && membersSource === 'api') {
+      try {
+        const updated = usePatch
+          ? await eatingProfilesApi.patch(id, data)
+          : await eatingProfilesApi.update(id, data)
+        setMembers(prev => prev.map(m => (m.id === id ? updated : m)))
+        return updated
+      } catch (err) {
+        if (err?.status >= 400 && err?.status < 500 && err?.status !== 401 && err?.status !== 404) {
+          throw err
+        }
+      }
+    }
 
-  const removeMember = useCallback(id => {
-    setMembers(prev => prev.filter(m => m.id !== id))
-  }, [])
+    const patchPayload = buildEatingProfileUpdatePayload(data)
+    let updatedMock = null
+    setMembers(prev => {
+      const next = prev.map(m => {
+        if (m.id !== id) return m
+        updatedMock = normalizeEatingProfile(
+          {
+            ...m,
+            ...patchPayload,
+            role: data.role ?? m.role,
+            likes: Array.isArray(data.likes) ? data.likes : m.likes,
+            allergies: Array.isArray(data.allergies) ? data.allergies : m.allergies,
+            age: undefined, // Cho phép tính lại age khớp với birth_year vừa cập nhật
+          },
+          { useOverlay: false, source: 'mock' }
+        )
+        return updatedMock
+      })
+      saveMockEatingProfiles(next)
+      return next
+    })
+    return updatedMock
+  }, [isAuthenticated, membersSource])
+
+  /**
+   * Cập nhật từng phần hồ sơ ăn uống qua `PATCH /api/v1/eating-profiles/{profile_id}`.
+   */
+  const patchMember = useCallback(
+    (id, data) => updateMember(id, data, { usePatch: true }),
+    [updateMember]
+  )
+
+  /**
+   * Xóa hồ sơ ăn uống qua `DELETE /api/v1/eating-profiles/{profile_id}`.
+   */
+  const removeMember = useCallback(async id => {
+    if (isAuthenticated && membersSource === 'api') {
+      try {
+        await eatingProfilesApi.remove(id)
+      } catch (err) {
+        if (err?.status >= 400 && err?.status < 500 && err?.status !== 401 && err?.status !== 404) {
+          throw err
+        }
+      }
+    }
+    setMembers(prev => {
+      const next = prev.filter(m => m.id !== id)
+      if (membersSource !== 'api') saveMockEatingProfiles(next)
+      return next
+    })
+  }, [isAuthenticated, membersSource])
 
   const updateMealProfile = useCallback(patch => {
     setMealProfile(prev => ({ ...prev, ...patch }))
@@ -470,8 +618,13 @@ export function AppProvider({ children }) {
         removeIngredient,
         clearChecked,
         members,
+        membersLoading,
+        membersSource,
+        incompleteMembers,
+        reloadMembers,
         addMember,
         updateMember,
+        patchMember,
         removeMember,
         mealProfile,
         updateMealProfile,
