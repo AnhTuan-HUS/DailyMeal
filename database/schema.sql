@@ -89,10 +89,15 @@ CREATE TABLE ingredient (
     food_group VARCHAR(100) NOT NULL,
     market_stall VARCHAR(100) NOT NULL DEFAULT 'Quầy gia vị & đồ khô',
     waste_rate_percent DECIMAL(5,2) NOT NULL DEFAULT 0.0,
+    price_per_100g NUMERIC(12,2) NOT NULL DEFAULT 0.0,
+    price_source VARCHAR(100),
+    price_updated_at DATE,
     description TEXT,
     image_url TEXT,
     CONSTRAINT chk_ingredient_waste_rate
-        CHECK (waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0)
+        CHECK (waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0),
+    CONSTRAINT chk_ingredient_price_per_100g
+        CHECK (price_per_100g >= 0)
 );
 
 -- RECIPE: Công thức món ăn (chuẩn 1 khẩu phần)
