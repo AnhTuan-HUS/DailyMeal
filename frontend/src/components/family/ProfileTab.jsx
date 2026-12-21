@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { dishes } from '../../data/dishes'
-import { findConflicts, collectAvoidTerms } from '../../utils/family'
+import { findConflicts, collectAvoidTerms, isChildMember, isElderlyMember } from '../../utils/family'
+import { isProfileMissingNutrition } from '@/services/eatingProfilesApi'
 import TagInput from './TagInput'
 
 const EXCLUDE_SUGGESTIONS = ['Hành sống', 'Nội tạng', 'Dứa', 'Mướp đắng', 'Rau mùi', 'Cà tím']
@@ -12,7 +14,7 @@ const PROFILE_TOGGLES = [
   { key: 'lowSugar', title: 'Ít ngọt',  desc: 'Hạn chế món kho ngọt, nước màu, nước sốt đường.' },
 ]
 
-export default function ProfileTab({ members, profile, onChange, onShowRecipe }) {
+export default function ProfileTab({ members, profile, onChange, onShowRecipe, onOpenMemberUpdate }) {
   const avoidTerms = useMemo(
     () => collectAvoidTerms(members, profile.excluded),
     [members, profile.excluded]
@@ -26,13 +28,24 @@ export default function ProfileTab({ members, profile, onChange, onShowRecipe })
     [avoidTerms]
   )
 
+  const incompleteMembers = useMemo(
+    () => members.filter(isProfileMissingNutrition),
+    [members]
+  )
+
   const hints = []
-  if (members.some(m => m.age < 6) && !profile.lowSalt) hints.push('Nhà có bé dưới 6 tuổi — nên bật "Ít mặn".')
-  if (members.some(m => m.age >= 60) && !profile.soft) hints.push('Nhà có người từ 60 tuổi — nên bật "Mềm" cho dễ ăn.')
-  if (members.some(m => m.age < 12) && !profile.noSpicy) hints.push('Có trẻ nhỏ — món cay nên tách phần riêng cho người lớn.')
+  if (members.some(m => typeof m.age === 'number' && m.age < 6) && !profile.lowSalt) {
+    hints.push('Nhà có bé dưới 6 tuổi — nên bật "Ít mặn".')
+  }
+  if (members.some(isElderlyMember) && !profile.soft) {
+    hints.push('Nhà có người từ 60 tuổi — nên bật "Mềm" cho dễ ăn.')
+  }
+  if (members.some(isChildMember) && !profile.noSpicy) {
+    hints.push('Có trẻ nhỏ — món cay nên tách phần riêng cho người lớn.')
+  }
 
   const activeLabels = PROFILE_TOGGLES.filter(t => profile[t.key]).map(t => t.title)
-  const allergyAll = [...new Set(members.flatMap(m => m.allergies))]
+  const allergyAll = [...new Set(members.flatMap(m => (Array.isArray(m.allergies) ? m.allergies : [])))]
 
   return (
     <div className="fam-profile-grid">
@@ -127,6 +140,26 @@ export default function ProfileTab({ members, profile, onChange, onShowRecipe })
             <small>Khẩu phần mặc định</small>
             <strong>{profile.defaultServings} người</strong>
           </div>
+          {incompleteMembers.length > 0 && (
+            <div className="fam-summary-warn">
+              <AlertTriangle size={15} strokeWidth={2.2} aria-hidden="true" />
+              <div>
+                <strong>Chưa đủ thông tin để tính dinh dưỡng</strong>
+                <p>
+                  {incompleteMembers.map(m => m.name).join(', ')} còn thiếu năm sinh hoặc giới tính.
+                </p>
+                {onOpenMemberUpdate && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => onOpenMemberUpdate(incompleteMembers[0])}
+                  >
+                    Cập nhật ngay →
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {hints.length > 0 && (
             <ul className="fam-hints">
               {hints.map(h => <li key={h}>💡 {h}</li>)}
