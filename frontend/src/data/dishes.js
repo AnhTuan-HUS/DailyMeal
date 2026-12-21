@@ -172,7 +172,7 @@ export const dishTypes = [
   { id: 'rau',  label: 'Rau' },
 ]
 
-// Vai trò trong gia đình -> emoji đại diện (gồm "Bản thân" ở vị trí đầu cho cả người ở một mình lẫn gia đình)
+// Vai trò trong gia đình -> emoji đại diện (có mục "Bản thân" cho chủ tài khoản)
 export const memberRoles = [
   { id: 'ban-than', label: 'Bản thân', emoji: '🙋🏻' },
   { id: 'bo',       label: 'Bố',       emoji: '👨🏻' },
@@ -184,75 +184,59 @@ export const memberRoles = [
   { id: 'khac',     label: 'Khác',     emoji: '🧑🏻' },
 ]
 
-// Dữ liệu hồ sơ ăn uống giả lập theo đúng contract Issue #56 (gồm 1 hồ sơ cũ thiếu birth_year & sex để kiểm thử nhắc cập nhật)
+// Dữ liệu hồ sơ ăn uống giả lập theo contract Issue #56 (gồm 1 hồ sơ cũ thiếu birth_year & sex để kiểm thử nhắc cập nhật)
 export const familyMembers = [
   {
     id: 1,
-    profile_id: 1,
     role: 'bo',
     name: 'Bố',
-    profile_name: 'Bố',
     birth_year: 1991,
     age: 35,
     sex: 'MALE',
     activity_level: 'MODERATE',
-    is_child: false,
-    is_elderly: false,
-    spice_level: 3,
+    isChild: false,
+    isElderly: false,
     likes: ['Thịt', 'Cá', 'Rau xanh'],
     allergies: [],
-    restrictions: [],
   },
   {
     id: 2,
-    profile_id: 2,
     role: 'me',
     name: 'Mẹ',
-    profile_name: 'Mẹ',
     birth_year: 1994,
     age: 32,
     sex: 'FEMALE',
     activity_level: 'LIGHT',
-    is_child: false,
-    is_elderly: false,
-    spice_level: 2,
+    isChild: false,
+    isElderly: false,
     likes: ['Rau củ', 'Canh thanh mát'],
     allergies: ['Hải sản có vỏ'],
-    restrictions: [],
   },
   {
     id: 3,
-    profile_id: 3,
     role: 'con-trai',
     name: 'Con trai',
-    profile_name: 'Con trai',
     birth_year: 2018,
     age: 8,
     sex: 'MALE',
     activity_level: 'MODERATE',
-    is_child: true,
-    is_elderly: false,
-    spice_level: 0,
+    isChild: true,
+    isElderly: false,
     likes: ['Thịt', 'Trứng'],
     allergies: [],
-    restrictions: [],
   },
   {
     id: 4,
-    profile_id: 4,
     role: 'con-gai',
     name: 'Con gái',
-    profile_name: 'Con gái',
     birth_year: null,
     age: null,
     sex: null,
     activity_level: 'LIGHT',
-    is_child: true,
-    is_elderly: false,
-    spice_level: 0,
+    isChild: true,
+    isElderly: false,
     likes: ['Cá', 'Súp', 'Trái cây'],
     allergies: ['Đậu phộng'],
-    restrictions: [],
   },
 ]
 

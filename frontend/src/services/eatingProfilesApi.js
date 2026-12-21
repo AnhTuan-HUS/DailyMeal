@@ -1,15 +1,23 @@
 /**
  * @file services/eatingProfilesApi.js
- * @description Service quản lý Hồ sơ ăn uống (`/api/v1/eating-profiles`) kèm bộ kiểm tra và chuẩn hóa
- * 3 trường dinh dưỡng bắt buộc theo đặc tả Issue #56:
+ * @description Service hợp nhất quản lý Hồ sơ ăn uống (`/api/v1/eating-profiles`) kết nối trọn bộ
+ * endpoint Backend và đáp ứng đầy đủ đặc tả Issue #56:
  *   - `birth_year` (integer, 1900..năm hiện tại)
  *   - `sex` ('MALE' | 'FEMALE')
  *   - `activity_level` ('LIGHT' | 'MODERATE' | 'HEAVY', mặc định 'LIGHT')
+ *   - `restrictions` (`ALLERGY`, `CANNOT_EAT`, `DISLIKE`) & `spice_level`
  *
- * Hỗ trợ đầy đủ `GET`, `POST`, `PUT`, `PATCH`, `DELETE` với Backend FastAPI và tự động dùng lớp
- * dữ liệu giả lập (mock/overlay theo đúng contract) trong lúc chờ Backend hoàn tất merge.
+ * Hỗ trợ `GET`, `POST`, `PUT`, `PATCH` (tự fallback sang `PUT` khi HTTP 405), `DELETE`
+ * cùng lớp overlay cục bộ để hiển thị liền mạch ngay cả khi Backend chưa chạy migration 003.
  */
 import { http } from './http'
+
+/** Các mã phân loại hạn chế nguyên liệu đồng bộ với Backend (`eating_profiles.py`). */
+export const RESTRICTION_TYPES = {
+  ALLERGY: 'ALLERGY',
+  CANNOT_EAT: 'CANNOT_EAT',
+  DISLIKE: 'DISLIKE',
+}
 
 /** Năm sinh nhỏ nhất hợp lệ theo ràng buộc CHECK constraint của CSDL. */
 export const MIN_BIRTH_YEAR = 1900
@@ -58,20 +66,17 @@ const MOCK_PROFILES_STORAGE_KEY = 'dm_eating_profiles_mock_v1'
 /**
  * Lấy năm dương lịch hiện tại làm ngưỡng trên hợp lệ cho `birth_year`.
  *
- * Đầu vào: Không có.
- * Đầu ra: number — Năm hiện tại (VD: 2026).
+ * @returns {number} Năm hiện tại (VD: 2026).
  */
 export function getCurrentYear() {
   return new Date().getFullYear()
 }
 
 /**
- * Tính số tuổi từ năm sinh hợp lệ (dùng để hiển thị xem trước trên form hoặc chế độ mock).
+ * Tính số tuổi từ năm sinh hợp lệ (dùng để hiển thị xem trước trên form hoặc chế độ cục bộ).
  *
- * Đầu vào:
- *   birthYear (number | string | null | undefined): Năm sinh cần quy đổi.
- * Đầu ra:
- *   number | null — Số tuổi hợp lệ (`currentYear - birthYear`), hoặc `null` nếu năm sinh không hợp lệ.
+ * @param {number | string | null | undefined} birthYear - Năm sinh cần quy đổi.
+ * @returns {number | null} Số tuổi hợp lệ (`currentYear - birthYear`), hoặc `null` nếu không hợp lệ.
  */
 export function computeAgeFromBirthYear(birthYear) {
   if (birthYear === '' || birthYear === null || birthYear === undefined) return null
@@ -84,10 +89,8 @@ export function computeAgeFromBirthYear(birthYear) {
 /**
  * Kiểm tra hợp lệ 3 trường dinh dưỡng (`birth_year`, `sex`, `activity_level`) theo contract Backend.
  *
- * Đầu vào:
- *   fields (object): `{ birth_year, sex, activity_level }`
- * Đầu ra:
- *   object — `{ valid: boolean, errors: { birth_year: string, sex: string, activity_level: string } }`
+ * @param {{ birth_year?: number | string | null, sex?: string | null, activity_level?: string | null }} fields
+ * @returns {{ valid: boolean, errors: { birth_year: string, sex: string, activity_level: string } }}
  */
 export function validateNutritionFields({ birth_year, sex, activity_level }) {
   const maxYear = getCurrentYear()
@@ -123,10 +126,8 @@ export function validateNutritionFields({ birth_year, sex, activity_level }) {
 /**
  * Kiểm tra xem hồ sơ ăn uống có đang thiếu thông tin dinh dưỡng bắt buộc (`birth_year` hoặc `sex`) hay không.
  *
- * Đầu vào:
- *   profile (object | null | undefined): Đối tượng hồ sơ thành viên.
- * Đầu ra:
- *   boolean — `true` nếu thiếu `birth_year` hoặc thiếu `sex`.
+ * @param {object | null | undefined} profile - Đối tượng hồ sơ thành viên.
+ * @returns {boolean} `true` nếu thiếu `birth_year` hoặc thiếu `sex`.
  */
 export function isProfileMissingNutrition(profile) {
   if (!profile) return true
@@ -139,12 +140,10 @@ export function isProfileMissingNutrition(profile) {
 }
 
 /**
- * Liệt kê danh sách các trường dinh dưỡng còn thiếu của một hồ sơ để hiển thị thông báo rõ ràng.
+ * Liệt kê danh sách tên trường tiếng Việt còn thiếu của một hồ sơ để hiển thị nhắc cập nhật rõ ràng.
  *
- * Đầu vào:
- *   profile (object): Hồ sơ thành viên.
- * Đầu ra:
- *   string[] — Danh sách tên trường tiếng Việt đang thiếu (VD: `['năm sinh', 'giới tính']`).
+ * @param {object} profile - Hồ sơ thành viên.
+ * @returns {string[]} VD: `['năm sinh', 'giới tính']`.
  */
 export function getMissingNutritionLabels(profile) {
   const missing = []
@@ -156,8 +155,8 @@ export function getMissingNutritionLabels(profile) {
 /**
  * Chuyển mã enum `sex` sang nhãn hiển thị tiếng Việt.
  *
- * Đầu vào: sex ('MALE' | 'FEMALE' | null | undefined)
- * Đầu ra: string
+ * @param {'MALE' | 'FEMALE' | null | undefined} sex
+ * @returns {string}
  */
 export function getSexLabel(sex) {
   const found = SEX_OPTIONS.find(opt => opt.value === sex)
@@ -167,8 +166,8 @@ export function getSexLabel(sex) {
 /**
  * Lấy metadata đầy đủ của mức độ vận động (`activity_level`).
  *
- * Đầu vào: level ('LIGHT' | 'MODERATE' | 'HEAVY' | null | undefined)
- * Đầu ra: object — Phần tử trong `ACTIVITY_LEVEL_OPTIONS` (mặc định `LIGHT`).
+ * @param {'LIGHT' | 'MODERATE' | 'HEAVY' | null | undefined} level
+ * @returns {{ value: string, label: string, fullLabel: string, desc: string }}
  */
 export function getActivityLevelOption(level) {
   return (
@@ -180,15 +179,15 @@ export function getActivityLevelOption(level) {
 /**
  * Trả về nhãn tiếng Việt cho mức độ vận động.
  *
- * Đầu vào: level ('LIGHT' | 'MODERATE' | 'HEAVY' | null | undefined)
- * Đầu ra: string
+ * @param {'LIGHT' | 'MODERATE' | 'HEAVY' | null | undefined} level
+ * @returns {string}
  */
 export function getActivityLevelLabel(level) {
   return getActivityLevelOption(level).fullLabel
 }
 
 // ============================================================
-// Lưu trữ phụ trợ cục bộ (UI meta + mock/pre-merge overlay)
+// Lưu trữ phụ trợ cục bộ (UI meta + pre-merge overlay)
 // ============================================================
 
 function readJsonStorage(key, fallback) {
@@ -210,12 +209,11 @@ function writeJsonStorage(key, value) {
   }
 }
 
-/** Đọc metadata giao diện cục bộ (vai trò, món thích ăn, dị ứng dạng text) theo `profile_id`. */
 function getUiMetaMap() {
   return readJsonStorage(UI_META_STORAGE_KEY, {})
 }
 
-/** Lưu metadata giao diện cục bộ theo `profile_id`. */
+/** Lưu metadata giao diện cục bộ (vai trò, sở thích) theo `profile_id`. */
 export function saveProfileUiMeta(profileId, meta) {
   if (!profileId) return
   const map = getUiMetaMap()
@@ -226,7 +224,6 @@ export function saveProfileUiMeta(profileId, meta) {
   writeJsonStorage(UI_META_STORAGE_KEY, map)
 }
 
-/** Xóa metadata giao diện cục bộ khi hồ sơ bị xóa. */
 function removeProfileUiMeta(profileId) {
   if (!profileId) return
   const map = getUiMetaMap()
@@ -235,16 +232,18 @@ function removeProfileUiMeta(profileId) {
 }
 
 /**
- * Lưu tạm 3 trường dinh dưỡng ở localStorage cho hồ sơ vừa tạo/cập nhật trong giai đoạn
- * chờ Backend merge migration 003 (khi API trả về response chưa có cột `birth_year`/`sex`).
+ * Lưu tạm 3 trường dinh dưỡng ở localStorage cho hồ sơ vừa tạo/cập nhật trong trường hợp
+ * Backend đang chạy phiên bản CSDL chưa có cột `birth_year`/`sex`.
  */
 function saveNutritionOverlay(profileId, nutrition) {
   if (!profileId) return
   const map = readJsonStorage(NUTRITION_OVERLAY_STORAGE_KEY, {})
   map[String(profileId)] = {
-    birth_year: nutrition.birth_year,
-    sex: nutrition.sex,
-    activity_level: nutrition.activity_level || DEFAULT_ACTIVITY_LEVEL,
+    ...(Number.isInteger(nutrition.birth_year) ? { birth_year: nutrition.birth_year } : {}),
+    ...(SEX_VALUES.includes(nutrition.sex) ? { sex: nutrition.sex } : {}),
+    activity_level: ACTIVITY_LEVEL_VALUES.includes(nutrition.activity_level)
+      ? nutrition.activity_level
+      : DEFAULT_ACTIVITY_LEVEL,
   }
   writeJsonStorage(NUTRITION_OVERLAY_STORAGE_KEY, map)
 }
@@ -265,11 +264,9 @@ function removeNutritionOverlay(profileId) {
 /**
  * Kiểm tra xem một hồ sơ ăn uống có phải là hồ sơ của chính bản thân người dùng hiện tại hay không.
  *
- * Đầu vào:
- *   profile (object | null | undefined): Hồ sơ thành viên.
- *   userFullName (string, optional): Họ tên tài khoản đang đăng nhập để đối chiếu dự phòng.
- * Đầu ra:
- *   boolean
+ * @param {object | null | undefined} profile - Hồ sơ thành viên.
+ * @param {string} [userFullName=''] - Họ tên tài khoản đang đăng nhập để đối chiếu dự phòng.
+ * @returns {boolean}
  */
 export function isSelfProfile(profile, userFullName = '') {
   if (!profile) return false
@@ -281,10 +278,7 @@ export function isSelfProfile(profile, userFullName = '') {
   return Boolean(uName && pName === uName)
 }
 
-/**
- * Suy luận mã vai trò hiển thị (`ban-than`, `bo`, `me`, `con-trai`, ...) từ tên hồ sơ, giới tính và độ tuổi
- * khi tải dữ liệu trực tiếp từ Backend vốn chưa lưu cột `role`.
- */
+/** Suy luận mã vai trò hiển thị (`ban-than`, `bo`, `me`, ...) từ tên, giới tính và độ tuổi. */
 function inferRoleFromProfile(raw, age) {
   const name = String(raw?.profile_name || raw?.name || '').toLowerCase()
   if (name.includes('bản thân') || name === 'tôi' || name === 'mình' || name.includes('cá nhân')) return 'ban-than'
@@ -306,21 +300,17 @@ function inferRoleFromProfile(raw, age) {
 }
 
 /**
- * Chuẩn hóa đối tượng hồ sơ ăn uống từ Backend (`EatingProfileOut`) hoặc từ dữ liệu mock
- * sang cấu trúc thống nhất cho toàn bộ giao diện Frontend.
+ * Chuẩn hóa đối tượng hồ sơ ăn uống từ Backend (`EatingProfileOut`) sang cấu trúc thống nhất
+ * (giữ nguyên đầy đủ `restrictions`, `spice_level`, `birth_year`, `age`, `sex`, `activity_level`).
  *
- * Đầu vào:
- *   raw (object): Bản ghi hồ sơ từ API hoặc mock.
- *   options (object, optional): `{ useOverlay?: boolean, source?: 'api' | 'mock' }`
- * Đầu ra:
- *   object — Hồ sơ đã chuẩn hóa đầy đủ (`id`, `profile_id`, `name`, `birth_year`, `age`, `sex`, `activity_level`, ...).
+ * @param {object} raw - Bản ghi hồ sơ từ API hoặc cục bộ.
+ * @param {{ useOverlay?: boolean, source?: 'api' | 'mock' }} [options]
+ * @returns {object}
  */
 export function normalizeEatingProfile(raw, { useOverlay = true, source = 'api' } = {}) {
   const id = raw?.profile_id ?? raw?.id
   const uiMeta = id != null ? getUiMetaMap()[String(id)] || {} : {}
 
-  // Nếu API đã trả birth_year hoặc sex (Backend đã merge), ưu tiên 100% dữ liệu từ API.
-  // Chỉ dùng lớp overlay cục bộ khi response API hiện chưa có cột mới trong giai đoạn chờ merge.
   const apiHasBirthYear = Number.isInteger(raw?.birth_year)
   const apiHasSex = SEX_VALUES.includes(raw?.sex)
   const apiHasActivity = ACTIVITY_LEVEL_VALUES.includes(raw?.activity_level)
@@ -344,7 +334,7 @@ export function normalizeEatingProfile(raw, { useOverlay = true, source = 'api' 
       ? overlay.activity_level
       : DEFAULT_ACTIVITY_LEVEL
 
-  // Ưu tiên trường `age` trả trực tiếp từ API; nếu ở chế độ mock/overlay thì tính từ `birth_year`
+  // Ưu tiên trường `age` trả trực tiếp từ API; nếu chưa có thì tính từ `birth_year`
   const apiAge =
     typeof raw?.age === 'number' && Number.isFinite(raw.age)
       ? raw.age
@@ -353,44 +343,31 @@ export function normalizeEatingProfile(raw, { useOverlay = true, source = 'api' 
   const isChild =
     typeof raw?.is_child === 'boolean'
       ? raw.is_child
-      : apiAge !== null
-        ? apiAge < 12
-        : false
+      : typeof raw?.isChild === 'boolean'
+        ? raw.isChild
+        : typeof apiAge === 'number'
+          ? apiAge < 12
+          : false
 
   const isElderly =
     typeof raw?.is_elderly === 'boolean'
       ? raw.is_elderly
-      : apiAge !== null
-        ? apiAge >= 60
-        : false
+      : typeof raw?.isElderly === 'boolean'
+        ? raw.isElderly
+        : !isChild && typeof apiAge === 'number'
+          ? apiAge >= 60
+          : false
 
   const restrictions = Array.isArray(raw?.restrictions) ? raw.restrictions : []
-  const restrictionAllergies = restrictions
-    .filter(r => r?.restriction_type === 'ALLERGY' || r?.restriction_type === 'CANNOT_EAT')
-    .map(r => r?.ingredient_name)
-    .filter(Boolean)
+  const role = raw?.role || uiMeta.role || inferRoleFromProfile({ ...raw, sex, is_child: isChild, is_elderly: isElderly }, apiAge)
 
-  const allergies = Array.isArray(uiMeta.allergies)
-    ? uiMeta.allergies
-    : Array.isArray(raw?.allergies)
-      ? raw.allergies
-      : restrictionAllergies
-
-  const likes = Array.isArray(uiMeta.likes)
-    ? uiMeta.likes
-    : Array.isArray(raw?.likes)
-      ? raw.likes
-      : []
-
-  const profileName = String(raw?.profile_name ?? raw?.name ?? '').trim()
-  const role = uiMeta.role || raw?.role || inferRoleFromProfile({ ...raw, sex, is_child: isChild, is_elderly: isElderly }, apiAge)
-
-  const normalized = {
+  return {
     id,
     profile_id: id,
+    profileId: id,
     user_id: raw?.user_id ?? null,
-    profile_name: profileName,
-    name: profileName,
+    profile_name: String(raw?.profile_name ?? raw?.name ?? 'Thành viên').trim() || 'Thành viên',
+    name: String(raw?.profile_name ?? raw?.name ?? 'Thành viên').trim() || 'Thành viên',
     role,
     birth_year: birthYear,
     age: apiAge,
@@ -398,21 +375,136 @@ export function normalizeEatingProfile(raw, { useOverlay = true, source = 'api' 
     activity_level: activityLevel,
     is_child: isChild,
     is_elderly: isElderly,
-    spice_level: Number.isInteger(raw?.spice_level) ? raw.spice_level : 2,
-    likes,
-    allergies,
+    isChild,
+    isElderly,
+    spice_level: Number.isFinite(Number(raw?.spice_level ?? raw?.spiceLevel))
+      ? Number(raw?.spice_level ?? raw?.spiceLevel)
+      : 2,
     restrictions,
-    created_at: raw?.created_at ?? null,
+    likes: Array.isArray(raw?.likes) ? raw.likes : Array.isArray(uiMeta.likes) ? uiMeta.likes : [],
+    allergies: Array.isArray(raw?.allergies) ? raw.allergies : Array.isArray(uiMeta.allergies) ? uiMeta.allergies : [],
     source,
   }
-
-  normalized.needsNutritionUpdate = isProfileMissingNutrition(normalized)
-  return normalized
 }
 
-// ============================================================
-// Xây dựng Payload chuẩn Backend FastAPI (POST / PUT / PATCH)
-// ============================================================
+/**
+ * Dựng payload gửi lên `POST /api/v1/eating-profiles` theo contract mới (Issue #56 + restrictions).
+ *
+ * @param {object} data - Dữ liệu hồ sơ từ form hoặc AppContext.
+ * @returns {object}
+ */
+export function buildEatingProfileCreatePayload(data) {
+  const birthYearNum =
+    data?.birth_year !== '' && data?.birth_year !== null && data?.birth_year !== undefined
+      ? Number(data.birth_year)
+      : null
+  const validBirthYear =
+    Number.isInteger(birthYearNum) && birthYearNum >= MIN_BIRTH_YEAR && birthYearNum <= getCurrentYear()
+      ? birthYearNum
+      : null
+  const age = validBirthYear !== null ? computeAgeFromBirthYear(validBirthYear) : null
+  const isChild =
+    typeof data?.is_child === 'boolean'
+      ? data.is_child
+      : typeof data?.isChild === 'boolean'
+        ? data.isChild
+        : age !== null
+          ? age < 12
+          : false
+  const isElderly =
+    typeof data?.is_elderly === 'boolean'
+      ? data.is_elderly
+      : typeof data?.isElderly === 'boolean'
+        ? data.isElderly
+        : !isChild && age !== null
+          ? age >= 60
+          : false
+
+  const payload = {
+    profile_name: String(data?.profile_name ?? data?.name ?? '').trim(),
+    is_child: isChild,
+    is_elderly: Boolean(isElderly && !isChild),
+    spice_level: Number.isFinite(Number(data?.spice_level ?? data?.spiceLevel))
+      ? Number(data?.spice_level ?? data?.spiceLevel)
+      : 2,
+    activity_level: ACTIVITY_LEVEL_VALUES.includes(data?.activity_level)
+      ? data.activity_level
+      : DEFAULT_ACTIVITY_LEVEL,
+  }
+
+  if (validBirthYear !== null) payload.birth_year = validBirthYear
+  if (SEX_VALUES.includes(data?.sex)) payload.sex = data.sex
+  if (Array.isArray(data?.restrictions)) payload.restrictions = data.restrictions
+
+  return payload
+}
+
+/**
+ * Dựng payload gửi lên `PUT` / `PATCH /api/v1/eating-profiles/{profile_id}`.
+ *
+ * @param {object} data - Dữ liệu cần cập nhật.
+ * @returns {object}
+ */
+export function buildEatingProfileUpdatePayload(data) {
+  const payload = {}
+
+  const rawName = data?.profile_name ?? data?.name
+  if (rawName !== undefined && String(rawName).trim()) {
+    payload.profile_name = String(rawName).trim()
+  }
+
+  if (data?.birth_year !== undefined && data?.birth_year !== '' && data?.birth_year !== null) {
+    const parsedYear = Number(data.birth_year)
+    if (Number.isInteger(parsedYear) && parsedYear >= MIN_BIRTH_YEAR && parsedYear <= getCurrentYear()) {
+      payload.birth_year = parsedYear
+      const age = computeAgeFromBirthYear(parsedYear)
+      if (age !== null) {
+        payload.is_child = age < 12
+        payload.is_elderly = age >= 60
+      }
+    }
+  }
+
+  if (data?.sex !== undefined && SEX_VALUES.includes(data.sex)) {
+    payload.sex = data.sex
+  }
+
+  if (data?.activity_level !== undefined && ACTIVITY_LEVEL_VALUES.includes(data.activity_level)) {
+    payload.activity_level = data.activity_level
+  }
+
+  if (payload.is_child === undefined && typeof (data?.is_child ?? data?.isChild) === 'boolean') {
+    payload.is_child = Boolean(data.is_child ?? data.isChild)
+  }
+  if (payload.is_elderly === undefined && typeof (data?.is_elderly ?? data?.isElderly) === 'boolean') {
+    payload.is_elderly = Boolean((data.is_elderly ?? data.isElderly) && !payload.is_child)
+  }
+
+  if (data?.spice_level !== undefined || data?.spiceLevel !== undefined) {
+    const spice = Number(data.spice_level ?? data.spiceLevel)
+    if (Number.isFinite(spice)) payload.spice_level = spice
+  }
+
+  if (Array.isArray(data?.restrictions)) {
+    payload.restrictions = data.restrictions
+  }
+
+  return payload
+}
+
+/** Tải danh sách hồ sơ ăn uống mock cục bộ (dùng khi chưa đăng nhập hoặc API chưa sẵn sàng). */
+export function loadMockEatingProfiles(seedMembers = []) {
+  const saved = readJsonStorage(MOCK_PROFILES_STORAGE_KEY, null)
+  if (Array.isArray(saved) && saved.length > 0) {
+    return saved.map(item => normalizeEatingProfile(item, { useOverlay: false, source: 'mock' }))
+  }
+  return seedMembers.map(item => normalizeEatingProfile(item, { useOverlay: false, source: 'mock' }))
+}
+
+/** Lưu danh sách hồ sơ mock cục bộ vào localStorage. */
+export function saveMockEatingProfiles(profiles) {
+  writeJsonStorage(MOCK_PROFILES_STORAGE_KEY, profiles)
+}
 
 function assertValidProfileId(profileId) {
   const id = Number(profileId)
@@ -423,149 +515,24 @@ function assertValidProfileId(profileId) {
 }
 
 /**
- * Xây dựng request body chuẩn cho `POST /api/v1/eating-profiles` (`EatingProfileCreate`).
- * Tự đồng bộ `is_child` (`age < 12`) và `is_elderly` (`age >= 60`) để tương thích ngược.
- *
- * Đầu vào: data (object) — Dữ liệu từ biểu mẫu tạo thành viên.
- * Đầu ra: object — Payload JSON hợp lệ gửi tới Backend.
+ * Client gọi API `/api/v1/eating-profiles` hỗ trợ đầy đủ `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
  */
-export function buildEatingProfileCreatePayload(data) {
-  const birthYear = Number(data.birth_year)
-  const age = computeAgeFromBirthYear(birthYear)
-  const payload = {
-    profile_name: String(data.profile_name ?? data.name ?? '').trim(),
-    birth_year: birthYear,
-    sex: data.sex,
-    activity_level: data.activity_level || DEFAULT_ACTIVITY_LEVEL,
-    is_child: age !== null ? age < 12 : Boolean(data.is_child),
-    is_elderly: age !== null ? age >= 60 : Boolean(data.is_elderly),
-    spice_level: Number.isInteger(data.spice_level) ? data.spice_level : 2,
-  }
-
-  if (Array.isArray(data.restrictions)) {
-    payload.restrictions = data.restrictions
-      .filter(r => Number.isInteger(r?.ingredient_id) && r.ingredient_id > 0)
-      .map(r => ({
-        ingredient_id: r.ingredient_id,
-        restriction_type: r.restriction_type || 'ALLERGY',
-      }))
-  }
-
-  return payload
-}
-
-/**
- * Xây dựng request body chuẩn cho `PUT`/`PATCH /api/v1/eating-profiles/{profile_id}` (`EatingProfileUpdate`).
- * Không gửi trường `undefined` hoặc `null` để tuân thủ quy tắc `exclude_unset=True` & chặn `null` của Backend.
- *
- * Đầu vào: data (object) — Các trường cần cập nhật.
- * Đầu ra: object — Payload JSON đã làm sạch.
- */
-export function buildEatingProfileUpdatePayload(data) {
-  const payload = {}
-
-  const rawName = data.profile_name ?? data.name
-  if (typeof rawName === 'string' && rawName.trim()) {
-    payload.profile_name = rawName.trim()
-  }
-
-  if (data.birth_year !== undefined && data.birth_year !== null && data.birth_year !== '') {
-    const birthYear = Number(data.birth_year)
-    if (Number.isInteger(birthYear)) {
-      payload.birth_year = birthYear
-      const age = computeAgeFromBirthYear(birthYear)
-      if (age !== null) {
-        payload.is_child = age < 12
-        payload.is_elderly = age >= 60
-      }
-    }
-  }
-
-  if (SEX_VALUES.includes(data.sex)) {
-    payload.sex = data.sex
-  }
-
-  if (ACTIVITY_LEVEL_VALUES.includes(data.activity_level)) {
-    payload.activity_level = data.activity_level
-  }
-
-  if (Number.isInteger(data.spice_level)) {
-    payload.spice_level = data.spice_level
-  }
-
-  if (Array.isArray(data.restrictions)) {
-    payload.restrictions = data.restrictions
-      .filter(r => Number.isInteger(r?.ingredient_id) && r.ingredient_id > 0)
-      .map(r => ({
-        ingredient_id: r.ingredient_id,
-        restriction_type: r.restriction_type || 'ALLERGY',
-      }))
-  }
-
-  return payload
-}
-
-// ============================================================
-// Tầng Mock Fallback cục bộ (dùng khi chờ Backend merge / offline)
-// ============================================================
-
-/**
- * Đọc danh sách hồ sơ giả lập từ `localStorage` hoặc khởi tạo theo bộ hạt giống mặc định.
- *
- * Đầu vào: seedMembers (Array<object>) — Bộ thành viên mẫu mặc định.
- * Đầu ra: Array<object> — Danh sách hồ sơ đã chuẩn hóa theo contract.
- */
-export function loadMockEatingProfiles(seedMembers = []) {
-  const saved = readJsonStorage(MOCK_PROFILES_STORAGE_KEY, null)
-  const sourceList = Array.isArray(saved) ? saved : seedMembers
-  return sourceList.map(item => normalizeEatingProfile(item, { useOverlay: false, source: 'mock' }))
-}
-
-/**
- * Lưu danh sách hồ sơ giả lập xuống `localStorage`.
- *
- * Đầu vào: profiles (Array<object>)
- * Đầu ra: void
- */
-export function saveMockEatingProfiles(profiles) {
-  writeJsonStorage(MOCK_PROFILES_STORAGE_KEY, profiles)
-}
-
-// ============================================================
-// HTTP Client cho 5+1 endpoint `/api/v1/eating-profiles`
-// ============================================================
-
 export const eatingProfilesApi = {
-  /**
-   * Lấy danh sách toàn bộ hồ sơ ăn uống của người dùng hiện tại (`GET /api/v1/eating-profiles`).
-   *
-   * Đầu vào: Không có.
-   * Đầu ra: Promise<Array<object>> — Danh sách hồ sơ đã chuẩn hóa (giữ `age` từ API).
-   */
+  /** Lấy danh sách hồ sơ ăn uống của người dùng hiện tại (`GET /api/v1/eating-profiles`). */
   async list() {
     const data = await http('/eating-profiles')
     const list = Array.isArray(data) ? data : []
     return list.map(item => normalizeEatingProfile(item, { useOverlay: true, source: 'api' }))
   },
 
-  /**
-   * Xem chi tiết một hồ sơ ăn uống (`GET /api/v1/eating-profiles/{profile_id}`).
-   *
-   * Đầu vào: profileId (number)
-   * Đầu ra: Promise<object>
-   */
+  /** Xem chi tiết một hồ sơ ăn uống (`GET /api/v1/eating-profiles/{profile_id}`). */
   async get(profileId) {
     const id = assertValidProfileId(profileId)
     const data = await http(`/eating-profiles/${id}`)
     return normalizeEatingProfile(data, { useOverlay: true, source: 'api' })
   },
 
-  /**
-   * Tạo mới hồ sơ ăn uống với đầy đủ `birth_year`, `sex`, `activity_level` (`POST /api/v1/eating-profiles`).
-   *
-   * Đầu vào: data (object) — Thông tin hồ sơ từ biểu mẫu.
-   * Đầu ra: Promise<object> — Hồ sơ mới đã chuẩn hóa.
-   */
+  /** Tạo mới hồ sơ ăn uống với đầy đủ `birth_year`, `sex`, `activity_level` và `restrictions`. */
   async create(data) {
     const payload = buildEatingProfileCreatePayload(data)
     const created = await http('/eating-profiles', {
@@ -576,12 +543,14 @@ export const eatingProfilesApi = {
     const createdId = created?.profile_id ?? created?.id
     if (createdId != null) {
       saveProfileUiMeta(createdId, {
-        role: data.role,
-        likes: Array.isArray(data.likes) ? data.likes : [],
-        allergies: Array.isArray(data.allergies) ? data.allergies : [],
+        ...(data.role ? { role: data.role } : {}),
+        ...(Array.isArray(data.likes) ? { likes: data.likes } : {}),
+        ...(Array.isArray(data.allergies) ? { allergies: data.allergies } : {}),
       })
-      // Nếu Backend chưa trả về cột mới (chưa merge), lưu tạm overlay để UI phản ánh ngay
-      if (!Number.isInteger(created?.birth_year) || !SEX_VALUES.includes(created?.sex)) {
+      if (
+        (payload.birth_year || payload.sex) &&
+        (!Number.isInteger(created?.birth_year) || !SEX_VALUES.includes(created?.sex))
+      ) {
         saveNutritionOverlay(createdId, payload)
       }
     }
@@ -589,14 +558,7 @@ export const eatingProfilesApi = {
     return normalizeEatingProfile(created, { useOverlay: true, source: 'api' })
   },
 
-  /**
-   * Cập nhật hồ sơ ăn uống qua `PUT /api/v1/eating-profiles/{profile_id}`.
-   *
-   * Đầu vào:
-   *   profileId (number): ID hồ sơ cần cập nhật.
-   *   data (object): Dữ liệu chỉnh sửa.
-   * Đầu ra: Promise<object>
-   */
+  /** Cập nhật hồ sơ ăn uống qua `PUT /api/v1/eating-profiles/{profile_id}`. */
   async update(profileId, data) {
     const id = assertValidProfileId(profileId)
     const payload = buildEatingProfileUpdatePayload(data)
@@ -626,11 +588,6 @@ export const eatingProfilesApi = {
   /**
    * Cập nhật một phần hồ sơ qua `PATCH /api/v1/eating-profiles/{profile_id}`.
    * Tự động fallback sang `PUT` nếu Backend hiện chỉ mở phương thức `PUT` (HTTP 405).
-   *
-   * Đầu vào:
-   *   profileId (number): ID hồ sơ cần vá dữ liệu.
-   *   data (object): Các trường cần cập nhật.
-   * Đầu ra: Promise<object>
    */
   async patch(profileId, data) {
     const id = assertValidProfileId(profileId)
@@ -666,12 +623,7 @@ export const eatingProfilesApi = {
     return normalizeEatingProfile(updated, { useOverlay: true, source: 'api' })
   },
 
-  /**
-   * Xóa hồ sơ ăn uống (`DELETE /api/v1/eating-profiles/{profile_id}`).
-   *
-   * Đầu vào: profileId (number)
-   * Đầu ra: Promise<null>
-   */
+  /** Xóa hồ sơ ăn uống (`DELETE /api/v1/eating-profiles/{profile_id}`). */
   async remove(profileId) {
     const id = assertValidProfileId(profileId)
     await http(`/eating-profiles/${id}`, { method: 'DELETE' })
