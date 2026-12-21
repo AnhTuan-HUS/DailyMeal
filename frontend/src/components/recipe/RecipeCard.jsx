@@ -1,75 +1,108 @@
 /**
  * @file components/recipe/RecipeCard.jsx
  * @description Thẻ hiển thị tóm tắt một món ăn (Recipe Card) dùng chung tại Trang chủ và trang Khám phá món ăn.
- * Cho phép lưu/bỏ lưu món yêu thích (nút trái tim) và mở xem chi tiết cách chế biến.
+ * Hỗ trợ chế độ `variant="home"` tinh giản (Ảnh + Tên món + Thời gian nấu, bỏ mô tả và chân thẻ thừa).
  */
+import { Clock, Heart, Users } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
-import dishFallback from '@/assets/dish-fallback.svg'
+import { getFoodFallbackPhoto, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 
 /**
- * Hiển thị ảnh minh họa, nhãn danh mục, thời gian nấu, khẩu phần và nút Lưu yêu thích của một món ăn.
- *
- * Đầu vào:
- *   props ({ dish: object, onShowRecipe: (dishId: number) => void }):
- *     - dish: Đối tượng món ăn (`id`, `name`, `category`, `time`, `servings`, `img`, `desc`).
- *     - onShowRecipe: Hàm callback mở trang Vào bếp với công thức của món ăn được chọn.
- * Đầu ra:
- *   JSX.Element: Phần tử `<article className="recipe">`.
+ * Hiển thị ảnh minh họa, nhãn danh mục, thời gian nấu và nút Lưu yêu thích của một món ăn.
  */
-export default function RecipeCard({ dish, onShowRecipe }) {
+export default function RecipeCard({ dish, onShowRecipe, variant = 'default' }) {
   const { saved, toggleSave } = useApp()
   const toast = useToast()
   const isSaved = saved.has(dish.id)
+  const cleanName = stripDishEmoji(dish.name)
+  const isHomeCompact = variant === 'home'
 
-  /**
-   * Đảo trạng thái lưu món yêu thích và ngăn sự kiện nổi bọt (propagation) lên thẻ cha.
-   *
-   * Đầu vào: e (React.MouseEvent) — Sự kiện click chuột.
-   * Đầu ra: void
-   */
   function handleSave(e) {
     e.stopPropagation()
     toggleSave(dish.id, dish)
-    toast(isSaved ? 'Đã bỏ món khỏi danh sách lưu' : `Đã lưu "${dish.name}" vào món yêu thích`)
+    toast(isSaved ? 'Đã bỏ món khỏi danh sách lưu' : `Đã lưu "${cleanName}" vào món yêu thích`)
+  }
+
+  function handleOpen() {
+    if (onShowRecipe) onShowRecipe(dish.id)
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      handleOpen()
+    }
   }
 
   return (
-    <article className="recipe">
+    <article
+      className={`recipe${isHomeCompact ? ' recipe--home' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Xem công thức ${cleanName}`}
+      onClick={handleOpen}
+      onKeyDown={handleKeyDown}
+    >
       <div className="recipe-img">
         <img
-          src={dish.img}
-          alt={dish.name}
+          src={sanitizeFoodImageUrl(dish.img, dish.id)}
+          alt={cleanName}
           loading="lazy"
           onError={e => {
             e.currentTarget.onerror = null
-            e.currentTarget.src = dishFallback
+            e.currentTarget.src = getFoodFallbackPhoto(dish.id)
           }}
         />
         <span className="pill">{dish.category}</span>
         <button
+          type="button"
           className={`heart${isSaved ? ' saved' : ''}`}
           onClick={handleSave}
-          aria-label="Lưu món"
+          aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
         >
-          {isSaved ? '♥' : '♡'}
+          <Heart size={15} strokeWidth={2.2} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
       </div>
-      <div className="recipe-body">
-        <h4 className="recipe-title">{dish.name}</h4>
-        <p className="recipe-desc">{dish.desc}</p>
-        <div className="recipe-meta">
-          <span>◷ {dish.time} phút</span>
-          <span>♧ {dish.servings} người</span>
+
+      {isHomeCompact ? (
+        <div className="recipe-body recipe-body--home">
+          <h4 className="recipe-title" title={cleanName}>{cleanName}</h4>
+          <div className="recipe-time-only">
+            <Clock size={13} strokeWidth={2} aria-hidden="true" />
+            <span>{dish.time} phút</span>
+          </div>
         </div>
-        <button
-          className="text-link"
-          style={{ padding: '12px 0 0', display: 'block' }}
-          onClick={() => onShowRecipe && onShowRecipe(dish.id)}
-        >
-          Xem công thức →
-        </button>
-      </div>
+      ) : (
+        <div className="recipe-body">
+          <div className="recipe-copy">
+            <h4 className="recipe-title" title={cleanName}>{cleanName}</h4>
+            <p className="recipe-desc">{dish.desc}</p>
+          </div>
+          <div className="recipe-footer-block">
+            <div className="recipe-meta">
+              <span>
+                <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                {dish.time} phút
+              </span>
+              <span>
+                <Users size={13} strokeWidth={2} aria-hidden="true" />
+                {dish.servings} người
+              </span>
+            </div>
+            <button
+              type="button"
+              className="text-link recipe-cta-link"
+              onClick={e => {
+                e.stopPropagation()
+                handleOpen()
+              }}
+            >
+              Xem công thức →
+            </button>
+          </div>
+        </div>
+      )}
     </article>
   )
 }
