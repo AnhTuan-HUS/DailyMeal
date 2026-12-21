@@ -357,6 +357,8 @@ async def update_shopping_list_item(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Trường '{field_name}' không được phép nhận giá trị null",
             )
+
+    for field_name, value in update_fields.items():
         setattr(item, field_name, value)
 
     try:
@@ -381,17 +383,21 @@ async def update_purchase_status(
     shopping_list_id: int,
     ingredient_id: int,
     payload: PurchaseStatusUpdate,
-) -> ShoppingListItemOut:
+) -> Tuple[ShoppingListItemOut, bool]:
     """
     Đánh dấu đã mua / chưa mua cho một mặt hàng.
-    Nếu chuyển từ chưa mua (`False`) sang đã mua (`True`) và `auto_add_to_fridge=True`,
-    tự động tạo mới hoặc cộng dồn số lượng (khi cùng đơn vị tính) vào bảng `available_ingredient`
-    trong cùng một transaction.
+    Nếu `is_purchased=True`, `auto_add_to_fridge=True` và mặt hàng chưa từng được đồng bộ
+    vào tủ lạnh (`is_added_to_fridge=False`), tự động tạo mới hoặc cộng dồn số lượng
+    (khi cùng đơn vị tính) vào bảng `available_ingredient` trong cùng một transaction
+    (có khóa dòng `FOR UPDATE` để tránh race condition và cộng đúp khi tick nhiều lần).
+
+    Đầu ra:
+        Tuple[ShoppingListItemOut, bool]: `(item_out, added_to_fridge)`.
     """
     await _get_owned_list(db, shopping_list_id, user_id)
 
     item = await shopping_list_repo.get_item_by_key(
-        db, shopping_list_id, ingredient_id
+        db, shopping_list_id, ingredient_id, for_update=True
     )
     if item is None:
         raise HTTPException(
@@ -399,55 +405,64 @@ async def update_purchase_status(
             detail=f"Không tìm thấy nguyên liệu ID {ingredient_id} trong danh sách mua sắm ID {shopping_list_id}",
         )
 
-    was_purchased = item.is_purchased
-
-    if payload.is_purchased and not was_purchased and payload.auto_add_to_fridge:
-        fridge_item = await shopping_list_repo.get_available_ingredient_by_key(
-            db, user_id=user_id, ingredient_id=ingredient_id
-        )
-        if fridge_item is None:
-            new_fridge_item = AvailableIngredient(
-                user_id=user_id,
-                ingredient_id=ingredient_id,
-                quantity=item.quantity,
-                unit=item.unit,
-            )
-            await shopping_list_repo.create_available_ingredient(db, new_fridge_item)
-        else:
-            fridge_unit = fridge_item.unit
-            item_unit = item.unit
-            if fridge_unit.strip().lower() != item_unit.strip().lower():
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        f"Không thể tự động cộng dồn vào tủ lạnh do khác đơn vị tính "
-                        f"('{fridge_unit}' và '{item_unit}')"
-                    ),
-                )
-            new_quantity = Decimal(fridge_item.quantity) + Decimal(item.quantity)
-            if new_quantity > MAX_QUANTITY:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Số lượng sau khi cộng dồn vào tủ lạnh vượt quá giới hạn cho phép",
-                )
-            fridge_item.quantity = new_quantity
-
-    item.is_purchased = payload.is_purchased
+    should_add_to_fridge = (
+        payload.is_purchased
+        and payload.auto_add_to_fridge
+        and not item.is_added_to_fridge
+    )
+    added_to_fridge = False
 
     try:
+        if should_add_to_fridge:
+            fridge_item = await shopping_list_repo.get_available_ingredient_by_key(
+                db, user_id=user_id, ingredient_id=ingredient_id, for_update=True
+            )
+            if fridge_item is None:
+                new_fridge_item = AvailableIngredient(
+                    user_id=user_id,
+                    ingredient_id=ingredient_id,
+                    quantity=item.quantity,
+                    unit=item.unit,
+                )
+                await shopping_list_repo.create_available_ingredient(
+                    db, new_fridge_item
+                )
+            else:
+                fridge_unit = fridge_item.unit
+                item_unit = item.unit
+                if fridge_unit.strip().lower() != item_unit.strip().lower():
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=(
+                            f"Không thể tự động cộng dồn vào tủ lạnh do khác đơn vị tính "
+                            f"('{fridge_unit}' và '{item_unit}')"
+                        ),
+                    )
+                new_quantity = Decimal(fridge_item.quantity) + Decimal(item.quantity)
+                if new_quantity > MAX_QUANTITY:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Số lượng sau khi cộng dồn vào tủ lạnh vượt quá giới hạn cho phép",
+                    )
+                fridge_item.quantity = new_quantity
+
+            item.is_added_to_fridge = True
+            added_to_fridge = True
+
+        item.is_purchased = payload.is_purchased
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Không thể cập nhật trạng thái mua hàng do vi phạm ràng buộc CSDL",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Xung đột dữ liệu đồng thời khi cập nhật tủ lạnh, vui lòng thử lại",
         )
 
     db.expire(item)
     loaded = await shopping_list_repo.get_item_by_key_with_ingredient(
         db, shopping_list_id, ingredient_id
     )
-    return map_item_to_out(loaded)
+    return map_item_to_out(loaded), added_to_fridge
 
 
 async def delete_shopping_list_item(

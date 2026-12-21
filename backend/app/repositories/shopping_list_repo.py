@@ -166,7 +166,10 @@ async def delete_list(db: AsyncSession, shopping_list: ShoppingList) -> None:
 
 
 async def get_item_by_key(
-    db: AsyncSession, shopping_list_id: int, ingredient_id: int
+    db: AsyncSession,
+    shopping_list_id: int,
+    ingredient_id: int,
+    for_update: bool = False,
 ) -> Optional[ShoppingListItem]:
     """
     Truy vấn một mặt hàng trong danh sách mua sắm theo khóa chính kép `(shopping_list_id, ingredient_id)`.
@@ -175,6 +178,7 @@ async def get_item_by_key(
         db (AsyncSession): Phiên kết nối CSDL bất đồng bộ.
         shopping_list_id (int): ID danh sách mua sắm.
         ingredient_id (int): ID nguyên liệu.
+        for_update (bool): Nếu True, khóa dòng bằng `SELECT ... FOR UPDATE`.
     Đầu ra:
         Optional[ShoppingListItem]: Đối tượng ShoppingListItem hoặc None.
     """
@@ -182,6 +186,8 @@ async def get_item_by_key(
         ShoppingListItem.shopping_list_id == shopping_list_id,
         ShoppingListItem.ingredient_id == ingredient_id,
     )
+    if for_update:
+        stmt = stmt.with_for_update()
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
@@ -242,7 +248,10 @@ async def delete_item(db: AsyncSession, item: ShoppingListItem) -> None:
 
 
 async def get_available_ingredient_by_key(
-    db: AsyncSession, user_id: int, ingredient_id: int
+    db: AsyncSession,
+    user_id: int,
+    ingredient_id: int,
+    for_update: bool = False,
 ) -> Optional[AvailableIngredient]:
     """
     Truy vấn bản ghi thực phẩm sẵn có trong tủ lạnh theo `(user_id, ingredient_id)`
@@ -252,6 +261,7 @@ async def get_available_ingredient_by_key(
         db (AsyncSession): Phiên kết nối CSDL bất đồng bộ.
         user_id (int): ID người dùng.
         ingredient_id (int): ID nguyên liệu.
+        for_update (bool): Nếu True, khóa dòng bằng `SELECT ... FOR UPDATE`.
     Đầu ra:
         Optional[AvailableIngredient]: Đối tượng AvailableIngredient hoặc None.
     """
@@ -259,6 +269,8 @@ async def get_available_ingredient_by_key(
         AvailableIngredient.user_id == user_id,
         AvailableIngredient.ingredient_id == ingredient_id,
     )
+    if for_update:
+        stmt = stmt.with_for_update()
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
 

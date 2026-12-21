@@ -19,6 +19,7 @@ from app.models import (
     User,
 )
 from app.schemas.shopping_list import (
+    PurchaseStatusUpdate,
     ShoppingListCreate,
     ShoppingListItemCreate,
     ShoppingListItemUpdate,
@@ -143,9 +144,60 @@ async def test_update_item_null_quantity_raises_400():
                 user_id=1,
                 shopping_list_id=1,
                 ingredient_id=2,
-                payload=ShoppingListItemUpdate(quantity=None),
+                payload=ShoppingListItemUpdate(quantity=Decimal("999"), unit=None),
             )
     assert exc.value.status_code == 400
+    # Đảm bảo không làm bẩn (dirty) ORM object trong session khi payload có trường null
+    assert fake_item.quantity == Decimal("100")
+    assert fake_item.unit == "g"
+
+
+@pytest.mark.asyncio
+async def test_purchase_concurrent_insert_integrity_error_rollbacks_409():
+    db = AsyncMock()
+    db.rollback = AsyncMock()
+    fake_list = ShoppingList(user_id=1, list_name="Đi chợ")
+    fake_list.shopping_list_id = 1
+    fake_item = ShoppingListItem(
+        shopping_list_id=1,
+        ingredient_id=2,
+        quantity=Decimal("100"),
+        unit="g",
+        is_purchased=False,
+        is_added_to_fridge=False,
+    )
+
+    with (
+        patch(
+            "app.services.shopping_list_service.shopping_list_repo.get_list_by_id",
+            new=AsyncMock(return_value=fake_list),
+        ),
+        patch(
+            "app.services.shopping_list_service.shopping_list_repo.get_item_by_key",
+            new=AsyncMock(return_value=fake_item),
+        ),
+        patch(
+            "app.services.shopping_list_service.shopping_list_repo.get_available_ingredient_by_key",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "app.services.shopping_list_service.shopping_list_repo.create_available_ingredient",
+            new=AsyncMock(side_effect=IntegrityError("stmt", {}, Exception("dup"))),
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await shopping_list_service.update_purchase_status(
+                db,
+                user_id=1,
+                shopping_list_id=1,
+                ingredient_id=2,
+                payload=PurchaseStatusUpdate(
+                    is_purchased=True, auto_add_to_fridge=True
+                ),
+            )
+
+    assert exc.value.status_code == 409
+    db.rollback.assert_awaited_once()
 
 
 # ==============================================================
@@ -379,6 +431,7 @@ async def test_api_purchase_auto_add_and_accumulate_to_fridge(
     )
     assert p1.status_code == 200
     assert p1.json()["data"]["is_purchased"] is True
+    assert "tự động cộng dồn vào tủ lạnh" in p1.json()["message"]
 
     fridge_1 = (
         await db_session.execute(
@@ -390,13 +443,33 @@ async def test_api_purchase_auto_add_and_accumulate_to_fridge(
     ).scalar_one()
     assert Decimal(fridge_1.quantity) == Decimal("200.00")
 
-    # 2. Gọi lại PATCH is_purchased=True -> không cộng lặp lần 2
+    # 2. Gọi lại PATCH is_purchased=True -> không cộng lặp lần 2 và message không báo đã cộng
     p1_again = await api_client.patch(
         f"/api/v1/shopping-lists/{sl1_id}/items/{ing1.ingredient_id}/purchase",
         json={"is_purchased": True, "auto_add_to_fridge": True},
         headers=headers,
     )
     assert p1_again.status_code == 200
+    assert "tự động cộng dồn vào tủ lạnh" not in p1_again.json()["message"]
+    await db_session.refresh(fridge_1)
+    assert Decimal(fridge_1.quantity) == Decimal("200.00")
+
+    # 2b. Bỏ tick (True -> False) rồi tick lại (False -> True) -> KHÔNG cộng đúp vào tủ lạnh
+    p1_uncheck = await api_client.patch(
+        f"/api/v1/shopping-lists/{sl1_id}/items/{ing1.ingredient_id}/purchase",
+        json={"is_purchased": False, "auto_add_to_fridge": True},
+        headers=headers,
+    )
+    assert p1_uncheck.status_code == 200
+    assert p1_uncheck.json()["data"]["is_purchased"] is False
+
+    p1_recheck = await api_client.patch(
+        f"/api/v1/shopping-lists/{sl1_id}/items/{ing1.ingredient_id}/purchase",
+        json={"is_purchased": True, "auto_add_to_fridge": True},
+        headers=headers,
+    )
+    assert p1_recheck.status_code == 200
+    assert "tự động cộng dồn vào tủ lạnh" not in p1_recheck.json()["message"]
     await db_session.refresh(fridge_1)
     assert Decimal(fridge_1.quantity) == Decimal("200.00")
 

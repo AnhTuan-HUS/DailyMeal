@@ -219,18 +219,14 @@ async def update_purchase_status(
     """
     Endpoint đánh dấu trạng thái đã mua/chưa mua và tự động cộng dồn vào tủ lạnh nếu bật `auto_add_to_fridge`.
     """
-    item_out = await shopping_list_service.update_purchase_status(
+    item_out, added_to_fridge = await shopping_list_service.update_purchase_status(
         db=db,
         user_id=current_user.user_id,
         shopping_list_id=shopping_list_id,
         ingredient_id=ingredient_id,
         payload=payload,
     )
-    suffix = (
-        " và tự động cộng dồn vào tủ lạnh"
-        if payload.is_purchased and payload.auto_add_to_fridge
-        else ""
-    )
+    suffix = " và tự động cộng dồn vào tủ lạnh" if added_to_fridge else ""
     return ResponseEnvelope(
         success=True,
         message=f"Đã cập nhật trạng thái mua nguyên liệu{suffix}",

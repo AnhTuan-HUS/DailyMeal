@@ -42,8 +42,9 @@ try:
         AvailableIngredientUpdate,
         AvailableIngredientOut,
     )
-except ModuleNotFoundError:
-    pass
+except ModuleNotFoundError as exc:
+    if exc.name != "app.schemas.available_ingredient":
+        raise
 from app.schemas.shopping_list import (
     ShoppingListCreate,
     ShoppingListUpdate,
