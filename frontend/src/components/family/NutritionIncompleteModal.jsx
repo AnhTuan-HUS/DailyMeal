@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react'
 import { AlertTriangle, ArrowRight, Pencil, X } from 'lucide-react'
-import { roleOf } from '../../utils/family'
+import { MemberAvatar } from './FamilyIllustrations'
 import { getMissingNutritionLabels } from '@/services/eatingProfilesApi'
 
 /**
@@ -70,12 +70,11 @@ export default function NutritionIncompleteModal({
 
         <div className="nutrition-warn-list" role="list">
           {incompleteMembers.map(member => {
-            const role = roleOf(member.role)
             const missingText = getMissingNutritionLabels(member).join(', ')
             return (
               <div key={member.id} className="nutrition-warn-row" role="listitem">
                 <div className="nutrition-warn-avatar" aria-hidden="true">
-                  {role.emoji}
+                  <MemberAvatar member={member} size={38} />
                 </div>
                 <div className="nutrition-warn-info">
                   <strong>{member.name}</strong>
