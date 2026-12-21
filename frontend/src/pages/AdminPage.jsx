@@ -15,9 +15,11 @@ import RolesTab from '@/components/admin/RolesTab'
 import PermissionsTab from '@/components/admin/PermissionsTab'
 import RolePermissionMatrixTab from '@/components/admin/RolePermissionMatrixTab'
 import UsersRoleTab from '@/components/admin/UsersRoleTab'
+import DishTypesTab from '@/components/admin/DishTypesTab'
 
 const TABS = [
   ['recipes', 'Công thức món ăn', 'recipe:edit'],
+  ['dish-types', 'Loại món ăn', 'recipe:edit'],
   ['ingredients', 'Nguyên liệu & Dinh dưỡng', 'ingredient:edit'],
   ['roles', 'Vai trò', 'role:manage'],
   ['permissions', 'Quyền hạn', 'permission:manage'],
@@ -100,6 +102,7 @@ export default function AdminPage({ onShowRecipe }) {
       </div>
 
       {tab === 'recipes' && <RecipesApiTab onShowRecipe={onShowRecipe} />}
+      {tab === 'dish-types' && <DishTypesTab onShowRecipe={onShowRecipe} />}
       {tab === 'ingredients' && <IngredientsApiTab />}
       {tab === 'roles' && <RolesTab />}
       {tab === 'permissions' && <PermissionsTab />}
