@@ -15,6 +15,8 @@ from app.api.v1.endpoints import (
     chat,
     available_ingredients,
     shopping_lists,
+    favorites,
+    reports,
 )
 
 api_router = APIRouter()
@@ -89,6 +91,24 @@ api_router.include_router(
     chat.router,
     prefix="/chat",
     tags=["5. Trợ lý Chatbot AI (Chat)"],
+)
+
+# -------------------------------------------------------------
+# Phân hệ 6: Món ăn yêu thích (Favorites)
+# -------------------------------------------------------------
+api_router.include_router(
+    favorites.router,
+    prefix="/favorites",
+    tags=["6. Món ăn yêu thích (Favorites)"],
+)
+
+# -------------------------------------------------------------
+# Phân hệ 7: Báo cáo thống kê (Reports)
+# -------------------------------------------------------------
+api_router.include_router(
+    reports.router,
+    prefix="/reports",
+    tags=["7. Báo cáo thống kê (Reports)"],
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
