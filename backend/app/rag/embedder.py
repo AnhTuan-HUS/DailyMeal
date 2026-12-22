@@ -1,3 +1,4 @@
+import asyncio
 from typing import List, Optional
 from google import genai
 from google.genai import types
@@ -40,11 +41,20 @@ class GeminiEmbedder:
         all_vectors: List[List[float]] = []
         for start in range(0, len(texts), batch_size):
             batch = texts[start : start + batch_size]
-            response = await client.aio.models.embed_content(
-                model=settings.GEMINI_EMBEDDING_MODEL,
-                contents=batch,
-                config=config,
-            )
+            for attempt in range(5):
+                try:
+                    response = await client.aio.models.embed_content(
+                        model=settings.GEMINI_EMBEDDING_MODEL,
+                        contents=batch,
+                        config=config,
+                    )
+                    break
+                except Exception as exc:
+                    msg = str(exc)
+                    if attempt < 4 and ("429" in msg or "RESOURCE_EXHAUSTED" in msg or "503" in msg):
+                        await asyncio.sleep(2 ** (attempt + 1))
+                        continue
+                    raise
             all_vectors.extend(list(emb.values) for emb in response.embeddings)
         return all_vectors
 

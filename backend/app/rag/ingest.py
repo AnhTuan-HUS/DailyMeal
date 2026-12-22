@@ -85,10 +85,14 @@ async def ensure_collection(client: AsyncQdrantClient, recreate: bool = False) -
 async def ingest_to_qdrant(
     data_dir: Path,
     batch_size: int = 50,
+    start_index: int = 0,
     limit: int | None = None,
+    delay_seconds: float = 0.0,
     recreate: bool = False,
 ) -> int:
     chunks = load_and_chunk_documents(data_dir)
+    if start_index > 0:
+        chunks = chunks[start_index:]
     if limit is not None:
         chunks = chunks[:limit]
 
@@ -97,8 +101,8 @@ async def ingest_to_qdrant(
         return 0
 
     print(
-        f"Chuẩn bị embed {len(chunks)} chunks bằng {settings.GEMINI_EMBEDDING_MODEL} "
-        f"(dim={settings.GEMINI_EMBEDDING_DIM}) -> {settings.QDRANT_COLLECTION}..."
+        f"Chuẩn bị embed {len(chunks)} chunks (từ index {start_index}) bằng "
+        f"{settings.GEMINI_EMBEDDING_MODEL} (dim={settings.GEMINI_EMBEDDING_DIM}) -> {settings.QDRANT_COLLECTION}..."
     )
 
     client = AsyncQdrantClient(url=settings.QDRANT_URL, timeout=30.0)
@@ -113,9 +117,18 @@ async def ingest_to_qdrant(
                 task_type="RETRIEVAL_DOCUMENT",
                 batch_size=batch_size,
             )
+            if len(vectors) != len(batch):
+                raise RuntimeError(
+                    f"Số vector trả về ({len(vectors)}) không khớp số chunk ({len(batch)})"
+                )
             points = [
                 PointStruct(
-                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{item['source_type']}::{item['content'][:200]}::{start+idx}")),
+                    id=str(
+                        uuid.uuid5(
+                            uuid.NAMESPACE_URL,
+                            f"{item['source_type']}::{item['content'][:200]}::{start_index + start + idx}",
+                        )
+                    ),
                     vector=vec,
                     payload={
                         "source_type": item["source_type"],
@@ -126,17 +139,21 @@ async def ingest_to_qdrant(
             ]
             await client.upsert(collection_name=settings.QDRANT_COLLECTION, points=points)
             total += len(points)
-            print(f"  + Đã nạp {total}/{len(chunks)} chunks", flush=True)
+            print(f"  + Đã nạp {start_index + total} (phiên này {total}/{len(chunks)})", flush=True)
+            if delay_seconds > 0 and (start + batch_size) < len(chunks):
+                await asyncio.sleep(delay_seconds)
         return total
     finally:
         await client.close()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Embed dữ liệu RAG bằng gemini-embedding-2 và nạp vào Qdrant")
+    parser = argparse.ArgumentParser(description="Embed dữ liệu RAG bằng gemini-embedding-001 và nạp vào Qdrant")
     parser.add_argument("--data-dir", type=Path, default=Path("../data/rag"))
     parser.add_argument("--batch-size", type=int, default=50)
+    parser.add_argument("--start", type=int, default=0, help="Bỏ qua N chunk đầu để nạp tiếp")
     parser.add_argument("--limit", type=int, default=None, help="Giới hạn số chunk để chạy thử")
+    parser.add_argument("--delay", type=float, default=0.0, help="Số giây nghỉ giữa mỗi batch (tránh rate limit)")
     parser.add_argument("--recreate", action="store_true", help="Xóa và tạo lại collection trước khi nạp")
     args = parser.parse_args()
 
@@ -144,7 +161,9 @@ def main() -> None:
         ingest_to_qdrant(
             data_dir=args.data_dir,
             batch_size=args.batch_size,
+            start_index=args.start,
             limit=args.limit,
+            delay_seconds=args.delay,
             recreate=args.recreate,
         )
     )
