@@ -1,0 +1,57 @@
+from typing import List, Optional
+from google import genai
+from google.genai import types
+
+from app.core.config import settings
+
+
+class GeminiEmbedder:
+    """Tạo vector embedding bằng Google Gemini SDK (google-genai)."""
+
+    def __init__(self) -> None:
+        self._client: Optional[genai.Client] = None
+        self._cached_api_key: Optional[str] = None
+
+    def is_ready(self) -> bool:
+        return bool((settings.GEMINI_API_KEY or "").strip())
+
+    def _get_client(self) -> genai.Client:
+        api_key = (settings.GEMINI_API_KEY or "").strip()
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
+        if self._client is None or self._cached_api_key != api_key:
+            self._client = genai.Client(api_key=api_key)
+            self._cached_api_key = api_key
+        return self._client
+
+    async def embed_texts(
+        self,
+        texts: List[str],
+        task_type: str = "RETRIEVAL_DOCUMENT",
+    ) -> List[List[float]]:
+        if not texts:
+            return []
+        client = self._get_client()
+        response = await client.aio.models.embed_content(
+            model=settings.GEMINI_EMBEDDING_MODEL,
+            contents=texts,
+            config=types.EmbedContentConfig(task_type=task_type),
+        )
+        return [list(emb.values) for emb in response.embeddings]
+
+    async def embed_query(self, query: str) -> List[float]:
+        vectors = await self.embed_texts([query], task_type="RETRIEVAL_QUERY")
+        return vectors[0] if vectors else []
+
+
+embedder = GeminiEmbedder()
+
+
+async def embed_texts(
+    texts: List[str], task_type: str = "RETRIEVAL_DOCUMENT"
+) -> List[List[float]]:
+    return await embedder.embed_texts(texts, task_type=task_type)
+
+
+async def embed_query(query: str) -> List[float]:
+    return await embedder.embed_query(query)

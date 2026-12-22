@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.core.redis import close_redis
+from app.rag import rag_retriever
 from app.api.v1.api import api_router
 from app.services.recipe_cache_service import warm_recipe_index_cache
 
@@ -45,6 +46,11 @@ async def lifespan(_: FastAPI):
         await close_redis()
     except Exception as exc:
         logger.warning("Lỗi khi đóng kết nối Redis: %s", exc)
+
+    try:
+        await rag_retriever.close()
+    except Exception as exc:
+        logger.warning("Lỗi khi đóng kết nối Qdrant: %s", exc)
 
 
 app = FastAPI(

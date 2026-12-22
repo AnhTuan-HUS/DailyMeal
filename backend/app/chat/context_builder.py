@@ -2,6 +2,7 @@ import json
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.rag import RagChunk
 from app.schemas.eating_profile import EatingProfileOut
 from app.services import eating_profile_service
 
@@ -68,6 +69,27 @@ class ChatContextBuilder:
             f"{profiles_json}\n"
         )
         return BASE_SYSTEM_PROMPT + personalization_block
+
+
+    def build_user_message_with_rag(
+        self,
+        user_message: str,
+        chunks: List[RagChunk],
+    ) -> str:
+        """Gắn tài liệu RAG động ngay trước câu hỏi để không làm phình system_prompt cố định."""
+        if not chunks:
+            return user_message
+
+        blocks = [
+            f"[{idx}] ({chunk.source_type})\n{chunk.content}"
+            for idx, chunk in enumerate(chunks, start=1)
+        ]
+        rag_block = "\n\n---\n\n".join(blocks)
+        return (
+            "Tài liệu tham khảo nội bộ (chỉ dùng nếu liên quan, không bịa thêm ngoài dữ kiện):\n"
+            f"{rag_block}\n\n"
+            f"Câu hỏi của người dùng:\n{user_message}"
+        )
 
 
 context_builder = ChatContextBuilder()
