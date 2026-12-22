@@ -321,14 +321,83 @@ Toàn bộ API thống nhất bọc dữ liệu trong lớp `ResponseEnvelope[T]
     - Kiểm tra `validate_password(new_password)`, cập nhật `users.password_hash`, xóa cờ `reset_verified:{email}`; nếu người dùng đang có phiên đăng nhập trên trình duyệt thì Frontend tự động gọi `logout()` để vô hiệu hóa token cũ.
 - **Request Body của 3 bước:**
 ```json
-// Bước 1: POST /api/v1/auth/forgot-password
-{ "email": "nguyenvana@example.com" }
+{
+  "role_name": "CONTENT_EDITOR",
+  "description": "Biên tập viên quản lý kho nguyên liệu, chất dinh dưỡng và công thức món ăn"
+}
+```
+- **Ràng buộc dữ liệu (`ROLE`):**
+  - `role_name`: `VARCHAR(50)`, `NOT NULL`, `UNIQUE`.
+  - `description`: `TEXT`, có thể `NULL`.
+- **Dữ liệu trả về (`GET /api/v1/roles` - `200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Lấy danh sách vai trò thành công",
+  "data": [
+    {
+      "role_id": 1,
+      "role_name": "ADMIN",
+      "description": "Quản trị viên toàn quyền hệ thống"
+    },
+    {
+      "role_id": 2,
+      "role_name": "CONTENT_EDITOR",
+      "description": "Biên tập viên quản lý kho nguyên liệu và công thức món ăn",
+      "permissions": {"permission_id": "",}
+    },
+    {
+      "role_id": 3,
+      "role_name": "GENERAL_USER",
+      "description": "Người dùng gia đình sử dụng tính năng gợi ý và đi chợ"
+    }
+  ]
+}
+```
 
-// Bước 2: POST /api/v1/auth/verify-otp
-{ "email": "nguyenvana@example.com", "reset_code": "482910" }
+---
 
-// Bước 3: POST /api/v1/auth/reset-password
-{ "email": "nguyenvana@example.com", "new_password": "ResetPassword@789" }
+### API 1.2.2: Quản lý quyền hạn (`PERMISSION`)
+- **Chức năng tương ứng:** *Quản lý quyền hạn – Xác định các quyền mà hệ thống hỗ trợ.*
+- **Các Endpoint & Phương thức:**
+  - `GET /api/v1/permissions`: Xem toàn bộ danh sách quyền hạn trong hệ thống.
+  - `POST /api/v1/permissions`: Thêm một quyền hạn mới vào bảng `PERMISSION`.
+  - `PUT /api/v1/permissions/{permission_id}`: Cập nhật thông tin quyền hạn.
+  - `DELETE /api/v1/permissions/{permission_id}`: Xóa quyền hạn.
+- **Quyền truy cập:** Chỉ dành cho `ADMIN`.
+- **Dữ liệu đầu vào (`POST /api/v1/permissions`):**
+```json
+{
+  "permission_name": "MANAGE_RECIPES",
+  "description": "Quyền thêm, sửa, xóa công thức món ăn trong hệ thống"
+}
+```
+- **Ràng buộc dữ liệu (`PERMISSION`):**
+  - `permission_name`: `VARCHAR(100)`, `NOT NULL`, `UNIQUE`.
+  - `description`: `TEXT`, có thể `NULL`.
+- **Dữ liệu trả về (`GET /api/v1/permissions` - `200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Lấy danh sách quyền hạn thành công",
+  "data": [
+    {
+      "permission_id": 1,
+      "permission_name": "MANAGE_USERS",
+      "description": "Quản lý tài khoản và gán vai trò người dùng"
+    },
+    {
+      "permission_id": 2,
+      "permission_name": "MANAGE_INGREDIENTS",
+      "description": "Quản lý danh mục nguyên liệu và dinh dưỡng"
+    },
+    {
+      "permission_id": 3,
+      "permission_name": "MANAGE_RECIPES",
+      "description": "Quản lý kho công thức món ăn"
+    }
+  ]
+}
 ```
 
 ---

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, IngredientNutrient
 from app.repositories import ingredient_repo
+from app.services.recipe_cache_service import invalidate_recipe_index
 from app.schemas.common import PaginationMeta
 from app.schemas.ingredient import (
     IngredientCreate,
@@ -45,6 +46,9 @@ def map_ingredient_to_out(ingredient: Ingredient) -> IngredientOut:
         food_group=ingredient.food_group,
         market_stall=ingredient.market_stall,
         waste_rate_percent=float(ingredient.waste_rate_percent),
+        price_per_100g=float(getattr(ingredient, "price_per_100g", 0.0) or 0.0),
+        price_source=getattr(ingredient, "price_source", None),
+        price_updated_at=getattr(ingredient, "price_updated_at", None),
         description=ingredient.description,
         image_url=ingredient.image_url,
         nutrients=nutrient_list,
@@ -138,6 +142,7 @@ async def create_ingredient(
             detail=f"Mã nguyên liệu '{normalized_code}' đã tồn tại hoặc dữ liệu vi phạm ràng buộc",
         )
 
+    await invalidate_recipe_index()
     loaded_ingredient = await ingredient_repo.get_by_id_with_nutrients(
         db, new_ingredient.ingredient_id
     )
@@ -281,6 +286,7 @@ async def update_ingredient(
             detail="Không thể cập nhật nguyên liệu do trùng mã code hoặc vi phạm ràng buộc dữ liệu",
         )
 
+    await invalidate_recipe_index()
     db.expire(ingredient)
     updated_ingredient = await ingredient_repo.get_by_id_with_nutrients(
         db, ingredient_id
@@ -320,3 +326,4 @@ async def delete_ingredient(db: AsyncSession, ingredient_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Không thể xóa nguyên liệu này vì đang được sử dụng trong công thức món ăn",
         )
+    await invalidate_recipe_index()

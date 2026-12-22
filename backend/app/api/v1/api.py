@@ -11,8 +11,10 @@ from app.api.v1.endpoints import (
     ingredients,
     dish_types,
     recipes,
-    shopping_lists,
+    recommendations,
+    chat,
     available_ingredients,
+    shopping_lists,
 )
 
 api_router = APIRouter()
@@ -30,9 +32,13 @@ api_router.include_router(
 )
 
 api_router.include_router(
+    permissions.router, prefix="/permissions", tags=["1.4 Quyền hạn (Permissions)"]
+)
+
+api_router.include_router(
     eating_profiles.router,
     prefix="/eating-profiles",
-    tags=["1.4 Hồ sơ ăn uống (Eating Profiles)"],
+    tags=["1.5 Hồ sơ ăn uống (Eating Profiles)"],
 )
 
 # -------------------------------------------------------------
@@ -53,20 +59,37 @@ api_router.include_router(
 )
 
 # -------------------------------------------------------------
-# Phân hệ 3: Tủ lạnh & Mua sắm
+# Phân hệ 3: Gợi ý món ăn & Mâm cơm thông minh
 # -------------------------------------------------------------
 api_router.include_router(
-    shopping_lists.router,
-    prefix="/shopping-lists",
-    tags=["3.2 Danh sách mua sắm (Shopping Lists)"],
+    recommendations.router,
+    prefix="/recommendations",
+    tags=["3. Gợi ý món ăn & Mâm cơm (Recommendations)"],
 )
 
+# -------------------------------------------------------------
+# Phân hệ 4: Tủ lạnh & Mua sắm
+# -------------------------------------------------------------
 api_router.include_router(
     available_ingredients.router,
     prefix="/available-ingredients",
-    tags=["3.1 Thực phẩm sẵn có (Available Ingredients)"],
+    tags=["4.1 Thực phẩm sẵn có (Available Ingredients)"],
 )
- 
+
+api_router.include_router(
+    shopping_lists.router,
+    prefix="/shopping-lists",
+    tags=["4.2 Danh sách mua sắm (Shopping Lists)"],
+)
+
+# -------------------------------------------------------------
+# Phân hệ 5: Trợ lý Chatbot AI (DailyMeal Assistant)
+# -------------------------------------------------------------
+api_router.include_router(
+    chat.router,
+    prefix="/chat",
+    tags=["5. Trợ lý Chatbot AI (Chat)"],
+)
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
 # - auth, users, roles, permissions

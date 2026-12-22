@@ -2,7 +2,7 @@
 -- DATABASE: DailyMeal
 -- DBMS: PostgreSQL 16
 -- Description: Schema chuẩn hóa tối ưu cho DailyMeal ("Hôm Nay Ăn Gì?")
--- Tổng số bảng: 20 bảng (11 thực thể chính + 1 thực thể yếu + 8 bảng liên kết)
+-- Tổng số bảng: 21 bảng (11 thực thể chính + 1 thực thể yếu + 9 bảng liên kết/quy đổi)
 -- =========================================================
 
 -- Kích hoạt các extension cần thiết
@@ -89,10 +89,15 @@ CREATE TABLE ingredient (
     food_group VARCHAR(100) NOT NULL,
     market_stall VARCHAR(100) NOT NULL DEFAULT 'Quầy gia vị & đồ khô',
     waste_rate_percent DECIMAL(5,2) NOT NULL DEFAULT 0.0,
+    price_per_100g NUMERIC(12,2) NOT NULL DEFAULT 0.0,
+    price_source VARCHAR(100),
+    price_updated_at DATE,
     description TEXT,
     image_url TEXT,
     CONSTRAINT chk_ingredient_waste_rate
-        CHECK (waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0)
+        CHECK (waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0),
+    CONSTRAINT chk_ingredient_price_per_100g
+        CHECK (price_per_100g >= 0)
 );
 
 -- RECIPE: Công thức món ăn (chuẩn 1 khẩu phần)
@@ -227,6 +232,21 @@ CREATE TABLE ingredient_nutrient (
     CONSTRAINT fk_ingredient_nutrient_nutrient
         FOREIGN KEY (nutrient_id)
         REFERENCES nutrient(nutrient_id)
+        ON DELETE CASCADE
+);
+
+-- INGREDIENT_UNIT_CONVERSION: Quy đổi đơn vị tính nguyên liệu sang gram
+CREATE TABLE ingredient_unit_conversion (
+    ingredient_id INTEGER NOT NULL,
+    unit VARCHAR(30) NOT NULL,
+    grams_per_unit DECIMAL(10,2) NOT NULL,
+    CONSTRAINT pk_ingredient_unit_conversion
+        PRIMARY KEY (ingredient_id, unit),
+    CONSTRAINT chk_grams_per_unit
+        CHECK (grams_per_unit > 0),
+    CONSTRAINT fk_ingredient_unit_conversion_ingredient
+        FOREIGN KEY (ingredient_id)
+        REFERENCES ingredient(ingredient_id)
         ON DELETE CASCADE
 );
 

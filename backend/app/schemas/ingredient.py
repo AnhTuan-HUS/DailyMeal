@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 from urllib.parse import urlparse
@@ -69,6 +70,20 @@ class IngredientCreate(BaseModel):
         le=100.0,
         description="Tỷ lệ thải bỏ không ăn được (%) từ 0 đến 100",
     )
+    price_per_100g: Optional[float] = Field(
+        default=0.0,
+        ge=0.0,
+        description="Đơn giá tham chiếu trên 100g mua vào (VNĐ/100g)",
+    )
+    price_source: Optional[str] = Field(
+        default=None,
+        max_length=100,
+        description="Nguồn giá tham chiếu",
+    )
+    price_updated_at: Optional[date] = Field(
+        default=None,
+        description="Ngày cập nhật / tìm kiếm giá tham chiếu",
+    )
     description: Optional[str] = Field(default=None, description="Mô tả thêm về nguyên liệu")
     image_url: Optional[str] = Field(default=None, description="Đường dẫn ảnh minh họa")
     nutrients: List[NutrientIn] = Field(
@@ -101,6 +116,15 @@ class IngredientUpdate(BaseModel):
     waste_rate_percent: Optional[float] = Field(
         default=None, ge=0.0, le=100.0, description="Tỷ lệ thải bỏ (%)"
     )
+    price_per_100g: Optional[float] = Field(
+        default=None, ge=0.0, description="Đơn giá tham chiếu trên 100g mua vào (VNĐ/100g)"
+    )
+    price_source: Optional[str] = Field(
+        default=None, max_length=100, description="Nguồn giá tham chiếu"
+    )
+    price_updated_at: Optional[date] = Field(
+        default=None, description="Ngày cập nhật / tìm kiếm giá tham chiếu"
+    )
     description: Optional[str] = Field(default=None, description="Mô tả nguyên liệu")
     image_url: Optional[str] = Field(default=None, description="Đường dẫn ảnh minh họa")
     nutrients: Optional[List[NutrientIn]] = Field(
@@ -125,6 +149,9 @@ class IngredientOut(BaseModel):
     food_group: str
     market_stall: str
     waste_rate_percent: float
+    price_per_100g: Optional[float] = Field(default=0.0, ge=0.0)
+    price_source: Optional[str] = None
+    price_updated_at: Optional[date] = None
     description: Optional[str] = None
     image_url: Optional[str] = None
     nutrients: List[NutrientOut] = Field(default_factory=list)

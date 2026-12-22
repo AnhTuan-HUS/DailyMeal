@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Float, Numeric, CheckConstraint, Index, UniqueConstraint
+    Column, Integer, String, Boolean, Date, DateTime, ForeignKey, Text, Float, Numeric, CheckConstraint, Index, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
@@ -107,17 +107,22 @@ class Ingredient(Base):
     food_group = Column(String(100), index=True, nullable=False)
     market_stall = Column(String(100), default="Quầy gia vị & đồ khô", nullable=False)
     waste_rate_percent = Column(Numeric(5, 2), default=0.0, nullable=False)
+    price_per_100g = Column(Numeric(12, 2), default=0.0, nullable=False)
+    price_source = Column(String(100), nullable=True)
+    price_updated_at = Column(Date, nullable=True)
     description = Column(Text, nullable=True)
     image_url = Column(Text, nullable=True)
 
     recipes = relationship("RecipeIngredient", back_populates="ingredient", passive_deletes=True)
     nutrients = relationship("IngredientNutrient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
+    unit_conversions = relationship("IngredientUnitConversion", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     available_in = relationship("AvailableIngredient", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     in_shopping_lists = relationship("ShoppingListItem", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
     restrictions = relationship("ProfileIngredientRestriction", back_populates="ingredient", cascade="all, delete-orphan", passive_deletes=True)
 
     __table_args__ = (
         CheckConstraint("waste_rate_percent >= 0.0 AND waste_rate_percent <= 100.0", name="chk_ingredient_waste_rate"),
+        CheckConstraint("price_per_100g >= 0", name="chk_ingredient_price_per_100g"),
     )
 
 
@@ -177,7 +182,7 @@ class MealHistory(Base):
 
     history_id = Column(Integer, primary_key=True, index=True)
     meal_name = Column(String(200), nullable=False)
-    cooked_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    cooked_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
 
     user = relationship("User", back_populates="meal_histories")
@@ -246,6 +251,20 @@ class IngredientNutrient(Base):
 
     __table_args__ = (
         CheckConstraint("nutrient_amount >= 0", name="chk_nutrient_amount"),
+    )
+
+
+class IngredientUnitConversion(Base):
+    __tablename__ = "ingredient_unit_conversion"
+
+    ingredient_id = Column(Integer, ForeignKey("ingredient.ingredient_id", ondelete="CASCADE"), primary_key=True)
+    unit = Column(String(30), primary_key=True)
+    grams_per_unit = Column(Numeric(10, 2), nullable=False)
+
+    ingredient = relationship("Ingredient", back_populates="unit_conversions")
+
+    __table_args__ = (
+        CheckConstraint("grams_per_unit > 0", name="chk_grams_per_unit"),
     )
 
 

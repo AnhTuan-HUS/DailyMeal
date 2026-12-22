@@ -1,16 +1,21 @@
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import AsyncSessionLocal, engine
+from app.core.redis import close_redis
 from app.api.v1.api import api_router
+from app.services.recipe_cache_service import warm_recipe_index_cache
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Đảm bảo các cột bổ sung của bảng role và bảng permission được đồng bộ khi khởi động."""
+    """Đảm bảo các cột bổ sung của bảng role/permission được đồng bộ và nạp sẵn cache Redis."""
     async with engine.begin() as conn:
         await conn.execute(
             text(
@@ -27,7 +32,19 @@ async def lifespan(_: FastAPI):
                 "ALTER TABLE shopping_list_item ADD COLUMN IF NOT EXISTS is_added_to_fridge BOOLEAN NOT NULL DEFAULT FALSE;"
             )
         )
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await warm_recipe_index_cache(db)
+    except Exception as exc:
+        logger.warning("Không thể nạp sẵn cache chỉ mục công thức vào Redis: %s", exc)
+
     yield
+
+    try:
+        await close_redis()
+    except Exception as exc:
+        logger.warning("Lỗi khi đóng kết nối Redis: %s", exc)
 
 
 app = FastAPI(
