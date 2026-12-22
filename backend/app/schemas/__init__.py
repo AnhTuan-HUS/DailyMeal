@@ -41,11 +41,21 @@ from app.schemas.available_ingredient import (
     AvailableIngredientUpdate,
     AvailableIngredientOut,
 )
+from app.schemas.shopping_list import (
+    ShoppingListCreate,
+    ShoppingListUpdate,
+    ShoppingListOut,
+    ShoppingListDetailOut,
+    ShoppingListItemCreate,
+    ShoppingListItemUpdate,
+    ShoppingListItemOut,
+    PurchaseStatusUpdate,
+)
 
 # Các schema thuộc phân hệ chưa hoàn thiện sẽ được mở lại khi tạo xong tệp tương ứng:
 # - role_permission (RoleOut, PermissionOut, ...)
 # - auth, user (đang phụ thuộc RoleOut từ role_permission)
-# - shopping_list, recommendation
+# - recommendation
 
 # -----------------------------
 # Legacy / AI Schemas for compatibility
