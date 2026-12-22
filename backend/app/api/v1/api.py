@@ -13,8 +13,8 @@ from app.api.v1.endpoints import (
     recipes,
     recommendations,
     chat,
-    # available_ingredients,
-    # shopping_lists,
+    available_ingredients,
+    shopping_lists,
 )
 
 api_router = APIRouter()
@@ -68,12 +68,27 @@ api_router.include_router(
 )
 
 # -------------------------------------------------------------
-# Phân hệ 4: Trợ lý Chatbot AI (DailyMeal Assistant)
+# Phân hệ 4: Tủ lạnh & Mua sắm
+# -------------------------------------------------------------
+api_router.include_router(
+    available_ingredients.router,
+    prefix="/available-ingredients",
+    tags=["4.1 Thực phẩm sẵn có (Available Ingredients)"],
+)
+
+api_router.include_router(
+    shopping_lists.router,
+    prefix="/shopping-lists",
+    tags=["4.2 Danh sách mua sắm (Shopping Lists)"],
+)
+
+# -------------------------------------------------------------
+# Phân hệ 5: Trợ lý Chatbot AI (DailyMeal Assistant)
 # -------------------------------------------------------------
 api_router.include_router(
     chat.router,
     prefix="/chat",
-    tags=["4. Trợ lý Chatbot AI (Chat)"],
+    tags=["5. Trợ lý Chatbot AI (Chat)"],
 )
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:

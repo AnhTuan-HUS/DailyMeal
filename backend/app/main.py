@@ -27,6 +27,11 @@ async def lifespan(_: FastAPI):
                 "ALTER TABLE permission ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"
             )
         )
+        await conn.execute(
+            text(
+                "ALTER TABLE shopping_list_item ADD COLUMN IF NOT EXISTS is_added_to_fridge BOOLEAN NOT NULL DEFAULT FALSE;"
+            )
+        )
 
     try:
         async with AsyncSessionLocal() as db:

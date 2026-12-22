@@ -310,6 +310,7 @@ class ShoppingListItem(Base):
     quantity = Column(Numeric(10, 2), nullable=False)
     unit = Column(String(30), nullable=False)
     is_purchased = Column(Boolean, default=False, nullable=False)
+    is_added_to_fridge = Column(Boolean, default=False, nullable=False)
 
     shopping_list = relationship("ShoppingList", back_populates="items")
     ingredient = relationship("Ingredient", back_populates="in_shopping_lists")

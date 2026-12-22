@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS shopping_list_item (
     quantity DECIMAL(10,2) NOT NULL,
     unit VARCHAR(30) NOT NULL,
     is_purchased BOOLEAN NOT NULL DEFAULT FALSE,
+    is_added_to_fridge BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT pk_shopping_list_item
         PRIMARY KEY (shopping_list_id, ingredient_id),
     CONSTRAINT chk_shopping_list_item_quantity
