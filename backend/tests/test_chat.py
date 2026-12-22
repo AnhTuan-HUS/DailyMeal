@@ -10,8 +10,8 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.main import app
 from app.schemas.chat import ChatMessageItem
-from app.services.chat import llm_client as llm_module
-from app.services.chat import memory_store as memory_module
+from app.chat import llm_client as llm_module
+from app.chat import memory_store as memory_module
 
 
 class FakeRedis:

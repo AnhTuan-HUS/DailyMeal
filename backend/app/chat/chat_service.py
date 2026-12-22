@@ -13,9 +13,9 @@ from app.schemas.chat import (
     ChatMessageResponse,
     ChatSessionHistoryOut,
 )
-from app.services.chat.context_builder import context_builder
-from app.services.chat.llm_client import llm_client
-from app.services.chat.memory_store import memory_store
+from app.chat.context_builder import context_builder
+from app.chat.llm_client import llm_client
+from app.chat.memory_store import memory_store
 
 logger = logging.getLogger(__name__)
 
