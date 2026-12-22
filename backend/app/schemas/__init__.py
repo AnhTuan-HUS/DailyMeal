@@ -36,15 +36,11 @@ from app.schemas.eating_profile import (
     EatingProfileUpdate,
     EatingProfileOut,
 )
-try:
-    from app.schemas.available_ingredient import (
-        AvailableIngredientCreate,
-        AvailableIngredientUpdate,
-        AvailableIngredientOut,
-    )
-except ModuleNotFoundError as exc:
-    if exc.name != "app.schemas.available_ingredient":
-        raise
+from app.schemas.available_ingredient import (
+    AvailableIngredientCreate,
+    AvailableIngredientUpdate,
+    AvailableIngredientOut,
+)
 from app.schemas.shopping_list import (
     ShoppingListCreate,
     ShoppingListUpdate,
