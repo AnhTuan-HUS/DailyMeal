@@ -33,7 +33,8 @@ class Settings(BaseSettings):
     # Google Gemini API & Chatbot Settings
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-2"
+    GEMINI_EMBEDDING_DIM: int = 768
     GEMINI_TIMEOUT_SECONDS: float = 30.0
     CHAT_SESSION_TTL_SECONDS: int = 3600  # 1 giờ
     CHAT_MAX_HISTORY_MESSAGES: int = (

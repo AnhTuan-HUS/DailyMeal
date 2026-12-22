@@ -28,16 +28,25 @@ class GeminiEmbedder:
         self,
         texts: List[str],
         task_type: str = "RETRIEVAL_DOCUMENT",
+        batch_size: int = 50,
     ) -> List[List[float]]:
         if not texts:
             return []
         client = self._get_client()
-        response = await client.aio.models.embed_content(
-            model=settings.GEMINI_EMBEDDING_MODEL,
-            contents=texts,
-            config=types.EmbedContentConfig(task_type=task_type),
+        config = types.EmbedContentConfig(
+            task_type=task_type,
+            output_dimensionality=settings.GEMINI_EMBEDDING_DIM,
         )
-        return [list(emb.values) for emb in response.embeddings]
+        all_vectors: List[List[float]] = []
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start : start + batch_size]
+            response = await client.aio.models.embed_content(
+                model=settings.GEMINI_EMBEDDING_MODEL,
+                contents=batch,
+                config=config,
+            )
+            all_vectors.extend(list(emb.values) for emb in response.embeddings)
+        return all_vectors
 
     async def embed_query(self, query: str) -> List[float]:
         vectors = await self.embed_texts([query], task_type="RETRIEVAL_QUERY")
