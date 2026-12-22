@@ -12,8 +12,7 @@ from app.api.v1.endpoints import (
     dish_types,
     recipes,
     shopping_lists,
-    # recommendations,
-    # available_ingredients,
+    available_ingredients,
 )
 
 api_router = APIRouter()
@@ -61,6 +60,13 @@ api_router.include_router(
     prefix="/shopping-lists",
     tags=["3.2 Danh sách mua sắm (Shopping Lists)"],
 )
+
+api_router.include_router(
+    available_ingredients.router,
+    prefix="/available-ingredients",
+    tags=["3.1 Thực phẩm sẵn có (Available Ingredients)"],
+)
+ 
 
 # Các phân hệ còn lại sẽ lần lượt được đăng ký khi hoàn thiện logic:
 # - auth, users, roles, permissions
