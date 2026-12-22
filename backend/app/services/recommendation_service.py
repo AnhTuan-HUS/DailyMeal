@@ -15,6 +15,7 @@ from app.schemas.recommendation import (
     MealSetComboOut,
     MealSetRecommendationFilter,
     MealSetSelectRequest,
+    MealSetSwapRequest,
 )
 from app.services import recipe_cache_service
 from app.services.nutrition_targets import (
@@ -40,6 +41,8 @@ _NUTRIENT_KEYS = tuple(_NUTRIENT_KEY_MAP.values())
 _TOP_K_COMBOS = 24
 _BUCKET_LIMITS = {"MAIN": 15, "SOUP": 10, "SIDE": 10}
 _BUCKET_BUDGET_SHARE = {"MAIN": 0.65, "SOUP": 0.45, "SIDE": 0.40}
+_RECENT_HISTORY_DAYS = 7
+_RECENT_HISTORY_PENALTY = 20.0
 
 _BASE_UNIT_TO_GRAMS = {
     "g": 1.0,
@@ -474,34 +477,158 @@ def _estimate_recipe_price(recipe: Recipe, person_count: int = 1) -> float:
     return round(_estimate_recipe_price_raw(recipe, person_count), 0)
 
 
+def _build_scaled_entry(
+    entry: Dict[str, Any],
+    available_map: Dict[int, AvailableIngredient],
+    effective_persons: int,
+    unit_conversions: Dict[str, Dict[str, float]],
+) -> Dict[str, Any]:
+    """Scale dinh dưỡng, chi phí và đối chiếu tủ lạnh cho 1 entry công thức từ Redis."""
+    avail_cnt, miss_cnt = _compute_cached_ingredient_diff(
+        entry["ingredients_1p"],
+        available_map,
+        effective_persons,
+        unit_conversions,
+    )
+    nut_1p = entry["nutrition_1p"]
+    return {
+        "recipe_id": entry["recipe_id"],
+        "recipe_name": entry["recipe_name"],
+        "cooking_method_id": entry["cooking_method_id"],
+        "nutrition": {k: nut_1p[k] * effective_persons for k in _NUTRIENT_KEYS},
+        "missing": miss_cnt,
+        "available": avail_cnt,
+        "total_ing": entry["total_ing"],
+        "top_ing_id": entry["top_ing_id"],
+        "price": round(entry["price_1p"] * effective_persons, 0),
+        "time": entry["cooking_time"],
+    }
+
+
+def _score_combo_candidate(
+    m: Dict[str, Any],
+    s: Dict[str, Any],
+    sd: Dict[str, Any],
+    dish_target: Dict[str, Any],
+    is_estimated: bool,
+    recent_ids: Set[int],
+) -> Tuple[float, Dict[str, Any]]:
+    """Chấm điểm chung cho 1 combo 3 món (dinh dưỡng, sẵn có, đa dạng và phạt lặp)."""
+    mr_id, sr_id, sdr_id = m["recipe_id"], s["recipe_id"], sd["recipe_id"]
+    total_time = m["time"] + s["time"] + sd["time"]
+    est_price = m["price"] + s["price"] + sd["price"]
+
+    combo_nut = {
+        k: round(m["nutrition"][k] + s["nutrition"][k] + sd["nutrition"][k], 1)
+        for k in _NUTRIENT_KEYS
+    }
+    nut_score, nut_coverage = score_meal_nutrition(combo_nut, dish_target)
+
+    total_ing = m["total_ing"] + s["total_ing"] + sd["total_ing"]
+    total_available = m["available"] + s["available"] + sd["available"]
+    total_missing = m["missing"] + s["missing"] + sd["missing"]
+    avail_score = 100.0 * total_available / max(1, total_ing)
+
+    diversity_penalty = 0.0
+    if (
+        m["cooking_method_id"] is not None
+        and m["cooking_method_id"] == sd["cooking_method_id"]
+    ):
+        diversity_penalty += 10.0
+    if m["top_ing_id"] is not None and m["top_ing_id"] in (
+        s["top_ing_id"],
+        sd["top_ing_id"],
+    ):
+        diversity_penalty += 12.0
+
+    repeat_count = sum(1 for rid in (mr_id, sr_id, sdr_id) if rid in recent_ids)
+    repeat_penalty = repeat_count * _RECENT_HISTORY_PENALTY
+
+    total_score = round(
+        max(0.0, 0.65 * nut_score + 0.35 * avail_score - diversity_penalty - repeat_penalty),
+        2,
+    )
+    tag = "Cân bằng & Đủ chất" if nut_score >= 70 else "Đa dạng khẩu vị"
+    tag_color = "#4CAF50" if nut_score >= 70 else "#2196F3"
+
+    return total_score, {
+        "combo_id": f"combo_{mr_id}_{sr_id}_{sdr_id}",
+        "title": f"Mâm cơm {m['recipe_name']}",
+        "tag": tag,
+        "tag_color": tag_color,
+        "total_cook_time_minutes": total_time,
+        "estimated_price": est_price,
+        "nutrition_summary": combo_nut,
+        "nutrition_target": dish_target,
+        "nutrition_score": nut_score,
+        "nutrition_coverage": nut_coverage,
+        "is_estimated": is_estimated,
+        "mr_id": mr_id,
+        "sr_id": sr_id,
+        "sdr_id": sdr_id,
+        "missing_ingredients_count": total_missing,
+    }
+
+
 async def recommend_dishes(
     db: AsyncSession,
     user_id: int,
     payload: DishRecommendationFilter,
 ) -> List[DishRecommendationOut]:
-    """Gợi ý món ăn lẻ theo hồ sơ ăn uống, nguyên liệu sẵn có và bộ lọc."""
+    """Gợi ý món ăn lẻ theo hồ sơ ăn uống, nguyên liệu sẵn có và bộ lọc từ chỉ mục Redis."""
     profiles = await recommendation_repo.get_eating_profiles(
         db, user_id=user_id, profile_ids=payload.profile_ids
     )
     profile_ctx = _extract_profile_context(profiles)
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
-
-    candidates = await recommendation_repo.get_candidate_recipes(
-        db,
-        excluded_ingredient_ids=profile_ctx["hard_excluded_ids"],
-        dish_type_id=payload.dish_type_id,
-        max_cook_time=payload.max_cook_time,
-        exclude_recipe_ids=payload.exclude_recipe_ids,
+    recent_ids = await recommendation_repo.get_recent_cooked_recipe_ids(
+        db, user_id=user_id, days=_RECENT_HISTORY_DAYS
     )
 
-    entries: List[Tuple[Recipe, int, int, List[RecipeIngredientOut]]] = []
-    for recipe in candidates:
-        avail_cnt, miss_cnt, miss_list = _compute_ingredient_diff(recipe, available_map)
+    index_data = await recipe_cache_service.get_recipe_index(db)
+    indexed_recipes = index_data.get("recipes", [])
+    unit_conversions = index_data.get("unit_conversions", {})
+
+    excluded_ing_ids = profile_ctx["hard_excluded_ids"]
+    excluded_recipe_ids = set(payload.exclude_recipe_ids or [])
+
+    entries: List[Dict[str, Any]] = []
+    for entry in indexed_recipes:
+        rid = entry["recipe_id"]
+        if rid in excluded_recipe_ids:
+            continue
+        if payload.dish_type_id is not None and entry["dish_type_id"] != payload.dish_type_id:
+            continue
+        if payload.max_cook_time is not None and entry["cooking_time"] > payload.max_cook_time:
+            continue
+        if excluded_ing_ids and any(iid in excluded_ing_ids for iid in entry["ingredient_ids"]):
+            continue
+
+        # Truyền `entry["servings"]` để khớp chính xác `scale=1.0` gốc vì `ingredients_1p` đã chia theo servings.
+        avail_cnt, miss_cnt = _compute_cached_ingredient_diff(
+            entry["ingredients_1p"],
+            available_map,
+            entry["servings"],
+            unit_conversions,
+        )
         if payload.use_available_only and miss_cnt > 0:
             continue
-        entries.append((recipe, avail_cnt, miss_cnt, miss_list))
 
-    multi_ing = [e for e in entries if len(e[0].recipe_ingredients) >= 2]
+        entries.append(
+            {
+                "recipe_id": rid,
+                "available": avail_cnt,
+                "missing": miss_cnt,
+                "total_ing": entry["total_ing"],
+            }
+        )
+
+    if recent_ids:
+        fresh = [e for e in entries if e["recipe_id"] not in recent_ids]
+        if len(fresh) >= payload.limit:
+            entries = fresh
+
+    multi_ing = [e for e in entries if e["total_ing"] >= 2]
     pool = multi_ing if len(multi_ing) >= payload.limit else entries
 
     if len(pool) <= payload.limit:
@@ -509,9 +636,9 @@ async def recommend_dishes(
     elif available_map:
         pool.sort(
             key=lambda e: (
-                -e[1] / max(1, len(e[0].recipe_ingredients)),
-                e[2],
-                -e[1],
+                -e["available"] / max(1, e["total_ing"]),
+                e["missing"],
+                -e["available"],
             )
         )
         top_n = max(1, payload.limit // 2)
@@ -523,15 +650,30 @@ async def recommend_dishes(
     else:
         chosen = random.sample(pool, payload.limit)
 
-    return [
-        DishRecommendationOut(
-            recipe=map_recipe_to_out(recipe),
-            missing_ingredients_count=miss_cnt,
-            available_ingredients_count=avail_cnt,
-            missing_ingredients=miss_list,
+    winning_ids = [e["recipe_id"] for e in chosen]
+    recipes_map = await recommendation_repo.get_recipes_by_ids(db, winning_ids)
+
+    results: List[DishRecommendationOut] = []
+    cache_stale = False
+    for e in chosen:
+        recipe = recipes_map.get(e["recipe_id"])
+        if recipe is None:
+            cache_stale = True
+            continue
+        avail_cnt, miss_cnt, miss_list = _compute_ingredient_diff(recipe, available_map)
+        results.append(
+            DishRecommendationOut(
+                recipe=map_recipe_to_out(recipe),
+                missing_ingredients_count=miss_cnt,
+                available_ingredients_count=avail_cnt,
+                missing_ingredients=miss_list,
+            )
         )
-        for recipe, avail_cnt, miss_cnt, miss_list in chosen
-    ]
+
+    if cache_stale:
+        await recipe_cache_service.invalidate_recipe_index()
+
+    return results
 
 
 async def select_dish(
@@ -539,7 +681,7 @@ async def select_dish(
     user_id: int,
     payload: DishSelectRequest,
 ) -> DishSelectResponse:
-    """Chốt món ăn đã chọn và tự động thêm nguyên liệu còn thiếu vào danh sách mua sắm."""
+    """Chốt món ăn đã chọn, thêm đồ thiếu vào danh sách mua sắm và ghi lịch sử trong 1 transaction."""
     recipes_map = await recommendation_repo.get_recipes_by_ids(db, [payload.recipe_id])
     recipe = recipes_map.get(payload.recipe_id)
     if recipe is None:
@@ -565,7 +707,17 @@ async def select_dish(
             shopping_list_id=payload.shopping_list_id,
             items=items_to_add,
             default_list_name=f"Mua sắm cho món {recipe.recipe_name}",
+            commit=False,
         )
+
+    await recommendation_repo.create_meal_history(
+        db,
+        user_id=user_id,
+        meal_name=recipe.recipe_name,
+        recipe_ids=[recipe.recipe_id],
+        commit=False,
+    )
+    await db.commit()
 
     return DishSelectResponse(
         recipe_id=recipe.recipe_id,
@@ -586,6 +738,9 @@ async def recommend_meal_sets(
     )
     profile_ctx = _extract_profile_context(profiles)
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
+    recent_ids = await recommendation_repo.get_recent_cooked_recipe_ids(
+        db, user_id=user_id, days=_RECENT_HISTORY_DAYS
+    )
 
     index_data = await recipe_cache_service.get_recipe_index(db)
     indexed_recipes = index_data.get("recipes", [])
@@ -613,37 +768,15 @@ async def recommend_meal_sets(
     for entry in indexed_recipes:
         if excluded_ing_ids and any(iid in excluded_ing_ids for iid in entry["ingredient_ids"]):
             continue
-        cooking_time = entry["cooking_time"]
-        if payload.max_cook_time is not None and cooking_time > payload.max_cook_time:
+        if payload.max_cook_time is not None and entry["cooking_time"] > payload.max_cook_time:
             continue
-
-        avail_cnt, miss_cnt = _compute_cached_ingredient_diff(
-            entry["ingredients_1p"],
-            available_map,
-            effective_persons,
-            unit_conversions,
-        )
-        nut_1p = entry["nutrition_1p"]
-        nutrition = {k: nut_1p[k] * effective_persons for k in _NUTRIENT_KEYS}
-        price = round(entry["price_1p"] * effective_persons, 0)
 
         role = entry["role"]
         if role not in buckets:
             continue
 
         buckets[role].append(
-            {
-                "recipe_id": entry["recipe_id"],
-                "recipe_name": entry["recipe_name"],
-                "cooking_method_id": entry["cooking_method_id"],
-                "nutrition": nutrition,
-                "missing": miss_cnt,
-                "available": avail_cnt,
-                "total_ing": entry["total_ing"],
-                "top_ing_id": entry["top_ing_id"],
-                "price": price,
-                "time": cooking_time,
-            }
+            _build_scaled_entry(entry, available_map, effective_persons, unit_conversions)
         )
 
     if not buckets["MAIN"] or not buckets["SOUP"] or not buckets["SIDE"]:
@@ -651,8 +784,13 @@ async def recommend_meal_sets(
 
     has_available = bool(available_map)
     for role, limit in _BUCKET_LIMITS.items():
+        role_candidates = buckets[role]
+        if recent_ids:
+            fresh = [c for c in role_candidates if c["recipe_id"] not in recent_ids]
+            if len(fresh) >= 3:
+                role_candidates = fresh
         buckets[role] = _select_bucket_candidates(
-            buckets[role],
+            role_candidates,
             limit,
             has_available=has_available,
             budget=payload.budget,
@@ -685,57 +823,8 @@ async def recommend_meal_sets(
                 if payload.budget is not None and est_price > payload.budget:
                     continue
 
-                combo_nut = {
-                    k: round(m["nutrition"][k] + s["nutrition"][k] + sd["nutrition"][k], 1)
-                    for k in _NUTRIENT_KEYS
-                }
-                nut_score, nut_coverage = score_meal_nutrition(combo_nut, dish_target)
-
-                total_ing = m["total_ing"] + s["total_ing"] + sd["total_ing"]
-                total_available = m["available"] + s["available"] + sd["available"]
-                total_missing = m["missing"] + s["missing"] + sd["missing"]
-                avail_score = 100.0 * total_available / max(1, total_ing)
-
-                diversity_penalty = 0.0
-                if (
-                    m["cooking_method_id"] is not None
-                    and m["cooking_method_id"] == sd["cooking_method_id"]
-                ):
-                    diversity_penalty += 10.0
-                if m["top_ing_id"] is not None and m["top_ing_id"] in (
-                    s["top_ing_id"],
-                    sd["top_ing_id"],
-                ):
-                    diversity_penalty += 12.0
-
-                total_score = round(
-                    max(0.0, 0.65 * nut_score + 0.35 * avail_score - diversity_penalty),
-                    2,
-                )
-                tag = "Cân bằng & Đủ chất" if nut_score >= 70 else "Đa dạng khẩu vị"
-                tag_color = "#4CAF50" if nut_score >= 70 else "#2196F3"
-
                 scored_combos.append(
-                    (
-                        total_score,
-                        {
-                            "combo_id": combo_id,
-                            "title": f"Mâm cơm {m['recipe_name']}",
-                            "tag": tag,
-                            "tag_color": tag_color,
-                            "total_cook_time_minutes": total_time,
-                            "estimated_price": est_price,
-                            "nutrition_summary": combo_nut,
-                            "nutrition_target": dish_target,
-                            "nutrition_score": nut_score,
-                            "nutrition_coverage": nut_coverage,
-                            "is_estimated": is_estimated,
-                            "mr_id": mr_id,
-                            "sr_id": sr_id,
-                            "sdr_id": sdr_id,
-                            "missing_ingredients_count": total_missing,
-                        },
-                    )
+                    _score_combo_candidate(m, s, sd, dish_target, is_estimated, recent_ids)
                 )
 
     if not scored_combos:
@@ -786,6 +875,138 @@ async def recommend_meal_sets(
     return results
 
 
+async def swap_meal_set_dish(
+    db: AsyncSession,
+    user_id: int,
+    payload: MealSetSwapRequest,
+) -> MealSetComboOut:
+    """Đổi 1 món (`MAIN`/`SOUP`/`SIDE`) trong mâm cơm nhưng giữ nguyên 2 món còn lại."""
+    profiles = await recommendation_repo.get_eating_profiles(
+        db, user_id=user_id, profile_ids=payload.profile_ids
+    )
+    profile_ctx = _extract_profile_context(profiles)
+    available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
+    recent_ids = await recommendation_repo.get_recent_cooked_recipe_ids(
+        db, user_id=user_id, days=_RECENT_HISTORY_DAYS
+    )
+
+    index_data = await recipe_cache_service.get_recipe_index(db)
+    indexed_recipes = index_data.get("recipes", [])
+    unit_conversions = dict(index_data.get("unit_conversions", {}))
+    by_id = {entry["recipe_id"]: entry for entry in indexed_recipes}
+
+    effective_persons = (
+        len(profile_ctx["member_inputs"])
+        if (payload.profile_ids and profile_ctx["member_inputs"])
+        else payload.person_count
+    )
+
+    kept_ids = {
+        "MAIN": payload.main_dish_id,
+        "SOUP": payload.soup_dish_id,
+        "SIDE": payload.side_dish_id,
+    }
+    needed_kept = [rid for role, rid in kept_ids.items() if role != payload.slot]
+    missing_from_cache = [rid for rid in needed_kept if rid not in by_id]
+    if missing_from_cache:
+        fallback_map = await recommendation_repo.get_recipes_by_ids(db, missing_from_cache)
+        still_missing = [rid for rid in missing_from_cache if rid not in fallback_map]
+        if still_missing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy công thức với ID: {still_missing}",
+            )
+        rebuilt = recipe_cache_service.build_recipe_index_from_recipes(list(fallback_map.values()))
+        for entry in rebuilt["recipes"]:
+            by_id[entry["recipe_id"]] = entry
+        for ing_key, conv_map in rebuilt["unit_conversions"].items():
+            unit_conversions.setdefault(ing_key, {}).update(conv_map)
+
+    meal_share = MEAL_SHARE_MAP.get(payload.meal_type, 0.35)
+    meal_target = calculate_meal_target(
+        profile_ctx["member_inputs"],
+        person_count=effective_persons,
+        meal_share=meal_share,
+    )
+    dish_target = subtract_rice_from_target(meal_target, effective_persons)
+    is_estimated = bool(meal_target["is_estimated"] or profile_ctx["has_incomplete_profile"])
+
+    kept_scaled = {
+        role: _build_scaled_entry(by_id[rid], available_map, effective_persons, unit_conversions)
+        for role, rid in kept_ids.items()
+        if role != payload.slot
+    }
+
+    excluded_ing_ids = profile_ctx["hard_excluded_ids"]
+    excluded_recipe_ids = {
+        payload.main_dish_id,
+        payload.soup_dish_id,
+        payload.side_dish_id,
+    } | set(payload.exclude_recipe_ids or [])
+
+    scored_combos: List[Tuple[float, Dict[str, Any]]] = []
+    for entry in indexed_recipes:
+        if entry["role"] != payload.slot:
+            continue
+        if entry["recipe_id"] in excluded_recipe_ids:
+            continue
+        if excluded_ing_ids and any(iid in excluded_ing_ids for iid in entry["ingredient_ids"]):
+            continue
+
+        cand = _build_scaled_entry(entry, available_map, effective_persons, unit_conversions)
+        combo_parts = dict(kept_scaled)
+        combo_parts[payload.slot] = cand
+        m, s, sd = combo_parts["MAIN"], combo_parts["SOUP"], combo_parts["SIDE"]
+
+        if payload.max_cook_time is not None and (m["time"] + s["time"] + sd["time"]) > payload.max_cook_time:
+            continue
+        if payload.budget is not None and (m["price"] + s["price"] + sd["price"]) > payload.budget:
+            continue
+
+        scored_combos.append(
+            _score_combo_candidate(m, s, sd, dish_target, is_estimated, recent_ids)
+        )
+
+    if not scored_combos:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy món thay thế phù hợp với bộ lọc hiện tại",
+        )
+
+    scored_combos.sort(key=lambda pair: pair[0], reverse=True)
+    chosen = _weighted_sample_without_replacement(scored_combos[:5], 1)[0]
+
+    winning_ids = {chosen["mr_id"], chosen["sr_id"], chosen["sdr_id"]}
+    recipes_map = await recommendation_repo.get_recipes_by_ids(db, winning_ids)
+    mr = recipes_map.get(chosen["mr_id"])
+    sr = recipes_map.get(chosen["sr_id"])
+    sdr = recipes_map.get(chosen["sdr_id"])
+    if mr is None or sr is None or sdr is None:
+        await recipe_cache_service.invalidate_recipe_index()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dữ liệu món ăn vừa thay đổi, vui lòng thử đổi món lại",
+        )
+
+    return MealSetComboOut(
+        combo_id=chosen["combo_id"],
+        title=chosen["title"],
+        tag=chosen["tag"],
+        tag_color=chosen["tag_color"],
+        total_cook_time_minutes=chosen["total_cook_time_minutes"],
+        estimated_price=chosen["estimated_price"],
+        nutrition_summary=chosen["nutrition_summary"],
+        nutrition_target=chosen["nutrition_target"],
+        nutrition_score=chosen["nutrition_score"],
+        nutrition_coverage=chosen["nutrition_coverage"],
+        is_estimated=chosen["is_estimated"],
+        main_dish=map_recipe_to_out(mr),
+        soup_dish=map_recipe_to_out(sr),
+        side_dish=map_recipe_to_out(sdr),
+        missing_ingredients_count=chosen["missing_ingredients_count"],
+    )
+
+
 async def get_or_select_meal_set_details(
     db: AsyncSession,
     user_id: int,
@@ -806,7 +1027,6 @@ async def get_or_select_meal_set_details(
     soup = recipes_map[payload.soup_dish_id]
     side = recipes_map[payload.side_dish_id]
 
-    scale = payload.person_count / 4.0
     available_map = await recommendation_repo.get_available_ingredient_map(db, user_id=user_id)
 
     ing_convs_map: Dict[int, Optional[List]] = {}
@@ -851,7 +1071,17 @@ async def get_or_select_meal_set_details(
             shopping_list_id=payload.shopping_list_id,
             items=items_to_add,
             default_list_name=f"Mua sắm mâm cơm {main.recipe_name}",
+            commit=False,
         )
+
+    await recommendation_repo.create_meal_history(
+        db,
+        user_id=user_id,
+        meal_name=f"Mâm cơm {main.recipe_name}",
+        recipe_ids=[main.recipe_id, soup.recipe_id, side.recipe_id],
+        commit=False,
+    )
+    await db.commit()
 
     total_time = main.cooking_time + soup.cooking_time + side.cooking_time
     est_price = (

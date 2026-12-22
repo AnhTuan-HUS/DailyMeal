@@ -93,3 +93,19 @@ class MealSetSelectRequest(BaseModel):
     person_count: int = Field(default=4, ge=1, le=20)
     auto_add_to_shopping_list: bool = Field(default=True, description="Tự động gom nguyên liệu thiếu vào danh sách mua sắm")
     shopping_list_id: Optional[int] = None
+
+
+class MealSetSwapRequest(BaseModel):
+    slot: Literal["MAIN", "SOUP", "SIDE"]
+    main_dish_id: int = Field(..., gt=0)
+    soup_dish_id: int = Field(..., gt=0)
+    side_dish_id: int = Field(..., gt=0)
+    person_count: int = Field(default=4, ge=1, le=20)
+    profile_ids: Optional[List[int]] = None
+    budget: Optional[float] = Field(default=None, ge=0)
+    max_cook_time: Optional[int] = Field(default=None, ge=10)
+    meal_type: Literal["BREAKFAST", "LUNCH", "DINNER", "FULL_DAY"] = "DINNER"
+    exclude_recipe_ids: Optional[List[int]] = Field(
+        default=None,
+        description="Các món đã từ chối/đổi trước đó trong phiên",
+    )

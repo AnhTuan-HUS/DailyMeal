@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +9,8 @@ from app.models import (
     EatingProfile,
     Ingredient,
     IngredientNutrient,
+    MealHistory,
+    MealHistoryRecipe,
     Recipe,
     RecipeIngredient,
     ShoppingList,
@@ -136,6 +138,7 @@ async def upsert_shopping_list_items(
     shopping_list_id: Optional[int],
     items: List[Tuple[int, float, str]],
     default_list_name: Optional[str] = None,
+    commit: bool = True,
 ) -> Tuple[int, int]:
     """
     Thêm hoặc cộng dồn các nguyên liệu còn thiếu `(ingredient_id, quantity, unit)`
@@ -158,7 +161,10 @@ async def upsert_shopping_list_items(
         await db.flush()
 
     if not items:
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
         return target_list.shopping_list_id, 0
 
     existing_stmt = select(ShoppingListItem).where(
@@ -175,8 +181,15 @@ async def upsert_shopping_list_items(
             continue
         if ingredient_id in existing_map:
             existing_item = existing_map[ingredient_id]
-            existing_item.quantity = float(existing_item.quantity) + float(qty)
-            existing_item.is_purchased = False
+            if getattr(existing_item, "is_added_to_fridge", False):
+                # Phần cũ đã mua và đã đồng bộ vào tủ lạnh: ghi đè lượt mua mới để tránh cộng đúp.
+                existing_item.quantity = qty
+                existing_item.unit = unit
+                existing_item.is_purchased = False
+                existing_item.is_added_to_fridge = False
+            else:
+                existing_item.quantity = float(existing_item.quantity) + float(qty)
+                existing_item.is_purchased = False
         else:
             new_item = ShoppingListItem(
                 shopping_list_id=target_list.shopping_list_id,
@@ -184,10 +197,59 @@ async def upsert_shopping_list_items(
                 quantity=qty,
                 unit=unit,
                 is_purchased=False,
+                is_added_to_fridge=False,
             )
             db.add(new_item)
             existing_map[ingredient_id] = new_item
         count += 1
 
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     return target_list.shopping_list_id, count
+
+
+async def create_meal_history(
+    db: AsyncSession,
+    user_id: int,
+    meal_name: str,
+    recipe_ids: Iterable[int],
+    commit: bool = True,
+) -> MealHistory:
+    """Lưu lịch sử bữa ăn đã chốt kèm các món ăn trong `meal_history_recipe`."""
+    history = MealHistory(
+        meal_name=meal_name[:200],
+        user_id=user_id,
+        cooked_at=datetime.utcnow(),
+    )
+    db.add(history)
+    await db.flush()
+
+    for rid in dict.fromkeys(int(r) for r in recipe_ids):
+        db.add(MealHistoryRecipe(history_id=history.history_id, recipe_id=rid))
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    return history
+
+
+async def get_recent_cooked_recipe_ids(
+    db: AsyncSession,
+    user_id: int,
+    days: int = 7,
+) -> Set[int]:
+    """Lấy tập `recipe_id` người dùng đã chốt nấu trong `days` ngày gần nhất."""
+    cutoff = datetime.utcnow() - timedelta(days=days)
+    stmt = (
+        select(MealHistoryRecipe.recipe_id)
+        .join(MealHistory, MealHistory.history_id == MealHistoryRecipe.history_id)
+        .where(
+            MealHistory.user_id == user_id,
+            MealHistory.cooked_at >= cutoff,
+        )
+    )
+    result = await db.execute(stmt)
+    return set(result.scalars().all())

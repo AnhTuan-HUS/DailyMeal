@@ -13,6 +13,7 @@ from app.schemas.recommendation import (
     MealSetComboOut,
     MealSetRecommendationFilter,
     MealSetSelectRequest,
+    MealSetSwapRequest,
 )
 from app.services import recommendation_service, user_service
 
@@ -110,5 +111,27 @@ async def get_or_select_meal_set_details(
     return ResponseEnvelope(
         success=True,
         message="Lấy chi tiết và chốt mâm cơm thành công",
+        data=data,
+    )
+
+
+@router.post(
+    "/meal-sets/swap",
+    response_model=ResponseEnvelope[MealSetComboOut],
+    summary="Đổi 1 món trong mâm cơm",
+    description="Thay thế riêng 1 món (MAIN/SOUP/SIDE) và giữ nguyên 2 món còn lại trong mâm",
+)
+async def swap_meal_set_dish(
+    payload: MealSetSwapRequest,
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    current_user = await user_service.get_current_user(db, token=credentials.credentials)
+    data = await recommendation_service.swap_meal_set_dish(
+        db, user_id=current_user.user_id, payload=payload
+    )
+    return ResponseEnvelope(
+        success=True,
+        message="Đổi món trong mâm cơm thành công",
         data=data,
     )

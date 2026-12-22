@@ -182,7 +182,7 @@ class MealHistory(Base):
 
     history_id = Column(Integer, primary_key=True, index=True)
     meal_name = Column(String(200), nullable=False)
-    cooked_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    cooked_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
 
     user = relationship("User", back_populates="meal_histories")
