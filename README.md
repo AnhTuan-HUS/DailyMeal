@@ -1,6 +1,3 @@
-<div align="center">
-
-<img src="frontend/public/dailymeal-logo.png" alt="DailyMeal Logo" width="96" />
 
 # DailyMeal
 
@@ -13,7 +10,7 @@
 [![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-8E75C2?style=flat-square&logo=google-gemini&logoColor=white)](https://ai.google.dev/)
 [![Docker](https://img.shields.io/badge/Deploy-Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 
-</div>
+
 
 ---
 
