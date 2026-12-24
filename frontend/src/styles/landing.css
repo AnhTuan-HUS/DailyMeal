@@ -1,0 +1,1474 @@
+/* ============================================================
+   DailyMeal — Landing Page Styles (Organic Botanical Sage & Ivory)
+   Bố cục biên tập tinh gọn, tự đồng bộ tỷ lệ theo khung nhìn (--ui-zoom)
+   ============================================================ */
+
+.lp-root {
+  /* Biến chiều cao header (đủ thoáng cho cụm logo lớn) và chiều cao khung nhìn thực sau khi bù trừ CSS zoom */
+  --lp-header-h: 84px;
+  --lp-viewport-h: calc(100vh / var(--ui-zoom, 1));
+  min-height: var(--lp-viewport-h);
+  background: var(--cream);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+/* Ưu tiên đơn vị dvh trên trình duyệt hỗ trợ để tránh sai lệch thanh địa chỉ */
+@supports (height: 100dvh) {
+  .lp-root {
+    --lp-viewport-h: calc(100dvh / var(--ui-zoom, 1));
+  }
+}
+
+.lp-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+/* ---- Focus Accessibility ---- */
+.lp-root :is(a, button, input):focus-visible {
+  outline: 2.5px solid var(--wine);
+  outline-offset: 2px;
+}
+
+/* ---- Shared Section Header ---- */
+.lp-section {
+  padding: 84px 0;
+  /* Bù trừ chiều cao header cố định khi cuộn theo neo (#features, #faq...) */
+  scroll-margin-top: var(--lp-header-h);
+}
+
+.lp-section-tint {
+  background: #e9f0e4;
+  border-top: 1px solid #dce6d6;
+  border-bottom: 1px solid #dce6d6;
+}
+
+.lp-section-head {
+  text-align: center;
+  max-width: 700px;
+  margin: 0 auto 48px;
+}
+
+.lp-section-head h2,
+.lp-h2 {
+  font-family: var(--font-sans);
+  font-size: clamp(28px, 3.2vw, 38px);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.lp-section-head p,
+.lp-lead {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.65;
+  margin-top: 12px;
+}
+
+/* ---- Shared Buttons ---- */
+.lp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--wine);
+  background: var(--wine);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+  box-shadow: 0 4px 14px rgba(46, 125, 82, 0.18);
+}
+.lp-btn-primary:hover {
+  background: var(--wine2);
+  border-color: var(--wine2);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(35, 99, 65, 0.24);
+}
+
+.lp-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 1.5px solid #d5dfd8;
+  background: #ffffff;
+  color: var(--wine);
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+.lp-btn-outline:hover {
+  background: #ebf6ef;
+  border-color: var(--wine);
+  transform: translateY(-1px);
+}
+
+.lp-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.lp-btn-ghost:hover {
+  background: #ebf6ef;
+  color: var(--wine);
+}
+
+/* ============================================================
+   1. Sticky Header
+   ============================================================ */
+.lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(242, 244, 236, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(214, 224, 209, 0.9);
+}
+
+.lp-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: var(--lp-header-h);
+}
+
+.lp-brand {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  border-radius: 12px;
+  text-align: left;
+  transition: transform 0.16s ease;
+}
+.lp-brand:hover {
+  transform: translateY(-1px);
+}
+
+.lp-nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.lp-nav a {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111814;
+  transition: color 0.18s ease;
+  padding: 6px 2px;
+}
+.lp-nav a:hover {
+  color: var(--wine);
+}
+
+.lp-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lp-header-actions .lp-btn-primary {
+  padding: 9px 18px;
+  font-size: 13.5px;
+}
+
+.lp-menu-toggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid #d9e6dc;
+  background: #ffffff;
+  color: var(--ink);
+  place-items: center;
+}
+
+.lp-mobile-drawer {
+  display: none;
+  border-top: 1px solid #e6eae3;
+  background: #ffffff;
+  padding: 16px 24px 20px;
+}
+.lp-mobile-drawer.is-open {
+  display: block;
+}
+.lp-mobile-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.lp-mobile-links a {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.lp-mobile-links a:hover {
+  background: #f4f6f2;
+  color: var(--wine);
+}
+.lp-mobile-auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ============================================================
+   2. Hero Section (Full-Bleed Editorial Banner + 5-Slide Carousel)
+   Lấp đầy gọn gàng khung nhìn đầu tiên (above-the-fold) để section
+   "Vì sao nên chọn DailyMeal?" nằm trọn phía dưới, không bị lòi mép.
+   ============================================================ */
+.lp-hero {
+  min-height: min(calc(var(--lp-viewport-h) - var(--lp-header-h)), 860px);
+  padding: 24px 0 32px;
+  display: flex;
+  align-items: center;
+  background: var(--cream);
+}
+
+.lp-hero-banner {
+  position: relative;
+  /* Tự giãn theo chiều cao màn hình thực tế, giới hạn trong [500px, 680px] để ảnh không méo */
+  min-height: clamp(500px, calc(var(--lp-viewport-h) - var(--lp-header-h) - 56px), 680px);
+  border-radius: 28px;
+  overflow: hidden;
+  background: #262825;
+  border: 1px solid rgba(28, 38, 32, 0.1);
+  box-shadow: 0 22px 54px rgba(24, 34, 28, 0.14);
+  display: flex;
+  align-items: center;
+  padding: clamp(48px, calc(var(--lp-viewport-h) * 0.075), 72px) 64px;
+  isolation: isolate;
+}
+
+.lp-hero-slides {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.lp-hero-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(1.06) contrast(1.02);
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.lp-hero-slide.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lp-hero-scrim {
+  position: absolute;
+  inset: 0;
+  /* Lớp phủ tối tăng dần về phía trái bảo đảm độ tương phản chữ >= 4.5:1 mà vẫn giữ món ăn sắc nét */
+  background: linear-gradient(
+    90deg,
+    rgba(24, 24, 22, 0.74) 0%,
+    rgba(24, 24, 22, 0.48) 38%,
+    rgba(24, 24, 22, 0.15) 58%,
+    rgba(24, 24, 22, 0) 70%
+  );
+}
+
+.lp-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 600px;
+}
+
+.lp-hero-h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(42px, 5vw, 62px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(10, 16, 12, 0.3);
+}
+
+.lp-hero-subhead {
+  font-size: clamp(20px, 2.3vw, 27px);
+  font-weight: 700;
+  color: #ccf4de;
+  margin-top: 12px;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 10px rgba(12, 28, 19, 0.32);
+}
+
+.lp-hero-desc {
+  font-size: 16.5px;
+  line-height: 1.68;
+  color: rgba(247, 252, 249, 0.94);
+  max-width: 530px;
+  margin-top: 18px;
+  text-shadow: 0 1px 6px rgba(12, 28, 19, 0.34);
+}
+
+.lp-hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 32px;
+}
+
+.lp-hero-btn-primary {
+  padding: 13.5px 26px;
+  font-size: 15px;
+  box-shadow: 0 8px 24px rgba(12, 26, 18, 0.34);
+}
+
+.lp-hero-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13.5px 24px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.lp-hero-btn-outline:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.lp-hero-banner :is(a, button):focus-visible {
+  outline: 2.5px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.lp-hero-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 34px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.lp-trust-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(246, 251, 248, 0.95);
+  text-shadow: 0 1px 6px rgba(12, 28, 19, 0.36);
+}
+
+.lp-trust-item svg {
+  color: #8ae8b2;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 3px rgba(12, 28, 19, 0.3));
+}
+
+.lp-hero-dots {
+  position: absolute;
+  right: 28px;
+  bottom: 26px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(24, 24, 22, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.lp-hero-dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.52);
+  transition: width 0.26s ease, background 0.2s ease, opacity 0.2s ease;
+}
+
+.lp-hero-dot::before {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
+
+.lp-hero-dot:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.lp-hero-dot.is-active {
+  width: 26px;
+  background: #ffffff;
+}
+
+/* ============================================================
+   3. Value Highlights (4 Cards + Biểu tượng SVG thiết kế riêng)
+   ============================================================ */
+.lp-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.lp-highlight-card {
+  background: #ffffff;
+  border: 1px solid #e4ebe0;
+  border-radius: 22px;
+  padding: 30px 24px 28px;
+  text-align: center;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.lp-highlight-card:hover {
+  transform: translateY(-3px);
+  border-color: #c1d9c9;
+  box-shadow: var(--shadow-hover);
+}
+
+/* Ô bo vuông tối giản đơn sắc xanh DailyMeal đồng bộ phong cách toàn trang */
+.lp-highlight-emblem {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  border-radius: 18px;
+  background: #e9f5ed;
+  border: 1px solid #d5eadc;
+  color: var(--wine);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.lp-highlight-card:hover .lp-highlight-emblem {
+  transform: scale(1.04);
+  background: #dff0e5;
+  border-color: #bfdcca;
+}
+
+.lp-icon-badge {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  border-radius: 14px;
+  background: #ebf6ef;
+  color: var(--wine);
+  display: grid;
+  place-items: center;
+}
+
+.lp-highlight-card h3 {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.lp-highlight-card p {
+  font-size: 13.8px;
+  color: var(--muted);
+  line-height: 1.62;
+  margin-top: 10px;
+}
+
+/* ============================================================
+   4. Target Audience (Split + 3 Full-Bleed Lifestyle Photo Cards)
+   ============================================================ */
+.lp-audience-grid {
+  display: grid;
+  /* Căn đỉnh trùng hàng (align-items: start) để tiêu đề song song mép trên ảnh và nút CTA nằm ngay dưới đường mép dưới ảnh */
+  grid-template-columns: minmax(0, 0.74fr) minmax(0, 1.26fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.lp-audience-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.lp-audience-copy .lp-h2 {
+  font-size: clamp(26px, 2.9vw, 36px);
+  line-height: 1.22;
+}
+
+/* Danh sách phụ đề thoáng không khung bao ngoài, đồng bộ kích thước logo 54×54 và căn giữa song song với chữ */
+.lp-audience-highlights {
+  list-style: none;
+  padding: 0;
+  margin: 22px 0 28px;
+  width: 100%;
+  display: grid;
+  gap: 18px;
+}
+
+.lp-audience-highlights li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.lp-audience-hl-ico {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  background: #f5fbf7;
+  border: 1px solid #cce3d4;
+  color: var(--wine);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.lp-audience-hl-text {
+  min-width: 0;
+}
+
+.lp-audience-hl-text strong {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.lp-audience-hl-text span {
+  display: block;
+  font-size: 13.8px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* Lưới 3 ảnh tỷ lệ chân dung gọn 3:4.15 cân đối với cột nội dung bên trái */
+.lp-audience-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.lp-audience-card {
+  margin: 0;
+  position: relative;
+  aspect-ratio: 3 / 4.15;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #dde7db;
+  border: 1px solid rgba(46, 125, 82, 0.14);
+  box-shadow: 0 10px 26px rgba(28, 38, 32, 0.08);
+  transition: transform 0.24s ease, box-shadow 0.24s ease;
+}
+
+.lp-audience-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 32px rgba(28, 38, 32, 0.12);
+}
+
+.lp-audience-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  transition: transform 0.35s ease;
+}
+
+.lp-audience-card:hover img {
+  transform: scale(1.035);
+}
+
+/* ============================================================
+   5. 4-Step Process
+   ============================================================ */
+.lp-steps-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.lp-step-card {
+  background: #ffffff;
+  border: 1px solid #e6eae3;
+  border-radius: 22px;
+  padding: 28px 20px;
+  text-align: center;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.lp-step-card:hover {
+  transform: translateY(-2px);
+  border-color: #c5dacb;
+  box-shadow: var(--shadow-hover);
+}
+
+.lp-step-ico {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: #e9f5ed;
+  border: 1px solid #d5eadc;
+  color: var(--wine);
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.lp-step-card:hover .lp-step-ico {
+  transform: scale(1.04);
+  background: #dff0e5;
+  border-color: #bfdcca;
+}
+
+.lp-step-num {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--wine);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-step-card h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.lp-step-card p {
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 8px;
+}
+
+.lp-step-arrow {
+  display: grid;
+  place-items: center;
+  color: #5d7365;
+}
+
+/* ============================================================
+   6. Interactive Live Product Preview
+   ============================================================ */
+.lp-preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 44px;
+  align-items: stretch;
+}
+
+.lp-preview-shell {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e6eae3;
+  border-radius: 24px;
+  padding: 22px;
+  box-shadow: 0 20px 44px rgba(28, 38, 32, 0.09);
+}
+
+.lp-preview-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.lp-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #ebf1e8;
+}
+
+.lp-preview-brand {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lp-preview-live {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wine);
+  background: #f3f5f1;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.lp-preview-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.lp-preview-tab {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #e6eae3;
+  background: #fafaf7;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+
+.lp-preview-tab:hover {
+  border-color: var(--wine);
+  color: var(--wine);
+}
+
+.lp-preview-tab.is-active {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #ffffff;
+}
+
+.lp-preview-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+  flex: 1;
+}
+
+.lp-preview-dish {
+  border: 1px solid #e6eae3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #ffffff;
+  text-align: left;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.lp-preview-dish:hover {
+  transform: translateY(-2px);
+  border-color: #c5dacb;
+  box-shadow: 0 10px 22px rgba(28, 38, 32, 0.09);
+}
+
+.lp-preview-dish-img {
+  width: 100%;
+  flex: 1;
+  min-height: 176px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #f3f5f1;
+}
+
+.lp-preview-dish-body {
+  padding: 13px 13px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+}
+
+.lp-preview-dish-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lp-preview-skeleton {
+  pointer-events: none;
+}
+
+.lp-skel-line {
+  height: 12px;
+  border-radius: 6px;
+  background: #eef3ee;
+  width: 85%;
+}
+
+.lp-skel-line.is-short {
+  width: 55%;
+  margin-top: 6px;
+}
+
+/* Đồng bộ kích thước hộp biểu tượng 54×54 và căn giữa ngang trục với đoạn văn bản (nhất quán với mục đối tượng) */
+.lp-feature-points {
+  display: grid;
+  gap: 18px;
+  margin: 22px 0 26px;
+}
+
+.lp-feature-point {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.lp-feature-point-ico {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  background: #f5fbf7;
+  border: 1px solid #cce3d4;
+  color: var(--wine);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.lp-feature-point strong {
+  display: block;
+  font-size: 15.5px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.lp-feature-point > div span {
+  display: block;
+  font-size: 13.8px;
+  line-height: 1.48;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* ============================================================
+   7. Live Recipe Catalog Showcase
+   ============================================================ */
+.lp-catalog-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 44px;
+  align-items: center;
+}
+
+.lp-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.lp-bento-dish {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border: 1px solid #e6eae3;
+  background: #f3f5f1;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+}
+
+.lp-bento-dish img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.lp-bento-dish:hover img {
+  transform: scale(1.04);
+}
+
+.lp-bento-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 24px 14px 12px;
+  background: linear-gradient(180deg, transparent 0%, rgba(22, 36, 26, 0.82) 100%);
+  color: #ffffff;
+}
+
+.lp-bento-scrim strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.lp-bento-scrim span {
+  display: block;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.86);
+  margin-top: 2px;
+}
+
+.lp-bento-stat {
+  border-radius: 20px;
+  background: var(--wine);
+  color: #ffffff;
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.lp-bento-stat-num {
+  font-size: clamp(30px, 3.2vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.lp-bento-stat-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: #e5f4ea;
+}
+
+.lp-bento-stat-sub {
+  font-size: 12.5px;
+  color: #c8e4d2;
+  line-height: 1.45;
+}
+
+/* ============================================================
+   8. Final CTA Full-Bleed Band & Footer
+   Tràn viền toàn khung với nền đá phiến tự nhiên đồng bộ ảnh món ăn
+   và ngôn ngữ thị giác Hero Banner (không phủ mảng xanh đậm lạc quẻ)
+   ============================================================ */
+.lp-cta-banner {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #212527;
+  /* Chiều cao gọn 385px (giảm thêm ~115px ≈ 3cm) kết hợp ảnh 40% tỷ lệ 4:3 để giữ trọn khung mâm cơm */
+  min-height: 385px;
+  padding: 48px 0;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+}
+
+.lp-cta-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.lp-cta-bg-img {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  filter: saturate(1.05) contrast(1.03);
+}
+
+/* Hòa sắc mượt theo đúng tông đá phiến tối tự nhiên của ảnh mâm cơm, giữ trọn vẹn phần món ăn bên phải */
+.lp-cta-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #1e2224 0%,
+    #24282b 32%,
+    #2c3034 55%,
+    rgba(44, 48, 52, 0.94) 61%,
+    rgba(48, 52, 56, 0.52) 66%,
+    rgba(48, 52, 56, 0.14) 71%,
+    rgba(48, 52, 56, 0) 76%
+  );
+}
+
+.lp-cta-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+}
+
+.lp-cta-content {
+  max-width: 560px;
+}
+
+.lp-cta-banner h2 {
+  font-size: clamp(32px, 3.6vw, 46px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+}
+
+.lp-cta-banner p {
+  font-size: 16.5px;
+  color: rgba(240, 244, 241, 0.88);
+  line-height: 1.66;
+  margin-top: 16px;
+  max-width: 500px;
+}
+
+.lp-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 30px;
+}
+
+/* Nút chính đồng bộ màu xanh thương hiệu DailyMeal như Hero và Header */
+.lp-btn-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13.5px 28px;
+  border-radius: 999px;
+  border: 1.5px solid var(--wine);
+  background: var(--wine);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(14, 30, 21, 0.34);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+}
+
+.lp-btn-cta-primary:hover {
+  background: var(--wine2);
+  border-color: var(--wine2);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(14, 30, 21, 0.42);
+}
+
+.lp-btn-cta-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13.5px 26px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.46);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.lp-btn-cta-outline:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.lp-cta-banner :is(button, a):focus-visible {
+  outline: 2.5px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.lp-cta-emote {
+  position: absolute;
+  left: 56%;
+  bottom: 24px;
+  z-index: 2;
+  pointer-events: none;
+  color: rgba(255, 255, 255, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.42));
+}
+
+.lp-cta-emote-arrow {
+  width: 58px;
+  height: 42px;
+  margin-left: 74px;
+  margin-bottom: -4px;
+}
+
+.lp-cta-emote-text {
+  font-family: 'Patrick Hand', 'Segoe Print', cursive;
+  font-size: 21px;
+  line-height: 1.18;
+  letter-spacing: 0.01em;
+  transform: rotate(-6deg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.lp-cta-emote-line2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+}
+
+.lp-cta-emote-heart {
+  width: 21px;
+  height: 20px;
+  transform: rotate(8deg);
+  flex-shrink: 0;
+}
+
+/* Footer đồng bộ nền sáng var(--cream) giống Header với toàn bộ chữ màu đen rõ nét */
+.lp-footer {
+  margin-top: 0;
+  background: var(--cream);
+  border-top: 1px solid #d6e0d1;
+  color: #111814;
+  padding: 52px 0 28px;
+}
+
+.lp-footer-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 32px;
+  padding-bottom: 36px;
+  border-bottom: 1px solid #d6e0d1;
+}
+
+.lp-footer-brand {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lp-footer-desc {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: #111814;
+  max-width: 310px;
+}
+
+.lp-footer-col h4 {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #111814;
+  margin-bottom: 14px;
+}
+
+.lp-footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.lp-footer-links a,
+.lp-footer-links button,
+.lp-footer-links span {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: #111814;
+  font-size: 13.5px;
+  transition: color 0.16s ease;
+}
+
+.lp-footer-links a:hover,
+.lp-footer-links button:hover {
+  color: var(--wine);
+}
+
+.lp-footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 22px;
+  font-size: 12.5px;
+  color: #111814;
+}
+
+/* ============================================================
+   Responsive Breakpoints (1024px / 860px / 640px)
+   ============================================================ */
+@media (max-width: 1024px) {
+  .lp-highlights-grid,
+  .lp-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lp-step-arrow {
+    display: none;
+  }
+
+  .lp-audience-grid,
+  .lp-preview-grid,
+  .lp-catalog-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  /* Giữ đúng tỷ lệ ảnh gốc 3:4 khi bố cục xếp dọc trên Tablet */
+  .lp-audience-card {
+    aspect-ratio: 3 / 4;
+  }
+
+  /* Trả chiều cao Hero về tự nhiên trên Tablet/Mobile để tránh khoảng trống thừa */
+  .lp-hero {
+    min-height: auto;
+    display: block;
+    padding: 24px 0 36px;
+  }
+
+  .lp-hero-banner {
+    padding: 44px 36px 60px;
+    min-height: 460px;
+  }
+
+  .lp-cta-banner {
+    padding: 44px 0;
+    min-height: 360px;
+  }
+
+  .lp-cta-content {
+    max-width: 480px;
+  }
+
+  .lp-cta-emote {
+    left: 53%;
+    bottom: 20px;
+  }
+
+  .lp-cta-emote-text {
+    font-size: 19px;
+  }
+
+  .lp-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 920px) {
+  .lp-cta-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+    min-height: auto;
+    background: #24282b;
+  }
+
+  .lp-cta-inner {
+    order: 1;
+    max-width: none;
+    padding: 40px 28px 24px;
+    background: linear-gradient(180deg, #1e2224 0%, #262a2d 62%, #2c3034 100%);
+  }
+
+  .lp-cta-content {
+    max-width: none;
+  }
+
+  .lp-cta-media {
+    position: relative;
+    order: 2;
+    inset: auto;
+    height: 280px;
+  }
+
+  .lp-cta-bg-img {
+    width: 100%;
+    height: 100%;
+    object-position: right center;
+  }
+
+  .lp-cta-scrim {
+    background: linear-gradient(
+      180deg,
+      #2c3034 0%,
+      rgba(44, 48, 52, 0.78) 20%,
+      rgba(44, 48, 52, 0.24) 48%,
+      rgba(44, 48, 52, 0) 72%
+    );
+  }
+
+  .lp-cta-emote {
+    left: 22px;
+    bottom: 22px;
+  }
+}
+
+@media (max-width: 860px) {
+  .lp-nav,
+  .lp-header-actions {
+    display: none;
+  }
+  .lp-menu-toggle {
+    display: grid;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-root {
+    --lp-header-h: 72px;
+  }
+  .lp-brand .dm-brand--header {
+    gap: 10px;
+  }
+  .lp-brand .dm-brand--header .dm-brand-emblem {
+    width: 54px;
+    height: 54px;
+  }
+  .lp-brand .dm-brand--header .dm-brand-wordmark {
+    height: 44px;
+  }
+  .lp-container {
+    padding: 0 18px;
+  }
+  .lp-section {
+    padding: 56px 0;
+  }
+  .lp-hero {
+    padding: 18px 0 28px;
+  }
+  .lp-hero-banner {
+    padding: 34px 22px 68px;
+    min-height: 440px;
+    border-radius: 22px;
+  }
+  .lp-hero-desc {
+    font-size: 15px;
+    margin-top: 14px;
+  }
+  .lp-hero-ctas {
+    margin-top: 24px;
+  }
+  .lp-hero-trust {
+    margin-top: 26px;
+    padding-top: 18px;
+  }
+  .lp-hero-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(24, 24, 22, 0.68) 0%,
+      rgba(24, 24, 22, 0.48) 58%,
+      rgba(24, 24, 22, 0.16) 100%
+    );
+  }
+  .lp-hero-dots {
+    right: 16px;
+    bottom: 16px;
+  }
+  .lp-highlights-grid,
+  .lp-steps-grid,
+  .lp-audience-cards,
+  .lp-preview-cards,
+  .lp-footer-grid {
+    grid-template-columns: 1fr;
+  }
+  .lp-bento-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lp-audience-card {
+    aspect-ratio: 4 / 3;
+  }
+  .lp-cta-inner {
+    padding: 32px 18px 20px;
+  }
+  .lp-cta-media {
+    height: 240px;
+  }
+  .lp-cta-emote {
+    left: 16px;
+    bottom: 16px;
+  }
+  .lp-cta-emote-arrow {
+    width: 46px;
+    height: 34px;
+    margin-left: 58px;
+  }
+  .lp-cta-emote-text {
+    font-size: 17.5px;
+  }
+}
+
+/* ---- Reduced Motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .lp-root *,
+  .lp-root *::before,
+  .lp-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

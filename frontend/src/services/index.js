@@ -7,6 +7,7 @@
  *   - `rbacApi.js`: Quản trị Vai trò, Quyền hạn & gán vai trò tài khoản (`/api/v1/roles/*`, `/api/v1/permissions/*`, `/api/v1/users/{id}/role`)
  *   - `ingredientsApi.js`: Danh mục nguyên liệu & dinh dưỡng (`/api/v1/ingredients/*`)
  *   - `recipesApi.js`: Công thức món ăn & danh mục loại món (`/api/v1/recipes/*`, `/api/v1/dish-types`)
+ *   - `eatingProfilesApi.js`: Hồ sơ ăn uống & khẩu vị thành viên gia đình (`/api/v1/eating-profiles/*`)
  */
 
 export { healthApi } from './healthApi'
@@ -34,9 +35,36 @@ export {
 export { ingredientsApi } from './ingredientsApi'
 
 export {
+  eatingProfilesApi,
+  RESTRICTION_TYPES,
+  MIN_BIRTH_YEAR,
+  SEX_VALUES,
+  ACTIVITY_LEVEL_VALUES,
+  DEFAULT_ACTIVITY_LEVEL,
+  SEX_OPTIONS,
+  ACTIVITY_LEVEL_OPTIONS,
+  getCurrentYear,
+  computeAgeFromBirthYear,
+  validateNutritionFields,
+  isProfileMissingNutrition,
+  isSelfProfile,
+  getMissingNutritionLabels,
+  getSexLabel,
+  getActivityLevelOption,
+  getActivityLevelLabel,
+  normalizeEatingProfile,
+  buildEatingProfileCreatePayload,
+  buildEatingProfileUpdatePayload,
+  loadMockEatingProfiles,
+  saveMockEatingProfiles,
+} from './eatingProfilesApi'
+
+export {
   recipesApi,
   dishTypesApi,
   normalizeRecipe,
+  normalizeDishType,
+  validateDishTypeName,
   DISH_TYPE_VI_LABELS,
   DISH_TYPE_TO_UI_GROUP,
   COOKING_METHODS,

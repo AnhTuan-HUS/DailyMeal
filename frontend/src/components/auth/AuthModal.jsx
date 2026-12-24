@@ -1,39 +1,39 @@
 /**
  * @file components/auth/AuthModal.jsx
- * @description Hộp thoại xác thực toàn màn hình (Authentication Modal) cho Đăng nhập và Đăng ký tài khoản.
- * Xử lý kiểm tra định dạng đầu vào, kiểm tra độ mạnh mật khẩu an toàn (`validateStrongPassword`) khi Đăng ký,
- * ẩn/hiện mật khẩu, gọi `useAuth()` để xác thực và liên kết tới `ForgotPasswordModal`.
+ * @description Hộp thoại xác thực 2 cột toàn màn hình cho Đăng nhập và Đăng ký tài khoản DailyMeal.
+ * Dùng chung bố cục `AuthSplitLayout` với logo chính thức của dự án và ảnh mâm cơm Việt Nam,
+ * không sử dụng đăng nhập Google, và chuyển mượt sang `ForgotPasswordModal` không đè chồng modal.
  */
 import { useEffect, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, User } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
+import AuthSplitLayout from '@/components/auth/AuthSplitLayout'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
-import authBg from '@/assets/auth-bg.jpg'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
- * Hiển thị biểu mẫu Đăng nhập hoặc Đăng ký dựa trên trạng thái `authModal` từ `AuthContext`.
+ * Hiển thị luồng Đăng nhập / Đăng ký hoặc thay thế trực tiếp bằng luồng Quên mật khẩu 3 bước.
  *
- * Đầu vào: Không có (tự động đọc `authModal`, `login`, `register` qua hook `useAuth()`).
- * Đầu ra: JSX.Element | null — Trả về `null` khi hộp thoại đang đóng.
+ * @returns {JSX.Element | null} Trả về `null` khi hộp thoại đang đóng.
  */
 export default function AuthModal() {
   const { authModal, openAuth, closeAuth, login, register } = useAuth()
   const toast = useToast()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
+  const [rememberMe, setRememberMe] = useState(true)
+  const [agreeTerms, setAgreeTerms] = useState(true)
   const [showPw, setShowPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
-  const [showForgotModal, setShowForgotModal] = useState(false)
   const [pwFieldErr, setPwFieldErr] = useState({ password: '', confirm: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Khóa cuộn trang nền khi popup xác thực đang mở
+  // Khóa cuộn trang nền khi màn hình xác thực đang mở
   useEffect(() => {
-    if (!authModal) return
+    if (!authModal) return undefined
     document.documentElement.classList.add('modal-open')
     document.body.classList.add('modal-open')
     return () => {
@@ -44,7 +44,9 @@ export default function AuthModal() {
 
   if (!authModal) return null
   const isRegister = authModal === 'register'
+  const isForgot = authModal === 'forgot'
 
+  /** Chuyển đổi giữa chế độ Đăng nhập / Đăng ký / Quên mật khẩu và đồng bộ URL. */
   function switchTo(mode) {
     setError('')
     setPwFieldErr({ password: '', confirm: '' })
@@ -53,55 +55,24 @@ export default function AuthModal() {
     openAuth(mode)
   }
 
-  /**
-   * Kiểm tra tính hợp lệ của họ tên, định dạng email và độ mạnh mật khẩu trước khi gửi biểu mẫu.
-   * - Chế độ Đăng ký: bắt buộc mật khẩu mạnh (8–32 ký tự, chữ hoa, chữ thường, số, ký tự đặc biệt) giống Quên mật khẩu.
-   * - Chế độ Đăng nhập: chỉ kiểm tra không để trống mật khẩu.
-   *
-   * Đầu vào: Không có (đọc trực tiếp state `form` và cờ `isRegister`).
-   * Đầu ra: string — Chuỗi rỗng `""` nếu hợp lệ, hoặc thông báo lỗi tiếng Việt.
-   */
-  function validate() {
-    if (isRegister && form.fullName.trim().length < 2) return 'Vui lòng nhập họ tên (tối thiểu 2 ký tự)'
-    if (!EMAIL_RE.test(form.email.trim())) return 'Email không hợp lệ'
-
-    if (!isRegister) {
-      if (!form.password) return 'Vui lòng nhập mật khẩu'
-      return ''
-    }
-
-    const rawPw = form.password
-    const rawConfirm = form.confirm
-    const strongErr = validateStrongPassword(rawPw)
-    const confirmErr = !rawConfirm
-      ? 'Vui lòng xác nhận mật khẩu'
-      : rawPw !== rawConfirm
-        ? 'Mật khẩu xác nhận không khớp'
-        : ''
-
-    if (strongErr || confirmErr) {
-      setPwFieldErr({ password: strongErr, confirm: confirmErr })
-      return strongErr || confirmErr
-    }
-
-    return ''
+  /** Đóng hoàn toàn hộp thoại xác thực và quay về Landing Page (`/`). */
+  function handleCloseAll() {
+    setError('')
+    setPwFieldErr({ password: '', confirm: '' })
+    closeAuth()
   }
 
-  /**
-   * Xử lý sự kiện gửi biểu mẫu Đăng nhập / Đăng ký và thông báo kết quả qua Toast.
-   *
-   * Đầu vào: e (React.FormEvent) — Sự kiện submit của form.
-   * Đầu ra: Promise<void>
-   */
+  /** Kiểm tra tính hợp lệ dữ liệu đầu vào trước khi gửi API Đăng nhập / Đăng ký. */
   async function submit(e) {
     e.preventDefault()
+
     if (isRegister) {
       if (form.fullName.trim().length < 2) {
-        setError('Vui lòng nhập họ tên (tối thiểu 2 ký tự)')
+        setError('Vui lòng nhập họ và tên (tối thiểu 2 ký tự)')
         return
       }
       if (!EMAIL_RE.test(form.email.trim())) {
-        setError('Email không hợp lệ')
+        setError('Địa chỉ email không hợp lệ')
         return
       }
       const rawPw = form.password
@@ -117,13 +88,21 @@ export default function AuthModal() {
         setPwFieldErr({ password: strongErr, confirm: confirmErr })
         return
       }
+      if (!agreeTerms) {
+        setError('Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật của DailyMeal')
+        return
+      }
     } else {
-      const msg = validate()
-      if (msg) {
-        setError(msg)
+      if (!EMAIL_RE.test(form.email.trim())) {
+        setError('Địa chỉ email không hợp lệ')
+        return
+      }
+      if (!form.password) {
+        setError('Vui lòng nhập mật khẩu')
         return
       }
     }
+
     setError('')
     setPwFieldErr({ password: '', confirm: '' })
     setLoading(true)
@@ -139,45 +118,91 @@ export default function AuthModal() {
     }
   }
 
+  // Khi đang ở route `/forgot-password`: hiển thị trực tiếp luồng Quên mật khẩu / OTP / Đặt mật khẩu mới
+  if (isForgot) {
+    return (
+      <ForgotPasswordModal
+        defaultEmail={form.email.trim()}
+        onClose={handleCloseAll}
+        onBackToLogin={returnedEmail => {
+          if (returnedEmail) {
+            setForm(f => ({ ...f, email: returnedEmail, password: '' }))
+          }
+          switchTo('login')
+        }}
+      />
+    )
+  }
+
   return (
-    <div className="auth-overlay">
-      <div className="auth-bg" style={{ backgroundImage: `url(${authBg})` }} />
+    <AuthSplitLayout onClose={handleCloseAll} ariaLabelledBy="auth-modal-heading">
+      <form
+        className={`auth-split-form${isRegister ? '' : ' auth-split-form--login'}`}
+        onSubmit={submit}
+        noValidate
+      >
+        <div className="auth-split-heading">
+          <h2 id="auth-modal-heading" className="auth-split-title">
+            {isRegister ? 'Tạo tài khoản mới' : 'Chào mừng trở lại!'}
+          </h2>
+          <p className="auth-split-sub">
+            {isRegister
+              ? 'Bắt đầu hành trình nấu ăn ngon lành và cân bằng dinh dưỡng cho gia đình bạn'
+              : 'Đăng nhập tài khoản của bạn để bắt đầu chuẩn bị bữa cơm gia đình'}
+          </p>
+        </div>
 
-      <form className="auth-modal" onSubmit={submit} noValidate>
-        <button type="button" className="auth-close" aria-label="Đóng" onClick={closeAuth}>×</button>
-        <h2 className="auth-title">{isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}</h2>
-        <p className="auth-sub">{isRegister ? 'Bắt đầu lên thực đơn cho gia đình bạn' : 'Chào mừng bạn quay lại DailyMeal'}</p>
-
+        {/* Họ và tên (chỉ hiển thị ở màn Đăng ký) */}
         {isRegister && (
-          <label className="auth-field">Họ và tên
+          <div className="auth-sfield">
+            <label htmlFor="auth-fullname">Họ và tên</label>
+            <div className="auth-sinput-wrap">
+              <User size={17} strokeWidth={1.9} className="auth-sinput-ico" aria-hidden="true" />
+              <input
+                id="auth-fullname"
+                type="text"
+                value={form.fullName}
+                onChange={e => {
+                  setForm(f => ({ ...f, fullName: e.target.value }))
+                  if (error) setError('')
+                }}
+                placeholder="Nhập họ và tên của bạn (ví dụ: Nguyễn Thu Hà)"
+                autoComplete="name"
+                autoFocus
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Địa chỉ Email */}
+        <div className="auth-sfield">
+          <label htmlFor="auth-email">Địa chỉ Email</label>
+          <div className="auth-sinput-wrap">
+            <Mail size={17} strokeWidth={1.9} className="auth-sinput-ico" aria-hidden="true" />
             <input
-              id="auth-fullname"
-              value={form.fullName}
+              id="auth-email"
+              type="email"
+              value={form.email}
               onChange={e => {
-                setForm(f => ({ ...f, fullName: e.target.value }))
+                setForm(f => ({ ...f, email: e.target.value }))
                 if (error) setError('')
               }}
-              placeholder="Nguyễn Văn An"
-              autoComplete="name"
+              placeholder="Nhập email của bạn (ví dụ: thuha.nguyen@gmail.com)"
+              autoComplete="email"
+              autoFocus={!isRegister}
             />
-          </label>
-        )}
-        <label className="auth-field">Email
-          <input
-            id="auth-email"
-            type="email"
-            value={form.email}
-            onChange={e => {
-              setForm(f => ({ ...f, email: e.target.value }))
-              if (error) setError('')
-            }}
-            placeholder="ban@example.com"
-            autoComplete="email"
-          />
-        </label>
-        <div className="auth-field">
+          </div>
+        </div>
+
+        {/* Mật khẩu */}
+        <div className="auth-sfield">
           <label htmlFor="auth-password">Mật khẩu</label>
-          <div className="pf-pw-input-wrap">
+          <div className="auth-sinput-wrap has-toggle">
+            {isRegister ? (
+              <Lock size={17} strokeWidth={1.9} className="auth-sinput-ico" aria-hidden="true" />
+            ) : (
+              <KeyRound size={17} strokeWidth={1.9} className="auth-sinput-ico" aria-hidden="true" />
+            )}
             <input
               id="auth-password"
               type={showPw ? 'text' : 'password'}
@@ -204,44 +229,35 @@ export default function AuthModal() {
                   }))
                 }
               }}
-              placeholder={isRegister ? 'Nhập mật khẩu mới' : '••••••'}
+              placeholder={isRegister ? 'Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số & ký tự đặc biệt' : 'Nhập mật khẩu của bạn'}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
             />
             <button
               type="button"
-              className="pf-pw-toggle"
+              className="auth-sinput-toggle"
               onClick={() => setShowPw(v => !v)}
               aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               title={showPw ? 'Ẩn mật khẩu' : 'Xem mật khẩu'}
             >
-              {showPw ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
+              {showPw ? <EyeOff size={18} strokeWidth={1.9} /> : <Eye size={18} strokeWidth={1.9} />}
             </button>
           </div>
           {isRegister && (
             <>
-              <span className="pf-hint" style={{ display: 'block', marginTop: 5, fontWeight: 400 }}>{PASSWORD_HINT}</span>
+              <span className="auth-sfield-hint">{PASSWORD_HINT}</span>
               {pwFieldErr.password && (
                 <span className="pf-field-error" role="alert">{pwFieldErr.password}</span>
               )}
             </>
           )}
-          {!isRegister && (
-            <div className="auth-forgot-wrap">
-              <button
-                type="button"
-                id="btn-auth-forgot-password"
-                className="fp-forgot-link"
-                onClick={() => setShowForgotModal(true)}
-              >
-                Quên mật khẩu?
-              </button>
-            </div>
-          )}
         </div>
+
+        {/* Xác nhận mật khẩu (chỉ ở Đăng ký) */}
         {isRegister && (
-          <div className="auth-field">
+          <div className="auth-sfield">
             <label htmlFor="auth-confirm">Xác nhận mật khẩu</label>
-            <div className="pf-pw-input-wrap">
+            <div className="auth-sinput-wrap has-toggle">
+              <Lock size={17} strokeWidth={1.9} className="auth-sinput-ico" aria-hidden="true" />
               <input
                 id="auth-confirm"
                 type={showConfirmPw ? 'text' : 'password'}
@@ -266,17 +282,17 @@ export default function AuthModal() {
                     }))
                   }
                 }}
-                placeholder="Nhập lại mật khẩu"
+                placeholder="Nhập lại mật khẩu của bạn"
                 autoComplete="new-password"
               />
               <button
                 type="button"
-                className="pf-pw-toggle"
+                className="auth-sinput-toggle"
                 onClick={() => setShowConfirmPw(v => !v)}
                 aria-label={showConfirmPw ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
                 title={showConfirmPw ? 'Ẩn mật khẩu' : 'Xem mật khẩu'}
               >
-                {showConfirmPw ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
+                {showConfirmPw ? <EyeOff size={18} strokeWidth={1.9} /> : <Eye size={18} strokeWidth={1.9} />}
               </button>
             </div>
             {pwFieldErr.confirm && (
@@ -285,30 +301,68 @@ export default function AuthModal() {
           </div>
         )}
 
-        {error && <div className="auth-error" role="alert">{error}</div>}
+        {/* Hàng tiện ích: Ghi nhớ đăng nhập + Quên mật khẩu (Đăng nhập) hoặc Đồng ý điều khoản (Đăng ký) */}
+        {!isRegister ? (
+          <div className="auth-split-row">
+            <label className="auth-check">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={e => setRememberMe(e.target.checked)}
+              />
+              <span>Ghi nhớ đăng nhập</span>
+            </label>
+            <button
+              type="button"
+              id="btn-auth-forgot-password"
+              className="auth-text-link"
+              onClick={() => switchTo('forgot')}
+            >
+              Quên mật khẩu?
+            </button>
+          </div>
+        ) : (
+          <label className="auth-check auth-check--terms">
+            <input
+              type="checkbox"
+              checked={agreeTerms}
+              onChange={e => {
+                setAgreeTerms(e.target.checked)
+                if (error) setError('')
+              }}
+            />
+            <span>
+              Tôi đồng ý với <strong>Điều khoản sử dụng</strong> &amp;{' '}
+              <strong>Chính sách bảo mật</strong> của DailyMeal.
+            </span>
+          </label>
+        )}
 
-        <button id="auth-submit" className="auth-submit" disabled={loading}>
-          {loading ? 'Đang xử lý…' : isRegister ? 'Đăng ký' : 'Đăng nhập'}
+        {error && (
+          <div className="auth-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <button id="auth-submit" type="submit" className="auth-split-submit" disabled={loading}>
+          <span>{loading ? 'Đang xử lý…' : isRegister ? 'Đăng ký tài khoản' : 'Đăng nhập'}</span>
+          {!loading && <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />}
         </button>
 
-        <p className="auth-switch">
-          {isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+        <p className="auth-split-switch">
+          {isRegister ? 'Bạn đã có tài khoản?' : 'Bạn chưa có tài khoản?'}{' '}
           <button type="button" onClick={() => switchTo(isRegister ? 'login' : 'register')}>
-            {isRegister ? 'Đăng nhập' : 'Đăng ký'}
+            {isRegister ? 'Đăng nhập ngay' : 'Đăng ký ngay'}
           </button>
         </p>
-      </form>
 
-      {/* Modal Khôi phục mật khẩu 3 bước mở từ màn hình Đăng nhập */}
-      {showForgotModal && (
-        <ForgotPasswordModal
-          defaultEmail={form.email.trim()}
-          onClose={() => {
-            setShowForgotModal(false)
-            setError('')
-          }}
-        />
-      )}
-    </div>
+        {!isRegister && (
+          <p className="auth-split-legal">
+            Bằng việc tiếp tục, bạn đồng ý với <span>Điều khoản sử dụng</span> &amp;{' '}
+            <span>Chính sách bảo mật</span> của DailyMeal.
+          </p>
+        )}
+      </form>
+    </AuthSplitLayout>
   )
 }

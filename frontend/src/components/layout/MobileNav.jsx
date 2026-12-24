@@ -3,12 +3,14 @@
  * @description Thanh điều hướng đáy màn hình (Bottom Navigation Bar) dành riêng cho thiết bị di động.
  */
 
+import { CalendarDays, Home, Search, ShoppingCart, Users } from 'lucide-react'
+
 const MOBILE_ITEMS = [
-  { page: 'home',     ico: '⌂', label: 'Trang chủ' },
-  { page: 'recipes',  ico: '⌕', label: 'Món ăn' },
-  { page: 'plan',     ico: '▤', label: 'Thực đơn' },
-  { page: 'shopping', ico: '🛒', label: 'Đi chợ' },
-  { page: 'family',   ico: '♧', label: 'Gia đình' },
+  { page: 'home',     Icon: Home,         label: 'Trang chủ' },
+  { page: 'recipes',  Icon: Search,       label: 'Món ăn' },
+  { page: 'plan',     Icon: CalendarDays, label: 'Thực đơn' },
+  { page: 'shopping', Icon: ShoppingCart, label: 'Đi chợ' },
+  { page: 'family',   Icon: Users,        label: 'Gia đình' },
 ]
 
 /**
@@ -22,14 +24,14 @@ const MOBILE_ITEMS = [
 export default function MobileNav({ activePage, onNavigate }) {
   return (
     <nav className="mobile-nav" aria-label="Điều hướng di động">
-      {MOBILE_ITEMS.map(item => (
+      {MOBILE_ITEMS.map(({ page, Icon, label }) => (
         <button
-          key={item.page}
-          className={activePage === item.page ? 'active' : ''}
-          onClick={() => onNavigate(item.page)}
+          key={page}
+          className={activePage === page ? 'active' : ''}
+          onClick={() => onNavigate(page)}
         >
-          <span>{item.ico}</span>
-          {item.label}
+          <span aria-hidden="true"><Icon size={19} strokeWidth={2} /></span>
+          {label}
         </button>
       ))}
     </nav>
