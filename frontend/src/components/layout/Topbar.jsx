@@ -18,8 +18,6 @@ const NAV_ITEMS = [
   { page: 'plan',     label: 'Lên thực đơn',    shortLabel: 'Thực đơn' },
   { page: 'shopping', label: 'Đi chợ',          shortLabel: 'Đi chợ' },
   { page: 'cook',     label: 'Vào bếp',         shortLabel: 'Vào bếp' },
-  { page: 'family',   label: 'Gia đình',        shortLabel: 'Gia đình' },
-  { page: 'saved',    label: 'Món đã lưu',      shortLabel: 'Đã lưu' },
 ]
 
 /** Bảng tra cứu nhãn phụ (eyebrow) và tiêu đề chính (H1) tương ứng với từng mã trang. */
@@ -32,10 +30,24 @@ const PAGE_TITLES = {
   family:   ['NHỮNG NGƯỜI THƯƠNG',       'Gia đình mình'],
   saved:    ['BỘ SƯU TẬP CỦA BẠN',      'Món ăn đã lưu'],
   account:  ['CÁ NHÂN HÓA',             'Tài khoản & cài đặt'],
-  profile:  ['TÀI KHOẢN',                'Hồ sơ cá nhân'],
-  settings: ['TUỲ CHỈNH',                'Cài đặt'],
+  profile:  ['TÀI KHOẢN',                'Hồ sơ của tôi'],
+  'meal-history': ['NHẬT KÝ BẾP NHÀ',    'Lịch sử mâm cơm đã nấu'],
+  settings: ['TÀI KHOẢN',                'Cài đặt tài khoản'],
   guide:    ['TRỢ GIÚP',                 'Hướng dẫn sử dụng'],
   admin:    ['QUẢN TRỊ',                 'Quản trị hệ thống'],
+}
+
+/** Danh sách các trang dùng thanh breadcrumb gọn thay cho tiêu đề lớn ở Topbar (vì tự hiển thị header riêng). */
+const CRUMB_LABELS = {
+  recipes: 'Khám phá món ăn',
+  plan: 'Lên thực đơn',
+  shopping: 'Đi chợ',
+  cook: 'Vào bếp',
+  family: 'Quản lý gia đình',
+  saved: 'Đã lưu',
+  profile: 'Hồ sơ của tôi',
+  'meal-history': 'Lịch sử mâm cơm',
+  settings: 'Cài đặt tài khoản',
 }
 
 const VI_SURNAMES = new Set([
@@ -264,25 +276,13 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         )}
       </header>
 
-      {/* Cụm breadcrumb gọn cho Khám phá / Thực đơn / Đi chợ / Vào bếp / Gia đình / Đã lưu, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề cho các trang còn lại */}
-      {activePage === 'recipes' || activePage === 'plan' || activePage === 'shopping' || activePage === 'cook' || activePage === 'family' || activePage === 'saved' ? (
+      {/* Cụm breadcrumb gọn cho các trang có tiêu đề riêng, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề mặc định */}
+      {CRUMB_LABELS[activePage] ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
             <button type="button" onClick={() => onNavigate('home')}>Trang chủ</button>
             <span aria-hidden="true">/</span>
-            <span>
-              {activePage === 'recipes'
-                ? 'Khám phá món ăn'
-                : activePage === 'plan'
-                  ? 'Lên thực đơn'
-                  : activePage === 'shopping'
-                    ? 'Đi chợ'
-                    : activePage === 'cook'
-                      ? 'Vào bếp'
-                      : activePage === 'family'
-                        ? 'Gia đình'
-                        : 'Món đã lưu'}
-            </span>
+            <span>{CRUMB_LABELS[activePage]}</span>
           </nav>
         </div>
       ) : activePage === 'home' ? (
