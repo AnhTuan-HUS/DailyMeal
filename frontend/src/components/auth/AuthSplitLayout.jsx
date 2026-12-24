@@ -5,13 +5,13 @@
  *
  * - Cột trái: Nền xanh lá dịu điểm cành lá màu nước góc trên phải (`auth-botanical-leaves.png`),
  *   logo chính thức của dự án (`<BrandLogo />`), thông điệp thương hiệu, 3 nhãn giá trị cốt lõi
- *   và ảnh mâm cơm truyền thống Việt Nam (`auth-feast-vietnam.jpg`).
+ *   và tranh minh họa 4 đầu bếp DailyMeal cùng nấu ăn (`auth-chefs-kitchen.jpg`).
  * - Cột phải: Thanh nhận diện `<BrandLogo />` và nút đóng căn thẳng hàng với biểu mẫu chính.
  */
 import { CalendarDays, Flame, Sprout, X } from 'lucide-react'
 import BrandLogo from '@/components/common/BrandLogo'
 import authBotanicalLeaves from '@/assets/auth-botanical-leaves.png'
-import authFeastPhoto from '@/assets/auth-feast-vietnam.jpg'
+import authChefsKitchen from '@/assets/auth-chefs-kitchen.jpg'
 
 const FEATURE_PILLS = [
   { icon: Sprout, label: 'Gợi ý mâm cơm 30 giây' },
@@ -44,7 +44,7 @@ export default function AuthSplitLayout({
       aria-modal="true"
       aria-labelledby={ariaLabelledBy}
     >
-      {/* CỘT TRÁI: Không gian giới thiệu thương hiệu + Cành lá màu nước góc trên phải + 3 giá trị cốt lõi + Ảnh mâm cơm Việt */}
+      {/* CỘT TRÁI: Không gian giới thiệu thương hiệu + Cành lá màu nước góc trên phải + 3 giá trị cốt lõi + Tranh 4 đầu bếp nấu ăn */}
       <aside className="auth-split-left" aria-label="Giới thiệu DailyMeal">
         <img
           className="auth-split-leaves"
@@ -78,11 +78,11 @@ export default function AuthSplitLayout({
           </div>
         </div>
 
-        {/* Ảnh mâm cơm truyền thống Việt Nam thay thế hoàn toàn ảnh cũ */}
+        {/* Tranh minh họa 4 đầu bếp DailyMeal cùng nhau nấu ăn trong gian bếp ấm cúng */}
         <div className="auth-split-media">
           <img
-            src={authFeastPhoto}
-            alt="Mâm cơm gia đình Việt truyền thống thịnh soạn cùng DailyMeal"
+            src={authChefsKitchen}
+            alt="Minh họa đội ngũ đầu bếp DailyMeal cùng nhau nấu bữa cơm gia đình ấm cúng"
           />
         </div>
       </aside>
