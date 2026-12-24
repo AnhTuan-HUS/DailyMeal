@@ -11,7 +11,7 @@ from app.schemas.chat import (
     ChatSessionHistoryOut,
 )
 from app.schemas.common import ResponseEnvelope
-from app.services.chat import chat_service
+from app.chat import chat_service
 
 router = APIRouter()
 SESSION_ID_PATTERN = r"^[a-zA-Z0-9_-]+$"

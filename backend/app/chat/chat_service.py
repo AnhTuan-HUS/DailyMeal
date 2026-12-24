@@ -13,9 +13,10 @@ from app.schemas.chat import (
     ChatMessageResponse,
     ChatSessionHistoryOut,
 )
-from app.services.chat.context_builder import context_builder
-from app.services.chat.llm_client import llm_client
-from app.services.chat.memory_store import memory_store
+from app.chat.context_builder import context_builder
+from app.chat.llm_client import llm_client
+from app.chat.memory_store import memory_store
+from app.rag import rag_retriever
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +44,15 @@ class ChatService:
             profile_ids=payload.profile_ids,
             db=db,
         )
+        rag_chunks = await rag_retriever.retrieve(payload.message)
+        augmented_message = context_builder.build_user_message_with_rag(
+            payload.message, rag_chunks
+        )
 
         reply_text, _ = await llm_client.generate_reply(
             system_prompt=system_prompt,
             history=history,
-            user_message=payload.message,
+            user_message=augmented_message,
         )
 
         now = datetime.now(timezone.utc)
@@ -95,10 +100,14 @@ class ChatService:
 
         chunks: List[str] = []
         try:
+            rag_chunks = await rag_retriever.retrieve(user_message)
+            augmented_message = context_builder.build_user_message_with_rag(
+                user_message, rag_chunks
+            )
             async for chunk in llm_client.generate_reply_stream(
                 system_prompt=system_prompt,
                 history=history,
-                user_message=user_message,
+                user_message=augmented_message,
             ):
                 chunks.append(chunk)
                 yield _format_sse("delta", {"content": chunk})

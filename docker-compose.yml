@@ -56,6 +56,19 @@ services:
     networks:
       - dailymeal-net
 
+  # Qdrant Vector DB (RAG Knowledge Base)
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: dailymeal-qdrant
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_PORT:-16333}:6333"
+      - "${QDRANT_GRPC_PORT:-16334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - dailymeal-net
+
   # Backend Service (FastAPI)
 
 
@@ -78,6 +91,8 @@ services:
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-dailymeal_secret_redis_password}
       - REDIS_DB=${REDIS_DB:-0}
+      - QDRANT_URL=http://qdrant:6333
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:-dailymeal_knowledge}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - SECRET_KEY=${SECRET_KEY:-super_secret_development_key}
       - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
@@ -126,4 +141,6 @@ volumes:
   redis_data:
     driver: local
   redisinsight_data:
+    driver: local
+  qdrant_data:
     driver: local
