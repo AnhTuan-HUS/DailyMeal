@@ -27,6 +27,7 @@ import FamilyPage from '@/pages/FamilyPage'
 import SavedPage from '@/pages/SavedPage'
 import AccountPage from '@/pages/AccountPage'
 import ProfilePage from '@/pages/ProfilePage'
+import MealHistoryPage from '@/pages/MealHistoryPage'
 import SettingsPage from '@/pages/SettingsPage'
 import GuidePage from '@/pages/GuidePage'
 import AdminPage from '@/pages/AdminPage'
@@ -42,6 +43,7 @@ const PAGE_TO_PATH = {
   saved: '/saved',
   account: '/account',
   profile: '/profile',
+  'meal-history': '/meal-history',
   settings: '/settings',
   guide: '/guide',
   admin: '/admin',
@@ -65,7 +67,7 @@ function parseLocationRoute() {
 }
 
 /** Danh sách khóa trang bắt buộc người dùng phải đăng nhập trước khi truy cập. */
-const PROTECTED = ['profile', 'admin']
+const PROTECTED = ['profile', 'meal-history', 'settings', 'admin']
 
 /** Tập quyền tối thiểu để được phép mở trang Quản trị hệ thống (`admin`). */
 const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
@@ -172,7 +174,8 @@ function Shell() {
           {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
           {current === 'account' && <AccountPage onNavigate={navigate} />}
           {current === 'profile' && <ProfilePage onNavigate={navigate} />}
-          {current === 'settings' && <SettingsPage />}
+          {current === 'meal-history' && <MealHistoryPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'settings' && <SettingsPage onNavigate={navigate} />}
           {current === 'guide' && <GuidePage />}
           {current === 'admin' && <AdminPage onShowRecipe={showRecipe} />}
         </main>
