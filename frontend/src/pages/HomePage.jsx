@@ -9,10 +9,8 @@ import {
   AlertTriangle,
   ArrowRight,
   Clock,
-  Flame,
   Heart,
   RefreshCw,
-  Search,
   Users,
 } from 'lucide-react'
 import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
@@ -21,7 +19,7 @@ import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { getCurrentWeekDates } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
-import { useHeroParallax, useRotatingPlaceholder } from '@/utils/useHeroMotion'
+import { useHeroParallax } from '@/utils/useHeroMotion'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
@@ -38,13 +36,6 @@ const TASTE_TABS = [
   { id: 'veggie', label: 'Món xào & Rau' },
   { id: 'fry_grill', label: 'Chiên & Nướng' },
   { id: 'quick', label: 'Nấu nhanh 30p' },
-]
-
-const HERO_SEARCH_HINTS = [
-  'Thịt kho tàu đậm đà...',
-  'Canh chua cá lóc thanh mát...',
-  'Món ngon từ ức gà...',
-  'Rau muống xào tỏi giòn xanh...',
 ]
 
 function dishPrefix(dish) {
@@ -203,11 +194,9 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const dates = useMemo(() => getCurrentWeekDates(), [])
   const [{ todayIdx, slotKey: upcomingKey, slotLabel: upcomingLabel }] = useState(getTimeContext)
   const [activeDay, setActiveDay] = useState(todayIdx)
-  const [heroQuery, setHeroQuery] = useState('')
   const [activeTab, setActiveTab] = useState('all')
   const [pendingSwapSlot, setPendingSwapSlot] = useState(null)
   const [warnModalOpen, setWarnModalOpen] = useState(false)
-  const heroPlaceholder = useRotatingPlaceholder(HERO_SEARCH_HINTS, 3500)
   const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
   const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
@@ -326,11 +315,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     if (slot) performQuickSwap(slot)
   }
 
-  function handleHeroSearch(e) {
-    e.preventDefault()
-    onNavigate('recipes', heroQuery)
-  }
-
   function handleSaveDish(e, dish) {
     e.stopPropagation()
     const cleanName = stripDishEmoji(dish.name)
@@ -373,41 +357,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <p className="dm-stagger-3">
             Khám phá hàng nghìn công thức ngon, dễ nấu và lên thực đơn phù hợp cho gia đình bạn.
           </p>
-          <form className="search dm-stagger-4" id="heroSearch" onSubmit={handleHeroSearch}>
-            <input
-              id="heroQuery"
-              value={heroQuery}
-              onChange={e => setHeroQuery(e.target.value)}
-              placeholder={heroPlaceholder}
-              aria-label="Tìm món ăn"
-            />
-            <button type="submit" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Search size={15} strokeWidth={2.2} aria-hidden="true" />
-              Tìm món
-            </button>
-          </form>
         </div>
-
-        {todayTable?.mainSlot?.dish && (
-          <button
-            type="button"
-            className="dm-hero-spotlight"
-            onClick={() => onShowRecipe(todayTable.mainSlot.dish.id)}
-            title="Xem công thức món nổi bật hôm nay"
-          >
-            <span className="dm-hero-spotlight-ico" aria-hidden="true">
-              <Flame size={15} strokeWidth={2.1} />
-            </span>
-            <span className="dm-hero-spotlight-copy">
-              <span className="dm-hero-spotlight-label">
-                Gợi ý hôm nay · {todayTable.mainSlot.dish.time || 25} phút
-              </span>
-              <strong className="dm-hero-spotlight-title">
-                {stripDishEmoji(todayTable.mainSlot.dish.name)}
-              </strong>
-            </span>
-          </button>
-        )}
       </section>
 
       {/* ── KHU VỰC 3: BỮA CƠM HÔM NAY (Tinh giản — ưu tiên ảnh lớn & tên món) ── */}

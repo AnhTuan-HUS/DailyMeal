@@ -1,23 +1,26 @@
 /**
  * @file components/layout/Topbar.jsx
- * @description Thanh Header ngang phong cách Eldorado Stone (Logo trái · 7 mục điều hướng ngang ở giữa ·
- * Tìm kiếm, Thông báo & Tài khoản bên phải). Trên màn hình nhỏ, dải điều hướng tự chuyển gọn
- * thành hàng vuốt ngang ngay dưới Logo & Tài khoản (không dùng nút hamburger).
+ * @description Thanh Header 2 tầng nền trắng đặc (không trong suốt, không làm mờ nội dung cuộn bên dưới):
+ *   - Tầng 1: Logo DailyMeal bên trái · Thanh tìm kiếm luôn hiển thị cố định ở đúng chính giữa ·
+ *     Thông báo & Tài khoản bên phải.
+ *   - Tầng 2: Dải 5 tab điều hướng chính có kích thước đều nhau (`5 cột 1fr`) kéo dài từ đầu đến cuối
+ *     kèm biểu tượng trực quan và trạng thái đang chọn xanh lá trẻ trung.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, ChefHat, Home, Search, ShoppingCart } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import BrandLogo from '@/components/common/BrandLogo'
+import HeaderSearchBox from '@/components/layout/HeaderSearchBox'
 import NotificationMenu from '@/components/layout/NotificationMenu'
 import UserMenu from '@/components/layout/UserMenu'
 
 const NAV_ITEMS = [
-  { page: 'home',     label: 'Trang chủ',       shortLabel: 'Trang chủ' },
-  { page: 'recipes',  label: 'Khám phá món ăn', shortLabel: 'Khám phá' },
-  { page: 'plan',     label: 'Lên thực đơn',    shortLabel: 'Thực đơn' },
-  { page: 'shopping', label: 'Đi chợ',          shortLabel: 'Đi chợ' },
-  { page: 'cook',     label: 'Vào bếp',         shortLabel: 'Vào bếp' },
+  { page: 'home',     label: 'Trang chủ',       shortLabel: 'Trang chủ', Icon: Home },
+  { page: 'recipes',  label: 'Khám phá món ăn', shortLabel: 'Khám phá',  Icon: Search },
+  { page: 'plan',     label: 'Lên thực đơn',    shortLabel: 'Thực đơn',  Icon: CalendarDays },
+  { page: 'shopping', label: 'Đi chợ',          shortLabel: 'Đi chợ',    Icon: ShoppingCart },
+  { page: 'cook',     label: 'Vào bếp',         shortLabel: 'Vào bếp',   Icon: ChefHat },
 ]
 
 /** Bảng tra cứu nhãn phụ (eyebrow) và tiêu đề chính (H1) tương ứng với từng mã trang. */
@@ -90,13 +93,9 @@ function getGreeting() {
 export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
   const { user, isAuthenticated, openAuth } = useAuth()
   const { ingredients, checked } = useApp()
-  const [prevActiveQuery, setPrevActiveQuery] = useState(activeQuery)
-  const [searchText, setSearchText] = useState(activeQuery)
-  const [searchOpen, setSearchOpen] = useState(false)
   const [scrolled, setScrolled] = useState(() =>
     typeof window !== 'undefined' ? window.scrollY > 10 : false
   )
-  const searchInputRef = useRef(null)
 
   const unboughtGroceryCount = useMemo(() => {
     if (!Array.isArray(ingredients) || ingredients.length === 0) return 0
@@ -124,26 +123,6 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  if (activeQuery !== prevActiveQuery) {
-    setPrevActiveQuery(activeQuery)
-    setSearchText(activeQuery)
-  }
-
-  useEffect(() => {
-    if (searchOpen && searchInputRef.current) {
-      searchInputRef.current.focus()
-    }
-  }, [searchOpen])
-
-  useEffect(() => {
-    if (!searchOpen) return undefined
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') setSearchOpen(false)
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [searchOpen])
-
   let [eyebrow, title] = PAGE_TITLES[activePage] || PAGE_TITLES.home
   if (activePage === 'home') {
     const g = getGreeting()
@@ -153,25 +132,13 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
     }
   }
 
-  function handleSearchSubmit(e) {
-    e.preventDefault()
-    onNavigate('recipes', searchText.trim())
-    setSearchOpen(false)
-  }
-
-  function handleClearSearch() {
-    setSearchText('')
-    if (activePage === 'recipes' && activeQuery) {
-      onNavigate('recipes', '')
-    }
-  }
-
   return (
     <>
       <header
         className={`topbar-sticky${scrolled ? ' is-scrolled' : ''}`}
         aria-label="Điều hướng chính DailyMeal"
       >
+        {/* TẦNG 1: Logo trái · Thanh tìm kiếm luôn hiển thị cố định ở chính giữa · Thông báo & Tài khoản phải */}
         <div className="topbar-bar">
           {/* Bên trái: Logo DailyMeal đồng bộ kích thước lớn chuẩn với Landing Page */}
           <button
@@ -183,48 +150,17 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
             <BrandLogo size="header" className="topbar-logo" />
           </button>
 
-          {/* Ở giữa: 7 mục điều hướng ngang */}
-          <nav className="topbar-nav" aria-label="Menu điều hướng chính">
-            {NAV_ITEMS.map(item => {
-              const isActive = activePage === item.page
-              const showShopBadge = item.page === 'shopping' && unboughtGroceryCount > 0
-              return (
-                <button
-                  key={item.page}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`topbar-nav-link${isActive ? ' is-active' : ''}`}
-                  onClick={() => onNavigate(item.page)}
-                >
-                  <span className="nav-label-full">{item.label}</span>
-                  <span className="nav-label-short">{item.shortLabel}</span>
-                  {showShopBadge && (
-                    <span
-                      className="topbar-nav-badge"
-                      title={`Còn ${unboughtGroceryCount} nguyên liệu chưa mua`}
-                    >
-                      {unboughtGroceryCount > 99 ? '99+' : unboughtGroceryCount}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
+          {/* Ở chính giữa: Thanh tìm kiếm thông minh cố định (lịch sử 10 món + gợi ý món & ảnh thật + nút tìm kiếm bên phải) */}
+          <div className="topbar-center-slot">
+            <HeaderSearchBox
+              activeQuery={activeQuery}
+              activePage={activePage}
+              onNavigate={onNavigate}
+            />
+          </div>
 
-          {/* Bên phải: Tìm kiếm · Thông báo · Tài khoản */}
+          {/* Bên phải: Thông báo · Tài khoản (đã bỏ nút kính lúp bật/tắt tìm kiếm) */}
           <div className="top-actions">
-            <button
-              type="button"
-              className={`icon-btn topbar-action-search${searchOpen ? ' is-active' : ''}`}
-              aria-label="Tìm kiếm món ăn"
-              aria-expanded={searchOpen}
-              title="Tìm kiếm món ăn"
-              onClick={() => setSearchOpen(o => !o)}
-            >
-              {searchOpen ? <X size={17} strokeWidth={2} /> : <Search size={17} strokeWidth={2} />}
-              {!searchOpen && activeQuery && <span className="dot" aria-hidden="true" />}
-            </button>
-
             {isAuthenticated ? (
               <>
                 <NotificationMenu onNavigate={onNavigate} />
@@ -239,41 +175,37 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
           </div>
         </div>
 
-        {/* Thanh tìm kiếm mở rộng tinh tế ngay dưới Header bar */}
-        {searchOpen && (
-          <div className="topbar-search-drawer">
-            <form
-              className="topbar-search-form"
-              role="search"
-              aria-label="Tìm kiếm món ăn toàn trang"
-              onSubmit={handleSearchSubmit}
-            >
-              <Search size={16} strokeWidth={2} className="topbar-search-ico" aria-hidden="true" />
-              <input
-                ref={searchInputRef}
-                id="headerSearchInput"
-                type="text"
-                value={searchText}
-                onChange={e => setSearchText(e.target.value)}
-                placeholder="Bạn muốn tìm món gì hôm nay?"
-                aria-label="Bạn muốn tìm món gì hôm nay?"
-              />
-              {searchText && (
+        {/* TẦNG 2: Dải 5 tab điều hướng đều nhau kéo dài trọn chiều rộng khung */}
+        <div className="topbar-subnav-wrap">
+          <nav className="topbar-nav" aria-label="Menu điều hướng chính">
+            {NAV_ITEMS.map(item => {
+              const isActive = activePage === item.page
+              const showShopBadge = item.page === 'shopping' && unboughtGroceryCount > 0
+              const TabIcon = item.Icon
+              return (
                 <button
+                  key={item.page}
                   type="button"
-                  className="topbar-search-clear"
-                  aria-label="Xóa từ khóa"
-                  onClick={handleClearSearch}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`topbar-nav-link${isActive ? ' is-active' : ''}`}
+                  onClick={() => onNavigate(item.page)}
                 >
-                  <X size={14} strokeWidth={2.2} />
+                  <TabIcon size={18} strokeWidth={1.9} className="topbar-nav-ico" aria-hidden="true" />
+                  <span className="nav-label-full">{item.label}</span>
+                  <span className="nav-label-short">{item.shortLabel}</span>
+                  {showShopBadge && (
+                    <span
+                      className="topbar-nav-badge"
+                      title={`Còn ${unboughtGroceryCount} nguyên liệu chưa mua`}
+                    >
+                      {unboughtGroceryCount > 99 ? '99+' : unboughtGroceryCount}
+                    </span>
+                  )}
                 </button>
-              )}
-              <button type="submit" className="topbar-search-go">
-                Tìm món
-              </button>
-            </form>
-          </div>
-        )}
+              )
+            })}
+          </nav>
+        </div>
       </header>
 
       {/* Cụm breadcrumb gọn cho các trang có tiêu đề riêng, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề mặc định */}

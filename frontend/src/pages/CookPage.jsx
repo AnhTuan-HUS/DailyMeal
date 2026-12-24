@@ -1042,7 +1042,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                                     />
                                     <div>
                                       <strong>{stripDishEmoji(dish.name)}</strong>
-                                      <span>{dish.category} · {dish.time} phút</span>
+                                      <span>{dish.time} phút</span>
                                     </div>
                                     <span className={`cs-row-cta${alreadyAdded ? ' is-added' : ''}`}>
                                       {alreadyAdded ? 'Mở nấu' : '+ Thêm & Nấu'}
@@ -1078,7 +1078,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                                   />
                                   <div>
                                     <strong>{stripDishEmoji(dish.name)}</strong>
-                                    <span>{dish.category} · {dish.time} phút</span>
+                                    <span>{dish.time} phút</span>
                                   </div>
                                   <span className="cs-row-cta">+ Thêm & Nấu</span>
                                 </button>
@@ -1130,10 +1130,9 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                       />
                     </div>
 
+                    {/* Thông tin món gọn nhẹ: chỉ hiển thị tên món và thanh thao tác bên dưới */}
                     <div className="cs-dish-meta">
-                      <span className="cs-dish-kicker">{selectedDish.category}</span>
                       <h2 className="cs-dish-title">{stripDishEmoji(selectedDish.name)}</h2>
-                      {selectedDish.desc && <p className="cs-dish-desc">{selectedDish.desc}</p>}
 
                       <div className="cs-dish-inline-bar">
                         <span className="cs-dish-time-meta">
