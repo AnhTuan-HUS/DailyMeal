@@ -57,6 +57,8 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+PostgreSQL runs the schema and ingredient-price seed scripts when it initializes a new database volume. Existing database volumes do not rerun initialization scripts.
+
 | Dịch vụ | Địa chỉ |
 |---|---|
 | **Frontend Web App** | [http://localhost:13000](http://localhost:13000) |
