@@ -6,12 +6,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, ImagePlus, RotateCcw, Send, Sprout, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { chatApi, isValidChatSessionId } from '@/services'
 import { recipesApi, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { getSlotDishIds } from '@/utils/mealPlan'
 import MascotAvatar from './MascotAvatar'
 
 const CHAT_HISTORY_KEY = 'dm_kitchen_chat_history_v1'
+const CHAT_SESSION_KEY = 'dm_kitchen_chat_session_id_v1'
 const WELCOME_DISMISSED_KEY = 'dm_kitchen_chat_welcome_dismissed_v1'
 const CHAT_POS_KEY = 'dm_kitchen_chat_pos_v2'
 const MASCOT_SIZE = 76
@@ -123,7 +127,17 @@ function loadWelcomeDismissed() {
   }
 }
 
+function loadSavedSessionId() {
+  try {
+    const raw = localStorage.getItem(CHAT_SESSION_KEY)
+    return isValidChatSessionId(raw) ? raw : ''
+  } catch {
+    return ''
+  }
+}
+
 export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNavigate }) {
+  const { isAuthenticated } = useAuth()
   const {
     catalogDishes,
     dishCache,
@@ -140,6 +154,8 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   const [open, setOpen] = useState(false)
   const [welcomeDismissed, setWelcomeDismissed] = useState(loadWelcomeDismissed)
   const [messages, setMessages] = useState(loadSavedMessages)
+  const [chatSessionId, setChatSessionId] = useState(loadSavedSessionId)
+  const [aiOnline, setAiOnline] = useState(false)
   const [draft, setDraft] = useState('')
   const [attachedImage, setAttachedImage] = useState(null)
   const [dragOverFile, setDragOverFile] = useState(false)
@@ -159,6 +175,8 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   const fileInputRef = useRef(null)
   const promptsRef = useRef(null)
   const msgSeqRef = useRef(1)
+  const sessionLoadedRef = useRef(false)
+  const streamAbortRef = useRef(null)
   const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, origX: 0, origY: 0 })
   const hasDraggedRef = useRef(false)
 
@@ -233,6 +251,50 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     }
   }, [open, messages.length, thinking])
 
+  useEffect(() => {
+    try {
+      if (chatSessionId) localStorage.setItem(CHAT_SESSION_KEY, chatSessionId)
+      else localStorage.removeItem(CHAT_SESSION_KEY)
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [chatSessionId])
+
+  useEffect(() => {
+    if (!isAuthenticated || !chatSessionId || sessionLoadedRef.current) return undefined
+    let active = true
+    sessionLoadedRef.current = true
+    chatApi
+      .getSessionHistory(chatSessionId)
+      .then(data => {
+        if (!active) return
+        const serverMsgs = Array.isArray(data?.messages) ? data.messages : []
+        if (serverMsgs.length > 0) {
+          const mapped = serverMsgs.map((m, idx) => ({
+            id: `srv-${chatSessionId}-${idx}`,
+            sender: m.role === 'user' ? 'user' : 'bot',
+            text: String(m.content || ''),
+            dishes: [],
+            action: null,
+          }))
+          setMessages([...getInitialWelcome(), ...mapped])
+          setAiOnline(true)
+        }
+      })
+      .catch(() => {
+        // Giữ lịch sử localStorage nếu phiên Redis hết hạn hoặc offline
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, chatSessionId])
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort?.()
+    }
+  }, [])
+
   function dismissWelcome(e) {
     e.stopPropagation()
     setWelcomeDismissed(true)
@@ -244,7 +306,29 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   }
 
   function handleResetChat() {
+    streamAbortRef.current?.abort?.()
+    const oldSession = chatSessionId
+    setChatSessionId('')
+    sessionLoadedRef.current = false
     setMessages(getInitialWelcome())
+    setThinking(false)
+    if (isAuthenticated && oldSession) {
+      chatApi.deleteSession(oldSession).catch(() => {})
+    }
+  }
+
+  function extractMentionedDishes(replyText) {
+    const lowerReply = String(replyText || '').toLowerCase()
+    if (!lowerReply || catalogDishes.length === 0) return []
+    const matched = []
+    for (const d of catalogDishes) {
+      if (matched.length >= 3) break
+      const clean = stripDishEmoji(d.name).toLowerCase()
+      if (clean.length >= 4 && lowerReply.includes(clean)) {
+        matched.push(formatDishCard(d))
+      }
+    }
+    return matched
   }
 
   function formatDishCard(d) {
@@ -267,7 +351,9 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       const todayIdx = dow === 0 ? 6 : dow - 1
       const todayPlan = Array.isArray(weekPlan) ? weekPlan[todayIdx] : null
       const plannedDishes = todayPlan
-        ? ['breakfast', 'lunch', 'dinner'].map(slot => findDishById(todayPlan[slot])).filter(Boolean)
+        ? ['breakfast', 'lunch', 'dinner']
+            .flatMap(slot => getSlotDishIds(todayPlan[slot]).map(findDishById))
+            .filter(Boolean)
         : []
 
       if (plannedDishes.length > 0) {
@@ -507,16 +593,105 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
     try {
       const activePool = safeCatalog.length > 0 ? safeCatalog : catalogDishes
-      let reply
       if (pendingImg && !clean) {
-        reply = {
-          text: 'Mình đã nhận được hình ảnh của bạn! Hiện Trợ lý Bếp chưa kết nối AI nhận diện ảnh tự động — bạn gõ giúp mình tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để mình gợi ý công thức chuẩn nhé.',
-          dishes: activePool.slice(0, 2).map(formatDishCard),
-          action: { page: 'recipes', label: 'Tìm trong kho công thức' },
-        }
-      } else {
-        reply = await buildAssistantReply(clean)
+        const botSeq = msgSeqRef.current++
+        setMessages(prev => [
+          ...prev,
+          {
+            id: `b-${sessionSeed}-${botSeq}`,
+            sender: 'bot',
+            text: 'Mình đã nhận được hình ảnh của bạn! Hiện Trợ lý Bếp chưa kết nối AI nhận diện ảnh tự động — bạn gõ giúp mình tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để mình gợi ý công thức chuẩn nhé.',
+            dishes: activePool.slice(0, 2).map(formatDishCard),
+            action: { page: 'recipes', label: 'Tìm trong kho công thức' },
+          },
+        ])
+        return
       }
+
+      if (isAuthenticated && clean) {
+        const familyProfileIds = members.map(m => Number(m?.profileId)).filter(n => Number.isInteger(n) && n > 0)
+        const botSeq = msgSeqRef.current++
+        const botId = `b-${sessionSeed}-${botSeq}`
+        setMessages(prev => [
+          ...prev,
+          { id: botId, sender: 'bot', text: '', dishes: [], action: null },
+        ])
+
+        const controller = new AbortController()
+        streamAbortRef.current = controller
+        let gotAnyDelta = false
+
+        try {
+          const result = await chatApi.streamMessage({
+            message: clean,
+            session_id: chatSessionId || undefined,
+            profile_ids: familyProfileIds,
+            signal: controller.signal,
+            onMeta: meta => {
+              if (meta?.session_id) setChatSessionId(meta.session_id)
+            },
+            onDelta: (_chunk, accumulated) => {
+              gotAnyDelta = true
+              setAiOnline(true)
+              setMessages(prev =>
+                prev.map(m => (m.id === botId ? { ...m, text: accumulated } : m))
+              )
+            },
+          })
+
+          const finalText = String(result?.reply || '').trim()
+          if (result?.session_id) setChatSessionId(result.session_id)
+          if (finalText) {
+            setAiOnline(true)
+            const mentioned = extractMentionedDishes(finalText)
+            setMessages(prev =>
+              prev.map(m => (m.id === botId ? { ...m, text: finalText, dishes: mentioned } : m))
+            )
+            return
+          }
+        } catch {
+          if (!gotAnyDelta) {
+            try {
+              const syncRes = await chatApi.sendMessage({
+                message: clean,
+                session_id: chatSessionId || undefined,
+                profile_ids: familyProfileIds,
+              })
+              if (syncRes?.session_id) setChatSessionId(syncRes.session_id)
+              if (syncRes?.reply) {
+                setAiOnline(true)
+                const mentioned = extractMentionedDishes(syncRes.reply)
+                setMessages(prev =>
+                  prev.map(m => (m.id === botId ? { ...m, text: syncRes.reply, dishes: mentioned } : m))
+                )
+                return
+              }
+            } catch {
+              // Rơi về bộ gợi ý cục bộ bên dưới khi Backend AI offline
+            }
+          } else {
+            return
+          }
+        }
+
+        // Fallback cục bộ nếu API RAG chưa sẵn sàng -> điền vào chính bong bóng botId
+        const fallbackReply = await buildAssistantReply(clean)
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === botId
+              ? {
+                  ...m,
+                  text: fallbackReply.text,
+                  dishes: fallbackReply.dishes || [],
+                  action: fallbackReply.action || null,
+                }
+              : m
+          )
+        )
+        return
+      }
+
+      const reply = await buildAssistantReply(clean)
       const botSeq = msgSeqRef.current++
       setMessages(prev => [
         ...prev,
@@ -668,7 +843,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
               </div>
               <div className="dmc-header-copy">
                 <strong>Trợ lý Bếp DailyMeal</strong>
-                <span>Sẵn sàng gợi ý thực đơn &amp; công thức</span>
+                <span>{aiOnline ? 'Kết nối AI Qdrant RAG · Sẵn sàng gợi ý' : 'Sẵn sàng gợi ý thực đơn & công thức'}</span>
               </div>
             </div>
 
@@ -737,6 +912,14 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                       </div>
                     </div>
                   )
+                }
+
+                if (
+                  !msg.text &&
+                  !(Array.isArray(msg.dishes) && msg.dishes.length > 0) &&
+                  !msg.action
+                ) {
+                  return null
                 }
 
                 return (
