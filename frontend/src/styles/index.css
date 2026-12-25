@@ -15858,6 +15858,15 @@ html.is-compact .panel {
   color: #256442;
 }
 
+.oft-missing-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(217, 114, 54, 0.13);
+  color: #b4531c;
+}
+
 .oft-member-sub {
   font-size: 12px;
   color: #657168;
@@ -16088,8 +16097,70 @@ html.is-compact .panel {
   flex: 1;
 }
 
+.oft-field-year {
+  width: 110px;
+}
+
 .oft-field-age {
-  width: 96px;
+  width: 84px;
+}
+
+.oft-nutrition-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 114, 54, 0.28);
+  background: rgba(217, 114, 54, 0.08);
+  color: #9e4819;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.oft-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.oft-activity-btn {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(47, 58, 49, 0.16);
+  background: #ffffff;
+  color: #36433a;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.oft-activity-btn strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1f3024;
+}
+
+.oft-activity-btn span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #5e6b62;
+}
+
+.oft-activity-btn:hover {
+  border-color: #2e7d52;
+}
+
+.oft-activity-btn.is-active {
+  border-color: #2e7d52;
+  background: rgba(46, 125, 82, 0.09);
+}
+
+.oft-activity-btn.is-active strong {
+  color: #1f5c3a;
 }
 
 .oft-field {
@@ -16673,8 +16744,13 @@ html.is-compact .panel {
   }
 
   .oft-field-split,
-  .oft-pair-grid {
+  .oft-pair-grid,
+  .oft-activity-grid {
     grid-template-columns: 1fr;
+  }
+
+  .oft-field-row {
+    flex-wrap: wrap;
   }
 
   .oft-spice-bar {

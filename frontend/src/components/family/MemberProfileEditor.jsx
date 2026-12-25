@@ -1,6 +1,16 @@
 import { useRef, useState } from 'react'
-import { AlertTriangle, Camera, Check, Flame, Heart, Leaf, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Camera, Check, Flame, Heart, Leaf, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
+import {
+  ACTIVITY_LEVEL_OPTIONS,
+  DEFAULT_ACTIVITY_LEVEL,
+  MIN_BIRTH_YEAR,
+  SEX_OPTIONS,
+  computeAgeFromBirthYear,
+  getCurrentYear,
+  isProfileMissingNutrition,
+  validateNutritionFields,
+} from '@/services'
 import {
   FAMILY_AVATAR_PRESETS,
   inferAvatarPresetId,
@@ -19,11 +29,17 @@ const ALLERGY_SUGGESTIONS = ['Hải sản có vỏ', 'Đậu phộng', 'Sữa', 
 const CANNOT_EAT_SUGGESTIONS = ['Thịt bò', 'Nội tạng', 'Đồ sống', 'Mắm tôm']
 const DISLIKE_SUGGESTIONS = ['Hành sống', 'Mướp đắng', 'Rau mùi', 'Cà tím', 'Ớt']
 
+const EMPTY_NUTRITION_ERRORS = { birth_year: '', sex: '', activity_level: '' }
+
 function createEmptyDraft() {
+  const defaultAge = 30
   return {
     role: 'khac',
     name: '',
-    age: 30,
+    birth_year: getCurrentYear() - defaultAge,
+    age: defaultAge,
+    sex: '',
+    activity_level: DEFAULT_ACTIVITY_LEVEL,
     isChild: false,
     isElderly: false,
     spiceLevel: 2,
@@ -33,6 +49,18 @@ function createEmptyDraft() {
     dislikes: [],
     avatarPreset: '',
     avatarDataUrl: '',
+  }
+}
+
+function hydrateDraft(member) {
+  const base = createEmptyDraft()
+  if (!member) return base
+  return {
+    ...base,
+    ...member,
+    birth_year: member.birth_year ?? '',
+    sex: member.sex ?? '',
+    activity_level: member.activity_level || DEFAULT_ACTIVITY_LEVEL,
   }
 }
 
@@ -102,19 +130,22 @@ export default function MemberProfileEditor({
 }) {
   const toast = useToast()
   const fileInputRef = useRef(null)
+  const [currentYear] = useState(() => getCurrentYear())
   const [prevKey, setPrevKey] = useState(isNew ? 'new' : member?.id)
-  const [draft, setDraft] = useState(() => (isNew ? createEmptyDraft() : { ...createEmptyDraft(), ...member }))
+  const [draft, setDraft] = useState(() => (isNew ? createEmptyDraft() : hydrateDraft(member)))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const [nameError, setNameError] = useState('')
+  const [nutritionErrors, setNutritionErrors] = useState(EMPTY_NUTRITION_ERRORS)
 
   const currentKey = isNew ? 'new' : member?.id
   if (currentKey !== prevKey) {
     setPrevKey(currentKey)
-    setDraft(isNew ? createEmptyDraft() : { ...createEmptyDraft(), ...member })
+    setDraft(isNew ? createEmptyDraft() : hydrateDraft(member))
     setConfirmDelete(false)
     setAvatarPickerOpen(false)
     setNameError('')
+    setNutritionErrors(EMPTY_NUTRITION_ERRORS)
   }
 
   function applyPatch(patch) {
@@ -130,33 +161,63 @@ export default function MemberProfileEditor({
     }
   }
 
+  function handleBirthYearChange(rawVal) {
+    if (rawVal === '') {
+      setNutritionErrors(prev => ({ ...prev, birth_year: '' }))
+      applyPatch({ birth_year: '' })
+      return
+    }
+    const parsed = Number(rawVal)
+    const ageFromYear = computeAgeFromBirthYear(parsed)
+    if (ageFromYear !== null) {
+      setNutritionErrors(prev => ({ ...prev, birth_year: '' }))
+      applyPatch({
+        birth_year: parsed,
+        age: ageFromYear,
+        isChild: ageFromYear < 12,
+        isElderly: ageFromYear >= 60,
+      })
+    } else {
+      applyPatch({ birth_year: rawVal })
+    }
+  }
+
   function handleAgeChange(rawAge) {
     const num = Math.max(0, Math.min(120, Number(rawAge) || 0))
+    setNutritionErrors(prev => ({ ...prev, birth_year: '' }))
     applyPatch({
       age: num,
+      birth_year: Math.max(MIN_BIRTH_YEAR, currentYear - num),
       isChild: num < 12,
       isElderly: num >= 60,
     })
   }
 
   function handleAgeGroupPick(group) {
+    setNutritionErrors(prev => ({ ...prev, birth_year: '' }))
     if (group === 'child') {
+      const nextAge = Number.isFinite(draft.age) && draft.age < 12 ? draft.age : 8
       applyPatch({
         isChild: true,
         isElderly: false,
-        age: draft.age < 12 ? draft.age : 8,
+        age: nextAge,
+        birth_year: currentYear - nextAge,
       })
     } else if (group === 'elderly') {
+      const nextAge = Number.isFinite(draft.age) && draft.age >= 60 ? draft.age : 65
       applyPatch({
         isChild: false,
         isElderly: true,
-        age: draft.age >= 60 ? draft.age : 65,
+        age: nextAge,
+        birth_year: currentYear - nextAge,
       })
     } else {
+      const nextAge = Number.isFinite(draft.age) && draft.age >= 12 && draft.age < 60 ? draft.age : 32
       applyPatch({
         isChild: false,
         isElderly: false,
-        age: draft.age >= 12 && draft.age < 60 ? draft.age : 32,
+        age: nextAge,
+        birth_year: currentYear - nextAge,
       })
     }
   }
@@ -186,7 +247,31 @@ export default function MemberProfileEditor({
       return
     }
     setNameError('')
-    const clean = { ...draft, name: draft.name.trim() }
+
+    const parsedYear =
+      draft.birth_year === '' || draft.birth_year === null || draft.birth_year === undefined
+        ? null
+        : Number(draft.birth_year)
+    const validation = validateNutritionFields({
+      birth_year: parsedYear,
+      sex: draft.sex,
+      activity_level: draft.activity_level || DEFAULT_ACTIVITY_LEVEL,
+    })
+    if (isNew && !validation.valid) {
+      setNutritionErrors(validation.errors)
+      return
+    }
+    setNutritionErrors(validation.valid ? EMPTY_NUTRITION_ERRORS : validation.errors)
+
+    const resolvedAge = computeAgeFromBirthYear(parsedYear) ?? draft.age ?? null
+    const clean = {
+      ...draft,
+      name: draft.name.trim(),
+      birth_year: Number.isInteger(parsedYear) ? parsedYear : null,
+      age: resolvedAge,
+      sex: draft.sex || null,
+      activity_level: draft.activity_level || DEFAULT_ACTIVITY_LEVEL,
+    }
     if (isNew) {
       onCreate(clean)
       return
@@ -354,8 +439,18 @@ export default function MemberProfileEditor({
         </div>
       )}
 
-      {/* Nhóm 1: Thông tin cơ bản gọn */}
+      {/* Nhóm 1: Thông tin cơ bản & Dinh dưỡng RDA */}
       <div className="oft-field-block">
+        {!isNew && isProfileMissingNutrition({
+          birth_year: Number(draft.birth_year),
+          sex: draft.sex,
+        }) && (
+          <div className="oft-nutrition-notice" role="status">
+            <AlertCircle size={14} strokeWidth={2} />
+            <span>Bổ sung năm sinh và giới tính để DailyMeal tính chuẩn khẩu phần dinh dưỡng (RDA) cho {draft.name || 'thành viên'}.</span>
+          </div>
+        )}
+
         <div className="oft-field-row">
           <div className="oft-field oft-field-grow">
             <label htmlFor="oft-member-name">Tên gọi trong nhà</label>
@@ -369,6 +464,20 @@ export default function MemberProfileEditor({
             {nameError && <small className="oft-error">{nameError}</small>}
           </div>
 
+          <div className="oft-field oft-field-year">
+            <label htmlFor="oft-member-birth-year">Năm sinh</label>
+            <input
+              id="oft-member-birth-year"
+              type="number"
+              min={MIN_BIRTH_YEAR}
+              max={currentYear}
+              value={draft.birth_year}
+              onChange={e => handleBirthYearChange(e.target.value)}
+              placeholder="1995"
+            />
+            {nutritionErrors.birth_year && <small className="oft-error">{nutritionErrors.birth_year}</small>}
+          </div>
+
           <div className="oft-field oft-field-age">
             <label htmlFor="oft-member-age">Tuổi</label>
             <input
@@ -376,37 +485,92 @@ export default function MemberProfileEditor({
               type="number"
               min={0}
               max={120}
-              value={draft.age}
+              value={draft.age ?? ''}
               onChange={e => handleAgeChange(e.target.value)}
             />
           </div>
         </div>
 
-        <div className="oft-field">
-          <span className="oft-label">Nhóm độ tuổi</span>
-          <div className="oft-pill-group">
-            <button
-              type="button"
-              className={`oft-pill${stageKey === 'child' ? ' is-active' : ''}`}
-              onClick={() => handleAgeGroupPick('child')}
-            >
-              Trẻ nhỏ (&lt;12t)
-            </button>
-            <button
-              type="button"
-              className={`oft-pill${stageKey === 'adult' ? ' is-active' : ''}`}
-              onClick={() => handleAgeGroupPick('adult')}
-            >
-              Trưởng thành
-            </button>
-            <button
-              type="button"
-              className={`oft-pill${stageKey === 'elderly' ? ' is-active' : ''}`}
-              onClick={() => handleAgeGroupPick('elderly')}
-            >
-              Cao tuổi (60+)
-            </button>
+        <div className="oft-field-split">
+          <div className="oft-field">
+            <span className="oft-label">Giới tính</span>
+            <div className="oft-pill-group" role="radiogroup" aria-label="Giới tính">
+              {SEX_OPTIONS.map(opt => {
+                const isActive = draft.sex === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    className={`oft-pill${isActive ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setNutritionErrors(prev => ({ ...prev, sex: '' }))
+                      applyPatch({ sex: opt.value })
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+            {nutritionErrors.sex && <small className="oft-error">{nutritionErrors.sex}</small>}
           </div>
+
+          <div className="oft-field">
+            <span className="oft-label">Nhóm độ tuổi</span>
+            <div className="oft-pill-group">
+              <button
+                type="button"
+                className={`oft-pill${stageKey === 'child' ? ' is-active' : ''}`}
+                onClick={() => handleAgeGroupPick('child')}
+              >
+                Trẻ nhỏ (&lt;12t)
+              </button>
+              <button
+                type="button"
+                className={`oft-pill${stageKey === 'adult' ? ' is-active' : ''}`}
+                onClick={() => handleAgeGroupPick('adult')}
+              >
+                Trưởng thành
+              </button>
+              <button
+                type="button"
+                className={`oft-pill${stageKey === 'elderly' ? ' is-active' : ''}`}
+                onClick={() => handleAgeGroupPick('elderly')}
+              >
+                Cao tuổi (60+)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="oft-field">
+          <span className="oft-label">Mức độ vận động hằng ngày</span>
+          <div className="oft-activity-grid" role="radiogroup" aria-label="Mức độ vận động">
+            {ACTIVITY_LEVEL_OPTIONS.map(opt => {
+              const isActive = (draft.activity_level || DEFAULT_ACTIVITY_LEVEL) === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  className={`oft-activity-btn${isActive ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setNutritionErrors(prev => ({ ...prev, activity_level: '' }))
+                    applyPatch({ activity_level: opt.value })
+                  }}
+                >
+                  <strong>{opt.fullLabel}</strong>
+                  <span>{opt.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+          {nutritionErrors.activity_level && (
+            <small className="oft-error">{nutritionErrors.activity_level}</small>
+          )}
         </div>
       </div>
 

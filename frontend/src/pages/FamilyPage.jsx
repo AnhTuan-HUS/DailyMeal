@@ -10,6 +10,7 @@ import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { getMissingNutritionLabels, getSexLabel, isProfileMissingNutrition } from '@/services'
 import { prefLabel } from '@/utils/family'
 import {
   FamilyTableIllustration,
@@ -178,6 +179,10 @@ export default function FamilyPage({ onShowRecipe }) {
                 members.map(m => {
                   const isSelected = !addingNew && activeMember?.id === m.id
                   const stageBadge = m.isChild ? 'Trẻ nhỏ' : m.isElderly ? 'Cao tuổi' : null
+                  const missingLabels = getMissingNutritionLabels(m)
+                  const missingNutrition = isProfileMissingNutrition(m)
+                  const sexText = getSexLabel(m.sex)
+                  const ageText = m.age !== null && m.age !== undefined ? `${m.age} tuổi` : 'Chưa rõ tuổi'
                   return (
                     <button
                       key={m.id}
@@ -198,8 +203,18 @@ export default function FamilyPage({ onShowRecipe }) {
                         <div className="oft-member-top">
                           <strong>{m.name}</strong>
                           {stageBadge && <span className="oft-stage-tag">{stageBadge}</span>}
+                          {missingNutrition && (
+                            <span
+                              className="oft-missing-badge"
+                              title={`Cần bổ sung ${missingLabels.join(', ')} để tính chuẩn RDA`}
+                            >
+                              Bổ sung RDA
+                            </span>
+                          )}
                         </div>
-                        <span className="oft-member-sub">{m.age} tuổi</span>
+                        <span className="oft-member-sub">
+                          {sexText ? `${sexText} • ${ageText}` : ageText}
+                        </span>
                         <span className="oft-member-taste">
                           {m.allergies.length > 0
                             ? `Dị ứng: ${m.allergies.join(', ')}`
