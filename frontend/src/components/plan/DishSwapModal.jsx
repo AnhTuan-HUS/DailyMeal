@@ -216,9 +216,12 @@ export default function DishSwapModal({
   })
 
   // Danh sách nguyên liệu đã tích chọn + gợi ý nguyên liệu từ `/api/v1/ingredients`
+  const currentDishId = currentDish?.id ?? null
+  const modalSyncKey = open ? `${mode}:${mealKey}:${currentDishId ?? ''}` : 'closed'
+  const [prevModalSyncKey, setPrevModalSyncKey] = useState(modalSyncKey)
   const [selectedIngredients, setSelectedIngredients] = useState([])
-  const [remoteIngSuggestions, setRemoteIngSuggestions] = useState([])
-  const [loadingIngs, setLoadingIngs] = useState(false)
+  const [rawRemoteIngSuggestions, setRawRemoteIngSuggestions] = useState([])
+  const [settledIngKw, setSettledIngKw] = useState('')
 
   // Danh sách món truy vấn trực tiếp từ `/api/v1/recipes` + món người dùng đang chọn (chế độ 1 món)
   const [remoteDishes, setRemoteDishes] = useState([])
@@ -227,18 +230,21 @@ export default function DishSwapModal({
   const [submitting, setSubmitting] = useState(false)
 
   // Đặt lại bộ lọc và lựa chọn mỗi khi mở modal
-  useEffect(() => {
-    if (!open) return
-    setSearchText('')
-    setMaxCookTime(0)
-    setOnlySafeFamily(true)
-    setManualMealTab('breakfast')
-    setManualSelections({ breakfast: [], lunch: [], dinner: [] })
-    setSelectedIngredients([])
-    setRemoteIngSuggestions([])
-    setSelectedDish(null)
-    setSubmitting(false)
-  }, [open, mealKey, currentDish?.id, mode])
+  if (modalSyncKey !== prevModalSyncKey) {
+    setPrevModalSyncKey(modalSyncKey)
+    if (open) {
+      setSearchText('')
+      setMaxCookTime(0)
+      setOnlySafeFamily(true)
+      setManualMealTab('breakfast')
+      setManualSelections({ breakfast: [], lunch: [], dinner: [] })
+      setSelectedIngredients([])
+      setRawRemoteIngSuggestions([])
+      setSettledIngKw('')
+      setSelectedDish(null)
+      setSubmitting(false)
+    }
+  }
 
   // Đóng nhanh hộp thoại bằng phím Escape
   useEffect(() => {
@@ -252,38 +258,41 @@ export default function DishSwapModal({
     return () => document.removeEventListener('keydown', handleEsc)
   }, [open, submitting, onClose])
 
+  const trimmedIngKw = searchText.trim()
+  const remoteIngSuggestions = useMemo(
+    () => (open && trimmedIngKw.length >= 1 ? rawRemoteIngSuggestions : []),
+    [open, trimmedIngKw, rawRemoteIngSuggestions]
+  )
+  const loadingIngs = Boolean(open && trimmedIngKw.length >= 1 && settledIngKw !== trimmedIngKw)
+
   // Truy vấn danh sách nguyên liệu từ `/api/v1/ingredients` theo ô tìm kiếm chính
   useEffect(() => {
-    const kw = searchText.trim()
-    if (!open || kw.length < 1) {
-      setRemoteIngSuggestions([])
-      setLoadingIngs(false)
+    if (!open || trimmedIngKw.length < 1) {
       return undefined
     }
     let active = true
-    setLoadingIngs(true)
     const timer = setTimeout(() => {
       ingredientsApi
-        .list({ q: kw, limit: 60 })
+        .list({ q: trimmedIngKw, limit: 60 })
         .then(({ items }) => {
           if (!active) return
           const names = (items || [])
             .map(it => formatIngredientLabel(it?.ingredient_name))
             .filter(Boolean)
-          setRemoteIngSuggestions(names)
+          setRawRemoteIngSuggestions(names)
         })
         .catch(() => {
-          if (active) setRemoteIngSuggestions([])
+          if (active) setRawRemoteIngSuggestions([])
         })
         .finally(() => {
-          if (active) setLoadingIngs(false)
+          if (active) setSettledIngKw(trimmedIngKw)
         })
     }, 180)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [open, searchText])
+  }, [open, trimmedIngKw])
 
   // Truy vấn trực tiếp `/api/v1/recipes` theo từ khóa tìm kiếm, nguyên liệu đã tích chọn và thời gian nấu
   useEffect(() => {
@@ -340,12 +349,12 @@ export default function DishSwapModal({
     })
 
     return Array.from(map.values()).filter(dish => {
-      if (isReplace && currentDish?.id && dish.id === currentDish.id) return false
+      if (isReplace && currentDishId && dish.id === currentDishId) return false
       if (maxCookTime > 0 && (Number(dish.time) || 30) > maxCookTime) return false
       if (onlySafeFamily && getDishAllergyMatches(dish, members).length > 0) return false
       return true
     })
-  }, [remoteDishes, candidatesPool, isReplace, currentDish?.id, maxCookTime, onlySafeFamily, members])
+  }, [remoteDishes, candidatesPool, isReplace, currentDishId, maxCookTime, onlySafeFamily, members])
 
   // Tập món thỏa mãn TẤT CẢ nguyên liệu người dùng đã tích chọn
   const dishesMatchingSelected = useMemo(() => {

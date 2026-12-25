@@ -102,8 +102,8 @@ export default function HeaderSearchBox({
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [recentList, setRecentList] = useState(() => loadRecentSearches())
-  const [remoteSuggestions, setRemoteSuggestions] = useState([])
-  const [loadingRemote, setLoadingRemote] = useState(false)
+  const [rawRemoteSuggestions, setRawRemoteSuggestions] = useState([])
+  const [settledRemoteQuery, setSettledRemoteQuery] = useState('')
 
   const containerRef = useRef(null)
   const inputRef = useRef(null)
@@ -164,16 +164,19 @@ export default function HeaderSearchBox({
     }))
   }, [trimmedQuery, catalogDishes])
 
+  const remoteSuggestions = useMemo(
+    () => (dropdownOpen && trimmedQuery ? rawRemoteSuggestions : []),
+    [dropdownOpen, trimmedQuery, rawRemoteSuggestions]
+  )
+  const loadingRemote = Boolean(dropdownOpen && trimmedQuery && settledRemoteQuery !== trimmedQuery)
+
   // Gọi Backend `/api/v1/recipes?q=...&limit=10` (debounce 180ms) để lấy đủ món khớp từ toàn bộ DB dự án
   useEffect(() => {
     if (!dropdownOpen || !trimmedQuery) {
-      setRemoteSuggestions([])
-      setLoadingRemote(false)
       return undefined
     }
 
     let cancelled = false
-    setLoadingRemote(true)
     const timer = setTimeout(async () => {
       try {
         const res = await recipesApi.list({ q: trimmedQuery, limit: MAX_SUGGESTIONS, page: 1 })
@@ -186,11 +189,11 @@ export default function HeaderSearchBox({
           kcal: dish.kcal,
           rawDish: dish,
         }))
-        setRemoteSuggestions(mapped)
+        setRawRemoteSuggestions(mapped)
       } catch {
-        if (!cancelled) setRemoteSuggestions([])
+        if (!cancelled) setRawRemoteSuggestions([])
       } finally {
-        if (!cancelled) setLoadingRemote(false)
+        if (!cancelled) setSettledRemoteQuery(trimmedQuery)
       }
     }, 180)
 

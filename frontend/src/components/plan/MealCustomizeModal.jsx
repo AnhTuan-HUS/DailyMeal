@@ -19,7 +19,7 @@ import {
 import { ingredientsApi } from '@/services'
 
 /** 3 cơ cấu mâm cơm thực tế cho Bữa trưa & Bữa tối dựa trên bảng `dish_type` và `cooking_time`. */
-export const MEAL_STRUCTURE_OPTIONS = [
+const MEAL_STRUCTURE_OPTIONS = [
   {
     id: 'standard',
     label: 'Mâm cơm chuẩn Việt',
@@ -37,7 +37,7 @@ export const MEAL_STRUCTURE_OPTIONS = [
   },
 ]
 
-export const COOK_TIME_OPTIONS = [
+const COOK_TIME_OPTIONS = [
   { value: 20, label: 'Dưới 20 phút' },
   { value: 45, label: '30 – 45 phút' },
   { value: 60, label: '45 – 60 phút' },
@@ -80,30 +80,36 @@ export default function MealCustomizeModal({
   onClose,
   onSubmit,
 }) {
+  const openSyncKey = open
+    ? `open:${defaultPersonCount}:${(defaultAvoidIngredients || []).join('|')}`
+    : 'closed'
+  const [prevOpenSyncKey, setPrevOpenSyncKey] = useState(openSyncKey)
   const [prefs, setPrefs] = useState(() => buildDefaultPrefs(defaultPersonCount, defaultAvoidIngredients))
 
   // State ô thêm nguyên liệu ưu tiên / cần tránh (kèm gợi ý trực tiếp từ `/api/v1/ingredients`)
   const [addingField, setAddingField] = useState(null) // 'preferred' | 'avoid' | null
   const [ingQuery, setIngQuery] = useState('')
-  const [ingSuggestions, setIngSuggestions] = useState([])
+  const [rawIngSuggestions, setRawIngSuggestions] = useState([])
   const inputRef = useRef(null)
 
-  useEffect(() => {
-    if (!open) return
-    setPrefs(prev => ({
-      ...prev,
-      personCount: Math.max(1, Math.min(20, Number(defaultPersonCount) || prev.personCount || 1)),
-      avoidIngredients:
-        prev.avoidIngredients.length > 0
-          ? prev.avoidIngredients
-          : Array.isArray(defaultAvoidIngredients)
-            ? defaultAvoidIngredients.filter(Boolean)
-            : [],
-    }))
-    setAddingField(null)
-    setIngQuery('')
-    setIngSuggestions([])
-  }, [open, defaultPersonCount, defaultAvoidIngredients])
+  if (openSyncKey !== prevOpenSyncKey) {
+    setPrevOpenSyncKey(openSyncKey)
+    if (open) {
+      setPrefs(prev => ({
+        ...prev,
+        personCount: Math.max(1, Math.min(20, Number(defaultPersonCount) || prev.personCount || 1)),
+        avoidIngredients:
+          prev.avoidIngredients.length > 0
+            ? prev.avoidIngredients
+            : Array.isArray(defaultAvoidIngredients)
+              ? defaultAvoidIngredients.filter(Boolean)
+              : [],
+      }))
+      setAddingField(null)
+      setIngQuery('')
+      setRawIngSuggestions([])
+    }
+  }
 
   useEffect(() => {
     if (!open) return undefined
@@ -129,10 +135,11 @@ export default function MealCustomizeModal({
     return undefined
   }, [addingField])
 
+  const ingSuggestions = addingField && ingQuery.trim().length >= 1 ? rawIngSuggestions : []
+
   useEffect(() => {
     const kw = ingQuery.trim()
     if (!addingField || kw.length < 1) {
-      setIngSuggestions([])
       return undefined
     }
     let active = true
@@ -142,10 +149,10 @@ export default function MealCustomizeModal({
         .then(({ items }) => {
           if (!active) return
           const names = (items || []).map(it => it?.ingredient_name).filter(Boolean)
-          setIngSuggestions(names)
+          setRawIngSuggestions(names)
         })
         .catch(() => {
-          if (active) setIngSuggestions([])
+          if (active) setRawIngSuggestions([])
         })
     }, 180)
     return () => {

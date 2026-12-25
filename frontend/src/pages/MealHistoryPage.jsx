@@ -220,7 +220,7 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
   const { isAuthenticated } = useAuth()
   const toast = useToast()
 
-  const now = useMemo(() => new Date(), [])
+  const [now] = useState(() => new Date())
   const currentMonthKey = useMemo(() => getMonthKey(now), [now])
 
   const [selectedMonth, setSelectedMonth] = useState('all')
@@ -230,32 +230,31 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
 
   // Báo cáo thống kê dinh dưỡng & chi phí thực tế từ Backend (`GET /api/v1/reports/nutrition`)
   const [reportDays, setReportDays] = useState(30)
-  const [nutritionReport, setNutritionReport] = useState(null)
-  const [reportLoading, setReportLoading] = useState(false)
+  const [rawNutritionReport, setRawNutritionReport] = useState(null)
+  const [settledReportKey, setSettledReportKey] = useState('')
   const personCount = Math.max(1, Math.min(20, members?.length || 1))
+  const currentReportKey = isAuthenticated ? `${reportDays}:${personCount}` : ''
+  const reportLoading = Boolean(currentReportKey && settledReportKey !== currentReportKey)
+  const nutritionReport = currentReportKey ? rawNutritionReport : null
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setNutritionReport(null)
-      return undefined
-    }
+    if (!currentReportKey) return undefined
     let active = true
-    setReportLoading(true)
     reportsApi
       .getNutritionReport({ days: reportDays, person_count: personCount })
       .then(data => {
-        if (active) setNutritionReport(data)
+        if (active) setRawNutritionReport(data)
       })
       .catch(() => {
-        if (active) setNutritionReport(null)
+        if (active) setRawNutritionReport(null)
       })
       .finally(() => {
-        if (active) setReportLoading(false)
+        if (active) setSettledReportKey(currentReportKey)
       })
     return () => {
       active = false
     }
-  }, [isAuthenticated, reportDays, personCount])
+  }, [currentReportKey, reportDays, personCount])
 
   // Kết hợp nhật ký đã đánh dấu `cooked` trong AppContext với danh sách mâm cơm hoàn chỉnh từ kho món thực tế
   const mealRecords = useMemo(() => {
@@ -413,7 +412,7 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
   /** Đưa món chính của mâm cơm vào thực đơn hôm nay và thông báo cho người dùng. */
   function handleRecookMeal(record) {
     const primaryDish = record.dishes.find(d => d.id) || null
-    const todayIdx = (new Date().getDay() + 6) % 7 // 0 = Thứ Hai .. 6 = Chủ Nhật
+    const todayIdx = (now.getDay() + 6) % 7 // 0 = Thứ Hai .. 6 = Chủ Nhật
     if (primaryDish?.id && setWeekMeal) {
       setWeekMeal(todayIdx, record.mealKey, primaryDish.id)
       toast(`Đã đưa "${primaryDish.name}" vào ${MEAL_LABELS[record.mealKey].toLowerCase()} hôm nay!`)

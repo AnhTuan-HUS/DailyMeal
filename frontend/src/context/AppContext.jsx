@@ -882,11 +882,14 @@ export function AppProvider({ children }) {
   }, [isAuthenticated])
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setFavoritesSyncStatus('local')
-      return
+    if (!isAuthenticated) return undefined
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) reloadFavorites()
+    })
+    return () => {
+      active = false
     }
-    reloadFavorites()
   }, [isAuthenticated, reloadFavorites])
 
   /** Nạp lại danh sách thực phẩm sẵn có trong tủ lạnh từ Backend `/api/v1/available-ingredients`. */
@@ -941,11 +944,14 @@ export function AppProvider({ children }) {
   }, [isAuthenticated])
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setFridgeSyncStatus('local')
-      return
+    if (!isAuthenticated) return undefined
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) reloadFridge()
+    })
+    return () => {
+      active = false
     }
-    reloadFridge()
   }, [isAuthenticated, reloadFridge])
 
   /** Đồng bộ dữ liệu chi tiết một `ShoppingListDetailOut` từ Backend vào trạng thái `ingredients` & `checked`. */
@@ -1010,11 +1016,14 @@ export function AppProvider({ children }) {
   )
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setShoppingSyncStatus('local')
-      return
+    if (!isAuthenticated) return undefined
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) reloadShoppingLists()
+    })
+    return () => {
+      active = false
     }
-    reloadShoppingLists()
   }, [isAuthenticated, reloadShoppingLists])
 
   /** Đảm bảo người dùng đã có ít nhất một danh sách đi chợ đang hoạt động trên Backend trước khi thêm mặt hàng. */

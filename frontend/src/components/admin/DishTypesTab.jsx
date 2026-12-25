@@ -40,9 +40,11 @@ export default function DishTypesTab({ onShowRecipe }) {
   const [dishTypes, setDishTypes] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [settledKey, setSettledKey] = useState('')
   const [error, setError] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const currentFetchKey = `${debouncedQuery}:${reloadTick}`
+  const loading = settledKey !== currentFetchKey
 
   // Trạng thái biểu mẫu Thêm mới / Chỉnh sửa
   const [editingItem, setEditingItem] = useState(null)
@@ -69,7 +71,6 @@ export default function DishTypesTab({ onShowRecipe }) {
   }, [searchQuery])
 
   const triggerReload = useCallback(() => {
-    setLoading(true)
     setError('')
     setReloadTick(t => t + 1)
   }, [])
@@ -77,7 +78,6 @@ export default function DishTypesTab({ onShowRecipe }) {
   // Tải danh sách loại món ăn từ `GET /api/v1/dish-types?q=...`
   useEffect(() => {
     let active = true
-    setLoading(true)
     dishTypesApi
       .list({ q: debouncedQuery })
       .then(items => {
@@ -90,12 +90,12 @@ export default function DishTypesTab({ onShowRecipe }) {
         setError(ex.message || 'Không thể tải danh mục loại món ăn.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setSettledKey(currentFetchKey)
       })
     return () => {
       active = false
     }
-  }, [debouncedQuery, reloadTick])
+  }, [debouncedQuery, currentFetchKey])
 
   // Danh sách gợi ý nhanh loại bỏ các tên đã tồn tại trong CSDL
   const availableSuggestions = useMemo(() => {

@@ -121,14 +121,18 @@ export default function MemberFormModal({ open, member = null, onClose, onSubmit
   const currentYear = getCurrentYear()
   const isEditing = Boolean(member?.id)
 
+  const syncKey = open ? `open:${member?.id ?? 'new'}` : 'closed'
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey)
   const [draft, setDraft] = useState(() => createInitialDraft(member))
   const [fieldErrors, setFieldErrors] = useState({ birth_year: '', sex: '', activity_level: '' })
 
-  useEffect(() => {
-    if (!open) return
-    setDraft(createInitialDraft(member))
-    setFieldErrors({ birth_year: '', sex: '', activity_level: '' })
-  }, [open, member])
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey)
+    if (open) {
+      setDraft(createInitialDraft(member))
+      setFieldErrors({ birth_year: '', sex: '', activity_level: '' })
+    }
+  }
 
   useEffect(() => {
     if (!open) return undefined

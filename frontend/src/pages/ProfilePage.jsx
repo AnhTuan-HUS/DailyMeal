@@ -6,7 +6,7 @@
  * khu vực, địa chỉ chi tiết, vai trò nấu ăn, thời gian rảnh).
  * Chức năng Đổi mật khẩu đã được tách riêng sang trang Cài đặt tài khoản (`SettingsPage`).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Camera, CheckCircle2, ChevronDown } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
@@ -86,6 +86,8 @@ export default function ProfilePage() {
   const toast = useToast()
   const fileInputRef = useRef(null)
 
+  const userSyncKey = `${user?.id ?? ''}:${user?.fullName ?? ''}:${user?.avatarUrl ?? ''}`
+  const [prevUserSyncKey, setPrevUserSyncKey] = useState(userSyncKey)
   const [savedSnapshot, setSavedSnapshot] = useState(() => ({
     fullName: user?.fullName || '',
     ...loadSavedExtra(user),
@@ -99,14 +101,15 @@ export default function ProfilePage() {
   const [errors, setErrors] = useState({ fullName: '', phone: '' })
 
   // Đồng bộ lại state khi chuyển tài khoản hoặc sau khi refreshUser
-  useEffect(() => {
+  if (userSyncKey !== prevUserSyncKey) {
+    setPrevUserSyncKey(userSyncKey)
     const next = {
       fullName: user?.fullName || '',
       ...loadSavedExtra(user),
     }
     setSavedSnapshot(next)
     setForm(next)
-  }, [user?.id, user?.fullName])
+  }
 
   const displayAvatar = user?.avatarUrl || form.localAvatar || ''
   const phoneVerified = isValidPhone(form.phone)
