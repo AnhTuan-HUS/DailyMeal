@@ -11,20 +11,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
-import { useAuth } from '@/context/AuthContext'
-import { useToast } from '@/context/ToastContext'
-import { spiceLabel } from '@/utils/family'
 import {
   getActivityLevelOption,
   getMissingNutritionLabels,
   getSexLabel,
   isProfileMissingNutrition,
-  isSelfProfile,
 } from '@/services/eatingProfilesApi'
 import MemberFormModal from '@/components/family/MemberFormModal'
 
 const ROLE_DISPLAY_NAMES = {
-  'ban-than': 'Chủ hộ',
+  'ban-than': 'Bản thân',
   me: 'Mẹ',
   bo: 'Bố',
   'vo-chong': 'Vợ / Chồng',
@@ -35,7 +31,7 @@ const ROLE_DISPLAY_NAMES = {
   khac: '',
 }
 
-/** Tạo dòng mô tả "Mục tiêu" hiển thị trên thẻ thành viên (dùng mục tiêu tự nhập hoặc suy luận từ mức vận động & độ tuổi). */
+/** Tạo dòng mô tả "Mục tiêu" hiển thị trên thẻ thành viên (ưu tiên mục tiêu tự nhập, dự phòng theo mức vận động & độ tuổi). */
 function getMemberGoalText(member) {
   if (member?.goal && String(member.goal).trim()) return member.goal.trim()
   if (member?.isChild) return 'Tăng trưởng thể chất, phát triển chiều cao và đủ năng lượng'
@@ -46,31 +42,7 @@ function getMemberGoalText(member) {
   return 'Duy trì cân nặng, ăn lành mạnh, hài hòa dinh dưỡng'
 }
 
-/** Tạo dòng mô tả "Khẩu vị" từ danh sách món thích, mức độ ăn cay và các nguyên liệu không thích/kiêng. */
-function getMemberTasteText(member) {
-  const parts = []
-  if (Array.isArray(member?.likes) && member.likes.length > 0) {
-    parts.push(`Thích ${member.likes.join(', ')}`)
-  }
-  const sp = Number(member?.spiceLevel)
-  if (Number.isFinite(sp)) {
-    if (sp === 0) parts.push('không ăn cay')
-    else if (sp === 1) parts.push('ăn cay rất nhẹ')
-    else if (sp >= 3) parts.push(spiceLabel(sp).toLowerCase())
-  }
-  if (Array.isArray(member?.cannotEat) && member.cannotEat.length > 0) {
-    parts.push(`kiêng ${member.cannotEat.join(', ')}`)
-  }
-  if (Array.isArray(member?.dislikes) && member.dislikes.length > 0) {
-    parts.push(`không thích ${member.dislikes.join(', ')}`)
-  }
-  if (parts.length === 0) return 'Khẩu vị hài hòa, dễ ăn theo mâm cơm gia đình'
-  const joined = parts.join(', ')
-  return joined.charAt(0).toUpperCase() + joined.slice(1)
-}
-
 export default function FamilyPage() {
-  const { user } = useAuth()
   const {
     members,
     incompleteMembers,
@@ -81,7 +53,6 @@ export default function FamilyPage() {
     removeMember,
     familySyncStatus,
   } = useApp()
-  const toast = useToast()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingMember, setEditingMember] = useState(null)
@@ -124,22 +95,17 @@ export default function FamilyPage() {
   function handleSaveMember(cleanData) {
     if (editingMember?.id) {
       updateMember(editingMember.id, cleanData)
-      toast(`Đã cập nhật hồ sơ ${cleanData.name}`)
     } else {
       addMember(cleanData)
-      toast(`Đã thêm ${cleanData.name} vào gia đình`)
     }
     setModalOpen(false)
     setEditingMember(null)
   }
 
+  /** Xóa thành viên ngay lập tức, không hiện hộp thoại xác nhận hay thông báo nổi. */
   function handleDeleteMember(member) {
     if (!member) return
-    if (!window.confirm(`Bạn có chắc muốn xóa thành viên "${member.name}" khỏi danh sách gia đình?`)) {
-      return
-    }
     removeMember(member.id)
-    toast(`Đã xóa ${member.name} khỏi gia đình`)
   }
 
   return (
@@ -210,20 +176,15 @@ export default function FamilyPage() {
         </div>
       ) : (
         <div className="fm-grid">
-          {members.map((m, idx) => {
-            const isSelf = isSelfProfile(m, user?.fullName) || m.role === 'ban-than'
+          {members.map(m => {
             const relationText = m.relationLabel || ROLE_DISPLAY_NAMES[m.role] || ''
             const showRelationInTitle =
               relationText &&
               relationText !== 'Chủ hộ' &&
+              relationText !== 'Bản thân' &&
+              m.name.trim().toLowerCase() !== relationText.trim().toLowerCase() &&
               !m.name.toLowerCase().includes(`(${relationText.toLowerCase()})`)
             const displayName = showRelationInTitle ? `${m.name} (${relationText})` : m.name
-
-            const badgeLabel =
-              isSelf || idx === 0 && m.role === 'ban-than'
-                ? 'Người nấu chính · Chủ hộ'
-                : 'Thành viên'
-            const isPrimaryBadge = badgeLabel !== 'Thành viên'
 
             const sexLabel = getSexLabel(m.sex)
             const activityOpt = getActivityLevelOption(m.activity_level)
@@ -239,7 +200,6 @@ export default function FamilyPage() {
             ].filter(Boolean)
 
             const goalText = getMemberGoalText(m)
-            const tasteText = getMemberTasteText(m)
 
             return (
               <article
@@ -250,9 +210,7 @@ export default function FamilyPage() {
                   <div className="fm-card-title-group">
                     <h2 className="fm-card-name">{displayName}</h2>
                     <div className="fm-badge-row">
-                      <span className={`fm-role-pill${isPrimaryBadge ? ' is-primary' : ''}`}>
-                        {badgeLabel}
-                      </span>
+                      <span className="fm-role-pill">Thành viên</span>
                       {m.isChild && <span className="fm-stage-pill is-child">Trẻ em</span>}
                       {!m.isChild && m.isElderly && <span className="fm-stage-pill is-elderly">Cao tuổi</span>}
                     </div>
@@ -296,14 +254,16 @@ export default function FamilyPage() {
                   </button>
                 )}
 
-                {/* Mục tiêu & Khẩu vị rõ ràng giống bố cục Hình 1 */}
+                {/* Mục tiêu, Món yêu thích & Dị ứng (đã bỏ dòng Khẩu vị thừa) */}
                 <div className="fm-card-details">
                   <p>
                     <strong>Mục tiêu:</strong> {goalText}
                   </p>
-                  <p>
-                    <strong>Khẩu vị:</strong> {tasteText}
-                  </p>
+                  {Array.isArray(m.likes) && m.likes.length > 0 && (
+                    <p>
+                      <strong>Thích ăn:</strong> {m.likes.join(', ')}
+                    </p>
+                  )}
                   {Array.isArray(m.allergies) && m.allergies.length > 0 && (
                     <p className="fm-allergy-line">
                       <strong>Dị ứng (tránh tuyệt đối):</strong>{' '}
