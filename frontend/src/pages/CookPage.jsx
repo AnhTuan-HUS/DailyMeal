@@ -37,9 +37,8 @@ import { stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
-import { useHeroParallax } from '@/utils/useHeroMotion'
+import { getSlotDishIds } from '@/utils/mealPlan'
 import dishFallback from '@/assets/dish-fallback.svg'
-import cookingHeroPhoto from '@/assets/cooking-hero-kitchen.jpg'
 
 const COOK_PROGRESS_STORAGE_KEY = 'dm_cook_progress_v1'
 const COOK_EXTRA_DISHES_STORAGE_KEY = 'dm_cook_extra_dishes_v1'
@@ -300,7 +299,6 @@ function extractRealSteps(dish) {
 
 export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const toast = useToast()
-  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     catalogDishes,
     dishCache,
@@ -330,14 +328,14 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     const seen = new Set()
     const list = []
     MEAL_SLOT_LABELS.forEach(slot => {
-      const id = day[slot.key]
-      const dish = id
-        ? dishCache[id] || catalogDishes.find(d => d.id === id) || fallbackDishes.find(d => d.id === id)
-        : null
-      if (dish && !seen.has(dish.id)) {
-        seen.add(dish.id)
-        list.push({ ...dish, mealSlotLabel: slot.label })
-      }
+      getSlotDishIds(day[slot.key]).forEach(id => {
+        const dish =
+          dishCache[id] || catalogDishes.find(d => d.id === id) || fallbackDishes.find(d => d.id === id) || null
+        if (dish && !seen.has(dish.id)) {
+          seen.add(dish.id)
+          list.push({ ...dish, mealSlotLabel: slot.label })
+        }
+      })
     })
     return list
   }, [weekPlan, todayIndex, dishCache, catalogDishes])
@@ -783,80 +781,24 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
   return (
     <section id="page-cook" className={`cs-page${isLargeText ? ' is-large-text' : ''}`}>
-      {/* A. HEADER BANNER ẢNH TOÀN KHUNG + KEN BURNS + PARALLAX + RISING STEAM */}
-      {!(studioUtility === 'studio' && studioMode === 'cooking') && (
-        <header
-          className="cs-intro"
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-        >
-          <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
-            <img
-              src={cookingHeroPhoto}
-              alt="Chảo gang đang chế biến món ăn ấm nóng trên bếp cùng hành lá và rau xanh chuẩn bị sẵn"
-              className="cs-intro-bg dm-hero-kenburns"
-              loading="eager"
-            />
-          </div>
-          <div className="cs-intro-scrim" aria-hidden="true" />
-
-          {/* Làn hơi ấm bay nhẹ ở vùng chảo thức ăn bên phải */}
-          <svg
-            className="cs-steam-layer"
-            viewBox="0 0 180 160"
-            aria-hidden="true"
+      {/* Nút quay lại khi đang mở công cụ phụ (Điều phối 2 bếp / Cứu món & Mẹo bếp) */}
+      {studioUtility !== 'studio' && (
+        <div className="cs-utility-backbar" role="navigation" aria-label="Quay lại hướng dẫn nấu ăn">
+          <button
+            type="button"
+            className="cs-util-pill is-active"
+            onClick={() => setStudioUtility('studio')}
           >
-            <path className="cs-steam-path" d="M46 135 C 34 105, 58 80, 44 48 C 36 30, 48 16, 42 4" />
-            <path className="cs-steam-path is-delay-1" d="M90 142 C 78 108, 102 82, 88 50 C 80 30, 92 14, 86 2" />
-            <path className="cs-steam-path is-delay-2" d="M134 132 C 122 102, 146 78, 132 46 C 124 28, 136 16, 130 6" />
-          </svg>
-
-          <div className="cs-intro-copy">
-            <span className="cs-eyebrow dm-stagger-1">GÓC BẾP GIA ĐÌNH • TRỢ LÝ NẤU ĂN</span>
-            <h1 className="cs-title dm-stagger-2">Cùng vào bếp nhé!</h1>
-            <p className="cs-lead dm-stagger-3">
-              Từng bước nhỏ để tạo nên những bữa cơm ngon cho gia đình.
-            </p>
-
-            <div className="cs-utility-links dm-stagger-4" role="navigation" aria-label="Công cụ hỗ trợ vào bếp">
-              {studioUtility !== 'studio' ? (
-                <button
-                  type="button"
-                  className="cs-util-btn is-active"
-                  onClick={() => setStudioUtility('studio')}
-                >
-                  <ArrowLeft size={14} strokeWidth={2} />
-                  <span>Quay lại Hướng dẫn từng bước</span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="cs-util-btn"
-                    onClick={() => setStudioUtility('timeline')}
-                  >
-                    <Clock size={14} strokeWidth={2} />
-                    <span>Điều phối 2 bếp (30p)</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cs-util-btn"
-                    onClick={() => setStudioUtility('rescue')}
-                  >
-                    <Sparkles size={14} strokeWidth={2} />
-                    <span>Cứu món & Mẹo bếp</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </header>
+            <ArrowLeft size={14} strokeWidth={2} />
+            <span>Quay lại Hướng dẫn từng bước</span>
+          </button>
+        </div>
       )}
 
       {/* ── LUỒNG CHÍNH: THE COOKING STUDIO ── */}
       {studioUtility === 'studio' && (
         <>
-          {/* Dải chọn món ăn 2 hàng thẳng tắp (Tab phân nhóm + 1 hàng ngang cuộn mượt + Nút Thêm nổi bật) */}
+          {/* Dải chọn món ăn 2 hàng thẳng tắp (Tab phân nhóm + công cụ phụ gọn bên phải) */}
           {studioMode !== 'cooking' && (
             <div className="cs-picker-bar">
               <div className="cs-picker-top">
@@ -881,17 +823,35 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                   </button>
                 </div>
 
-                {pickerTab === 'suggestions' && catalogDishes.length > 1 && (
+                <div className="cs-picker-top-actions">
+                  {pickerTab === 'suggestions' && catalogDishes.length > 1 && (
+                    <button
+                      type="button"
+                      className="cs-refresh-suggest-btn"
+                      onClick={() => setSuggestOffset(o => o + 1)}
+                      title="Đổi sang nhóm món gợi ý khác từ kho công thức"
+                    >
+                      <RefreshCw size={13.5} strokeWidth={2.1} />
+                      <span>Đổi gợi ý</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="cs-refresh-suggest-btn"
-                    onClick={() => setSuggestOffset(o => o + 1)}
-                    title="Đổi sang nhóm món gợi ý khác từ kho công thức"
+                    className="cs-util-pill"
+                    onClick={() => setStudioUtility('timeline')}
                   >
-                    <RefreshCw size={13.5} strokeWidth={2.1} />
-                    <span>Đổi gợi ý</span>
+                    <Clock size={13.5} strokeWidth={2} />
+                    <span>Điều phối 2 bếp (30p)</span>
                   </button>
-                )}
+                  <button
+                    type="button"
+                    className="cs-util-pill"
+                    onClick={() => setStudioUtility('rescue')}
+                  >
+                    <Sparkles size={13.5} strokeWidth={2} />
+                    <span>Cứu món &amp; Mẹo bếp</span>
+                  </button>
+                </div>
               </div>
 
               <div className="cs-picker-strip-wrap">

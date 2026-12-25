@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
   Clock,
   Heart,
   RefreshCw,
@@ -18,7 +17,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
-import heroKitchenPhoto from '@/assets/recipes-hero-kitchen.jpg'
 import ingMeatPhoto from '@/assets/ing-meat.jpg'
 import ingFishPhoto from '@/assets/ing-fish.jpg'
 import ingEggPhoto from '@/assets/ing-egg.jpg'
@@ -35,7 +33,6 @@ import {
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
-import { useHeroParallax } from '@/utils/useHeroMotion'
 
 const PAGE_LIMIT = 12
 
@@ -202,6 +199,25 @@ const INGREDIENT_GROUPS = [
   },
 ]
 
+/** Danh sách gọn các nguyên liệu chính phổ biến hiển thị mặc định trong Bộ lọc món ăn. */
+const CORE_FILTER_INGREDIENTS = [
+  { label: 'Gà', query: 'gà' },
+  { label: 'Thịt bò', query: 'bò' },
+  { label: 'Thịt heo', query: 'thịt heo' },
+  { label: 'Thịt ba chỉ', query: 'ba chỉ' },
+  { label: 'Sườn', query: 'sườn' },
+  { label: 'Cá hồi', query: 'cá hồi' },
+  { label: 'Cá lóc', query: 'cá lóc' },
+  { label: 'Tôm', query: 'tôm' },
+  { label: 'Trứng gà', query: 'trứng gà' },
+  { label: 'Đậu hũ', query: 'đậu hũ' },
+  { label: 'Cà chua', query: 'cà chua' },
+  { label: 'Nấm', query: 'nấm' },
+]
+
+/** Toàn bộ nguyên liệu con thật từ 6 nhóm (chỉ dùng để gợi ý khi người dùng gõ vào ô tìm nguyên liệu). */
+const ALL_VERIFIED_SUB_INGREDIENTS = INGREDIENT_GROUPS.flatMap(grp => grp.subIngredients)
+
 const TIME_RANGES = [
   { id: 'all', label: 'Mọi thời gian', maxApi: undefined },
   { id: 'under15', label: 'Dưới 15 phút', min: 0, max: 15, maxApi: 15 },
@@ -336,7 +352,6 @@ function getGroupAllergyWarnings(group, members) {
 export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const { registerDishInCache, totalRecipesCount, members, saved, toggleSave } = useApp()
   const toast = useToast()
-  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
   const [query, setQuery] = useState(initialQuery)
   const [debouncedQ, setDebouncedQ] = useState(initialQuery.trim())
@@ -349,15 +364,11 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   // Bộ lọc nâng cao (mở từ nút "Bộ lọc"): chọn NHIỀU nguyên liệu chi tiết để lọc món có tất cả nguyên liệu đó
   const [multiIngredients, setMultiIngredients] = useState([])
   const [ingSearch, setIngSearch] = useState('')
+  const [remoteIngOptions, setRemoteIngOptions] = useState([])
+  const [loadingIngSuggest, setLoadingIngSuggest] = useState(false)
   const [page, setPage] = useState(1)
 
   const [filterPanelOpen, setFilterPanelOpen] = useState(false)
-  const [openAccordions, setOpenAccordions] = useState({
-    type: true,
-    time: false,
-    method: false,
-    ingredients: true,
-  })
 
   const [apiDishTypes, setApiDishTypes] = useState([])
   const [rawApiItems, setRawApiItems] = useState([])
@@ -542,22 +553,81 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     reloadTick,
   ])
 
-  // Lọc danh sách nguyên liệu chi tiết theo từ khóa tìm kiếm trong hộp thoại Bộ lọc (chia theo đúng 6 nhóm)
-  const filteredIngredientGroups = useMemo(() => {
+  // Truy vấn gợi ý nguyên liệu thật từ các công thức PostgreSQL khi người dùng gõ vào ô tìm nguyên liệu
+  useEffect(() => {
+    const kw = ingSearch.trim()
+    if (!filterPanelOpen || kw.length < 1) {
+      setRemoteIngOptions([])
+      setLoadingIngSuggest(false)
+      return undefined
+    }
+    let active = true
+    setLoadingIngSuggest(true)
+    const timer = setTimeout(() => {
+      recipesApi
+        .list({ q: kw, limit: 60 })
+        .then(({ items }) => {
+          if (!active) return
+          const counts = new Map()
+          ;(items || []).forEach(dish => {
+            if (!Array.isArray(dish?.rawIngredients)) return
+            dish.rawIngredients.forEach(ri => {
+              const rawName = String(ri?.ingredient_name || '').trim()
+              if (!rawName || rawName.length > 32) return
+              if (!containsWholePhrase(rawName, kw)) return
+              const label = rawName.charAt(0).toUpperCase() + rawName.slice(1)
+              const key = label.toLowerCase()
+              counts.set(key, {
+                label,
+                query: rawName.toLowerCase(),
+                count: (counts.get(key)?.count || 0) + 1,
+              })
+            })
+          })
+          const sorted = Array.from(counts.values())
+            .sort((a, b) => b.count - a.count || a.label.length - b.label.length)
+            .slice(0, 14)
+            .map(({ label, query: q }) => ({ label, query: q }))
+          setRemoteIngOptions(sorted)
+        })
+        .catch(() => {
+          if (active) setRemoteIngOptions([])
+        })
+        .finally(() => {
+          if (active) setLoadingIngSuggest(false)
+        })
+    }, 200)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [filterPanelOpen, ingSearch])
+
+  // Danh sách nguyên liệu hiển thị gọn trong Bộ lọc:
+  // - Khi ô tìm kiếm trống: chỉ hiện 12 nguyên liệu chính phổ biến (không liệt kê tràn lan 60+ mục).
+  // - Khi người dùng gõ từ khóa: gợi ý các nguyên liệu khớp thật trong CSDL + danh mục chuẩn.
+  const visibleFilterIngredients = useMemo(() => {
     const qNorm = normalizeExactName(ingSearch)
-    return INGREDIENT_GROUPS.map(grp => ({
-      id: grp.id,
-      label: grp.label,
-      items: qNorm
-        ? grp.subIngredients.filter(
-            item =>
-              normalizeExactName(item.label).includes(qNorm) ||
-              normalizeExactName(item.query).includes(qNorm) ||
-              normalizeExactName(grp.label).includes(qNorm)
-          )
-        : grp.subIngredients,
-    })).filter(grp => grp.items.length > 0)
-  }, [ingSearch])
+    if (!qNorm) return CORE_FILTER_INGREDIENTS
+
+    const seen = new Map()
+    const addOpt = item => {
+      const key = normalizeExactName(item.label)
+      if (!key || seen.has(key)) return
+      seen.set(key, item)
+    }
+
+    ALL_VERIFIED_SUB_INGREDIENTS.forEach(item => {
+      if (
+        normalizeExactName(item.label).includes(qNorm) ||
+        normalizeExactName(item.query).includes(qNorm)
+      ) {
+        addOpt(item)
+      }
+    })
+    remoteIngOptions.forEach(addOpt)
+    return Array.from(seen.values()).slice(0, 16)
+  }, [ingSearch, remoteIngOptions])
 
   const processedResults = useMemo(() => {
     const sourcePool = usingFallback ? fallbackDishes : rawApiItems
@@ -677,12 +747,16 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     setSelectedGroup(prev => (prev === groupId ? null : groupId))
   }
 
-  /** Chỉ cho phép chọn duy nhất 1 nguyên liệu con trong dải 6 nhóm phía trên. */
+  /** Chỉ cho phép chọn duy nhất 1 nguyên liệu con trong dải 6 nhóm phía trên và tự động cuộn xuống kho món ăn. */
   function toggleIngredient(item) {
     const normalized =
       typeof item === 'string' ? { label: item, query: item.toLowerCase() } : item
+    const willSelect = selectedIngredient?.label !== normalized.label
     setPage(1)
-    setSelectedIngredient(prev => (prev?.label === normalized.label ? null : normalized))
+    setSelectedIngredient(willSelect ? normalized : null)
+    if (willSelect) {
+      setTimeout(() => scrollToElement('explore-results'), 60)
+    }
   }
 
   /** Chọn / bỏ chọn NHIỀU nguyên liệu chi tiết trong hộp thoại Bộ lọc (lọc món chứa tất cả nguyên liệu đã chọn). */
@@ -695,13 +769,14 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     )
   }
 
-  function toggleAccordion(key) {
-    setOpenAccordions(prev => ({ ...prev, [key]: !prev[key] }))
-  }
-
+  /** Cuộn mượt tới khối mục tiêu và bù trừ chiều cao header dính phía trên để tiêu đề hiển thị ngay đầu khung. */
   function scrollToElement(id) {
     const el = document.getElementById(id)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!el) return
+    const stickyHeader = document.querySelector('.topbar-sticky')
+    const offset = (stickyHeader?.offsetHeight || 136) + 12
+    const targetY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset)
+    window.scrollTo({ top: targetY, behavior: 'smooth' })
   }
 
   function changePage(nextPage) {
@@ -731,58 +806,9 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const endP = Math.min(processedResults.totalPages, startP + 4)
   for (let p = startP; p <= endP; p++) pageNumbers.push(p)
 
-  // Chỉ hiển thị chip bộ lọc từ khóa & các tiêu chí đang bật từ nút Bộ lọc (không hiển thị chip của dải 6 nhóm phía trên)
-  const activeChips = []
-  if (debouncedQ) activeChips.push({ key: 'q', label: `Từ khóa: "${debouncedQ}"`, onRemove: () => { setQuery(''); setDebouncedQ(''); setPage(1) } })
-  if (dishTypeId !== 'all') {
-    const dt = apiDishTypes.find(d => String(d.dish_type_id) === dishTypeId)
-    activeChips.push({ key: 'dt', label: dt?.label || 'Loại món', onRemove: () => { setDishTypeId('all'); setPage(1) } })
-  }
-  if (methodId !== 'all') {
-    const cm = COOKING_METHODS.find(m => String(m.cooking_method_id) === methodId)
-    activeChips.push({ key: 'cm', label: cm?.method_name || 'Cách nấu', onRemove: () => { setMethodId('all'); setPage(1) } })
-  }
-  if (timeRange !== 'all') {
-    const tr = TIME_RANGES.find(t => t.id === timeRange)
-    activeChips.push({ key: 'tr', label: tr?.label || timeRange, onRemove: () => { setTimeRange('all'); setPage(1) } })
-  }
-  multiIngredients.forEach(item => {
-    activeChips.push({
-      key: `multi-${item.label}`,
-      label: item.label,
-      onRemove: () => toggleMultiIngredient(item),
-    })
-  })
-
   return (
     <section id="page-recipes" className="exp-page">
-      {/* ── KHU VỰC 1: HERO BANNER GRADIENT ẤM + KEN BURNS + PARALLAX ── */}
-      <section
-        className="exp-hero"
-        aria-label="Khám phá món ăn"
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-      >
-        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
-          <img
-            src={heroKitchenPhoto}
-            alt="Bàn ăn gia đình Việt Nam với thịt kho tàu, canh chua và rau xanh tươi"
-            className="exp-hero-bg dm-hero-kenburns"
-            loading="eager"
-          />
-        </div>
-        <div className="exp-hero-scrim" aria-hidden="true" />
-
-        <div className="exp-hero-content">
-          <span className="exp-hero-badge dm-stagger-1">KHO CÔNG THỨC BẾP VIỆT</span>
-          <h1 className="dm-stagger-2">Tìm cảm hứng cho bữa cơm hôm nay</h1>
-          <p className="dm-stagger-3">
-            Hơn {totalRecipesCount.toLocaleString('vi-VN')} công thức món ngon dễ nấu, phân loại rõ ràng theo nguyên liệu, thời gian và khẩu vị gia đình.
-          </p>
-        </div>
-      </section>
-
-      {/* ── KHU VỰC 2: 6 NHÓM NGUYÊN LIỆU CHÍNH (CHỈ CHỌN 1) + NGUYÊN LIỆU CON THẬT TRONG DỰ ÁN (CHỈ CHỌN 1) ── */}
+      {/* ── KHU VỰC 1: 6 NHÓM NGUYÊN LIỆU CHÍNH (CHỈ CHỌN 1) + NGUYÊN LIỆU CON THẬT TRONG DỰ ÁN (CHỈ CHỌN 1) ── */}
       <section id="explore-ingredients" className="exp-section" aria-label="Chọn nhóm nguyên liệu chính">
         <div className="exp-ing-grid" role="radiogroup" aria-label="Nhóm nguyên liệu chính">
           {INGREDIENT_GROUPS.map(grp => {
@@ -832,10 +858,9 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
           <div className="exp-subing-bar" role="region" aria-label={`Nguyên liệu chi tiết trong nhóm ${activeGroupObj.label}`}>
             <div className="exp-subing-top">
               <span className="exp-subing-status">
-                Tìm thấy <strong>{processedResults.totalItems.toLocaleString('vi-VN')}</strong> công thức
                 {selectedIngredient
-                  ? ` làm từ ${selectedIngredient.label}`
-                  : ` thuộc nhóm ${activeGroupObj.label}`}
+                  ? `Các công thức làm từ ${selectedIngredient.label}`
+                  : `Các công thức thuộc nhóm ${activeGroupObj.label}`}
               </span>
               <button
                 type="button"
@@ -880,12 +905,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             </div>
 
             <div className="exp-results-controls">
-              <span className="exp-count-label">
-                {usingFallback
-                  ? `${processedResults.totalItems} món mẫu`
-                  : `${processedResults.totalItems.toLocaleString('vi-VN')} kết quả`}
-              </span>
-
               {/* Nút Bộ lọc thay thế hoàn toàn dropdown "Phù hợp nhất" (Hình 4) */}
               <button
                 type="button"
@@ -902,33 +921,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               </button>
             </div>
           </div>
-
-          {activeChips.length > 0 && (
-            <div className="exp-active-bar" role="region" aria-label="Điều kiện đang lọc">
-              <div className="exp-active-chips">
-                {activeChips.map(chip => (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    className="exp-active-chip"
-                    onClick={chip.onRemove}
-                  >
-                    <span>{chip.label}</span>
-                    <X size={13} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="exp-clear-link" onClick={resetAllFilters}>
-                Xóa bộ lọc
-              </button>
-            </div>
-          )}
-
-          {hasClientSideFilters && !usingFallback && !errorMsg && (
-            <p className="exp-scope-note">
-              Đang lọc &amp; sắp xếp trên tập {rawApiItems.length} công thức thực tế từ máy chủ cho các tiêu chí nâng cao.
-            </p>
-          )}
 
           {errorMsg && !usingFallback ? (
             <div className="exp-state-box">
@@ -1097,199 +1089,173 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             </div>
 
             <div className="exp-fmodal-body">
-              {/* 1. Loại món ăn */}
+              {/* 1. Nguyên liệu chi tiết (luôn mở sẵn) */}
               <div className="exp-acc-item">
-                <button
-                  type="button"
-                  className="exp-acc-trigger"
-                  aria-expanded={openAccordions.type}
-                  onClick={() => toggleAccordion('type')}
-                >
-                  <span>
-                    Loại món ăn
-                    {dishTypeId !== 'all' && <em className="exp-acc-badge">1</em>}
-                  </span>
-                  <ChevronDown size={16} className={openAccordions.type ? 'is-open' : ''} />
-                </button>
-                {openAccordions.type && (
-                  <div className="exp-fmodal-pills">
-                    <button
-                      type="button"
-                      className={`exp-fmodal-pill${dishTypeId === 'all' ? ' is-active' : ''}`}
-                      onClick={() => { setDishTypeId('all'); setPage(1) }}
-                    >
-                      Tất cả loại món
-                    </button>
-                    {apiDishTypes.map(dt => (
-                      <button
-                        key={dt.dish_type_id}
-                        type="button"
-                        className={`exp-fmodal-pill${dishTypeId === String(dt.dish_type_id) ? ' is-active' : ''}`}
-                        onClick={() => { setDishTypeId(String(dt.dish_type_id)); setPage(1) }}
-                      >
-                        {dt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Thời gian chế biến */}
-              <div className="exp-acc-item">
-                <button
-                  type="button"
-                  className="exp-acc-trigger"
-                  aria-expanded={openAccordions.time}
-                  onClick={() => toggleAccordion('time')}
-                >
-                  <span>
-                    Thời gian chế biến
-                    {timeRange !== 'all' && <em className="exp-acc-badge">1</em>}
-                  </span>
-                  <ChevronDown size={16} className={openAccordions.time ? 'is-open' : ''} />
-                </button>
-                {openAccordions.time && (
-                  <div className="exp-fmodal-pills">
-                    {TIME_RANGES.map(tr => (
-                      <button
-                        key={tr.id}
-                        type="button"
-                        className={`exp-fmodal-pill${timeRange === tr.id ? ' is-active' : ''}`}
-                        onClick={() => { setTimeRange(tr.id); setPage(1) }}
-                      >
-                        {tr.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 3. Cách chế biến */}
-              <div className="exp-acc-item">
-                <button
-                  type="button"
-                  className="exp-acc-trigger"
-                  aria-expanded={openAccordions.method}
-                  onClick={() => toggleAccordion('method')}
-                >
-                  <span>
-                    Cách chế biến
-                    {methodId !== 'all' && <em className="exp-acc-badge">1</em>}
-                  </span>
-                  <ChevronDown size={16} className={openAccordions.method ? 'is-open' : ''} />
-                </button>
-                {openAccordions.method && (
-                  <div className="exp-fmodal-pills">
-                    <button
-                      type="button"
-                      className={`exp-fmodal-pill${methodId === 'all' ? ' is-active' : ''}`}
-                      onClick={() => { setMethodId('all'); setPage(1) }}
-                    >
-                      Mọi phương pháp
-                    </button>
-                    {COOKING_METHODS.map(cm => (
-                      <button
-                        key={cm.cooking_method_id}
-                        type="button"
-                        className={`exp-fmodal-pill${methodId === String(cm.cooking_method_id) ? ' is-active' : ''}`}
-                        onClick={() => { setMethodId(String(cm.cooking_method_id)); setPage(1) }}
-                      >
-                        {cm.method_name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 4. Nguyên liệu chi tiết (CHỌN NHIỀU NGUYÊN LIỆU — lọc món có tất cả các nguyên liệu đã chọn) */}
-              <div className="exp-acc-item exp-acc-item--last">
-                <button
-                  type="button"
-                  className="exp-acc-trigger"
-                  aria-expanded={openAccordions.ingredients}
-                  onClick={() => toggleAccordion('ingredients')}
-                >
+                <div className="exp-acc-trigger" style={{ cursor: 'default' }}>
                   <span>
                     Nguyên liệu chi tiết
                     {multiIngredients.length > 0 && (
                       <em className="exp-acc-badge">{multiIngredients.length}</em>
                     )}
                   </span>
-                  <ChevronDown size={16} className={openAccordions.ingredients ? 'is-open' : ''} />
-                </button>
-                {openAccordions.ingredients && (
-                  <div className="exp-fmodal-ing-box">
-                    <p className="exp-fmodal-hint">
-                      Chọn nhiều nguyên liệu để tìm các món ăn có kết hợp tất cả nguyên liệu bạn chọn.
-                    </p>
+                </div>
+                <div className="exp-fmodal-ing-box">
+                  <p className="exp-fmodal-hint">
+                    Chọn nhiều nguyên liệu để tìm các món ăn có kết hợp tất cả nguyên liệu bạn chọn.
+                  </p>
 
-                    <div className="exp-fmodal-search">
-                      <Search size={15} strokeWidth={2} aria-hidden="true" />
-                      <input
-                        type="text"
-                        value={ingSearch}
-                        onChange={e => setIngSearch(e.target.value)}
-                        placeholder="Tìm nhanh nguyên liệu (gà, bò, sườn, cá hồi, cà chua, tôm...)"
-                        aria-label="Tìm nguyên liệu chi tiết"
-                      />
-                      {ingSearch && (
-                        <button
-                          type="button"
-                          className="exp-fmodal-search-clear"
-                          aria-label="Xóa từ khóa nguyên liệu"
-                          onClick={() => setIngSearch('')}
-                        >
-                          <X size={13} strokeWidth={2.2} />
-                        </button>
-                      )}
-                    </div>
-
-                    {multiIngredients.length > 0 && (
-                      <div className="exp-fmodal-selected">
-                        {multiIngredients.map(item => (
-                          <button
-                            key={item.label}
-                            type="button"
-                            className="exp-fmodal-pill is-active"
-                            onClick={() => toggleMultiIngredient(item)}
-                          >
-                            <span>{item.label}</span>
-                            <X size={12} strokeWidth={2.4} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </div>
+                  <div className="exp-fmodal-search">
+                    <Search size={15} strokeWidth={2} aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={ingSearch}
+                      onChange={e => setIngSearch(e.target.value)}
+                      placeholder="Tìm nhanh nguyên liệu (gà, bò, sườn, cá hồi, cà chua, tôm...)"
+                      aria-label="Tìm nguyên liệu chi tiết"
+                    />
+                    {ingSearch && (
+                      <button
+                        type="button"
+                        className="exp-fmodal-search-clear"
+                        aria-label="Xóa từ khóa nguyên liệu"
+                        onClick={() => setIngSearch('')}
+                      >
+                        <X size={13} strokeWidth={2.2} />
+                      </button>
                     )}
+                  </div>
 
-                    <div className="exp-fmodal-groups">
-                      {filteredIngredientGroups.length === 0 ? (
+                  {multiIngredients.length > 0 && (
+                    <div className="exp-fmodal-selected">
+                      {multiIngredients.map(item => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          className="exp-fmodal-pill is-active"
+                          onClick={() => toggleMultiIngredient(item)}
+                        >
+                          <span>{item.label}</span>
+                          <X size={12} strokeWidth={2.4} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="exp-fmodal-groups">
+                    <div className="exp-fmodal-group">
+                      <span className="exp-fmodal-group-label">
+                        {ingSearch.trim()
+                          ? loadingIngSuggest
+                            ? `Đang gợi ý nguyên liệu khớp “${ingSearch.trim()}”...`
+                            : `Gợi ý nguyên liệu khớp “${ingSearch.trim()}”`
+                          : 'Nguyên liệu chính phổ biến'}
+                      </span>
+                      {visibleFilterIngredients.length === 0 ? (
                         <p className="exp-fmodal-empty">Không tìm thấy nguyên liệu phù hợp.</p>
                       ) : (
-                        filteredIngredientGroups.map(grp => (
-                          <div key={grp.id} className="exp-fmodal-group">
-                            <span className="exp-fmodal-group-label">{grp.label}</span>
-                            <div className="exp-fmodal-pills">
-                              {grp.items.map(item => {
-                                const isPicked = multiIngredients.some(x => x.label === item.label)
-                                return (
-                                  <button
-                                    key={item.label}
-                                    type="button"
-                                    aria-pressed={isPicked}
-                                    className={`exp-fmodal-pill${isPicked ? ' is-active' : ''}`}
-                                    onClick={() => toggleMultiIngredient(item)}
-                                  >
-                                    {isPicked && <Check size={12} strokeWidth={2.8} aria-hidden="true" />}
-                                    <span>{item.label}</span>
-                                  </button>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        ))
+                        <div className="exp-fmodal-pills">
+                          {visibleFilterIngredients.map(item => {
+                            const isPicked = multiIngredients.some(
+                              x => normalizeExactName(x.label) === normalizeExactName(item.label)
+                            )
+                            return (
+                              <button
+                                key={item.label}
+                                type="button"
+                                aria-pressed={isPicked}
+                                className={`exp-fmodal-pill${isPicked ? ' is-active' : ''}`}
+                                onClick={() => toggleMultiIngredient(item)}
+                              >
+                                {isPicked && <Check size={12} strokeWidth={2.8} aria-hidden="true" />}
+                                <span>{item.label}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
                       )}
                     </div>
                   </div>
-                )}
+                </div>
+              </div>
+
+              {/* 2. Loại món ăn (luôn mở sẵn) */}
+              <div className="exp-acc-item">
+                <div className="exp-acc-trigger" style={{ cursor: 'default' }}>
+                  <span>
+                    Loại món ăn
+                    {dishTypeId !== 'all' && <em className="exp-acc-badge">1</em>}
+                  </span>
+                </div>
+                <div className="exp-fmodal-pills">
+                  <button
+                    type="button"
+                    className={`exp-fmodal-pill${dishTypeId === 'all' ? ' is-active' : ''}`}
+                    onClick={() => { setDishTypeId('all'); setPage(1) }}
+                  >
+                    Tất cả loại món
+                  </button>
+                  {apiDishTypes.map(dt => (
+                    <button
+                      key={dt.dish_type_id}
+                      type="button"
+                      className={`exp-fmodal-pill${dishTypeId === String(dt.dish_type_id) ? ' is-active' : ''}`}
+                      onClick={() => { setDishTypeId(String(dt.dish_type_id)); setPage(1) }}
+                    >
+                      {dt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3. Thời gian chế biến (luôn mở sẵn) */}
+              <div className="exp-acc-item">
+                <div className="exp-acc-trigger" style={{ cursor: 'default' }}>
+                  <span>
+                    Thời gian chế biến
+                    {timeRange !== 'all' && <em className="exp-acc-badge">1</em>}
+                  </span>
+                </div>
+                <div className="exp-fmodal-pills">
+                  {TIME_RANGES.map(tr => (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      className={`exp-fmodal-pill${timeRange === tr.id ? ' is-active' : ''}`}
+                      onClick={() => { setTimeRange(tr.id); setPage(1) }}
+                    >
+                      {tr.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Cách chế biến (luôn mở sẵn) */}
+              <div className="exp-acc-item exp-acc-item--last">
+                <div className="exp-acc-trigger" style={{ cursor: 'default' }}>
+                  <span>
+                    Cách chế biến
+                    {methodId !== 'all' && <em className="exp-acc-badge">1</em>}
+                  </span>
+                </div>
+                <div className="exp-fmodal-pills">
+                  <button
+                    type="button"
+                    className={`exp-fmodal-pill${methodId === 'all' ? ' is-active' : ''}`}
+                    onClick={() => { setMethodId('all'); setPage(1) }}
+                  >
+                    Mọi phương pháp
+                  </button>
+                  {COOKING_METHODS.map(cm => (
+                    <button
+                      key={cm.cooking_method_id}
+                      type="button"
+                      className={`exp-fmodal-pill${methodId === String(cm.cooking_method_id) ? ' is-active' : ''}`}
+                      onClick={() => { setMethodId(String(cm.cooking_method_id)); setPage(1) }}
+                    >
+                      {cm.method_name}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1305,9 +1271,12 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
               <button
                 type="button"
                 className="exp-fmodal-apply"
-                onClick={() => setFilterPanelOpen(false)}
+                onClick={() => {
+                  setFilterPanelOpen(false)
+                  setTimeout(() => scrollToElement('explore-results'), 80)
+                }}
               >
-                Xem {processedResults.totalItems.toLocaleString('vi-VN')} món ăn
+                Xem món ăn
               </button>
             </div>
           </div>

@@ -19,9 +19,12 @@ import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { getCurrentWeekDates } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { getPrimarySlotDishId } from '@/utils/mealPlan'
 import { useHeroParallax } from '@/utils/useHeroMotion'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
+import { recommendationsApi } from '@/services'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import BrandLogo from '@/components/common/BrandLogo'
 import NutritionIncompleteModal from '@/components/family/NutritionIncompleteModal'
@@ -176,10 +179,12 @@ function useSectionReveal() {
 
 export default function HomePage({ onNavigate, onShowRecipe }) {
   const toast = useToast()
+  const { isAuthenticated } = useAuth()
   const pageRef = useSectionReveal()
   const {
     catalogDishes,
     dishCache,
+    registerDishInCache,
     ingredients,
     checked,
     members,
@@ -187,6 +192,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     setFocusedMemberId,
     weekPlan,
     swapWeekMeal,
+    setWeekMeal,
     saved,
     toggleSave,
   } = useApp()
@@ -209,11 +215,11 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     dinner: activeCatalog[2]?.id || activeCatalog[0]?.id,
   }
 
-  // KHU VỰC 3: Đúng 3 bữa thật của ngày đang chọn từ `weekPlan`
+  // KHU VỰC 3: Đúng 3 bữa thật của ngày đang chọn từ `weekPlan` (tương thích cả bữa 1 món & mâm nhiều món)
   const todayTable = useMemo(() => {
-    const breakfastDish = findDish(selectedDayPlan?.breakfast)
-    const lunchDish = findDish(selectedDayPlan?.lunch)
-    const dinnerDish = findDish(selectedDayPlan?.dinner)
+    const breakfastDish = findDish(getPrimarySlotDishId(selectedDayPlan?.breakfast))
+    const lunchDish = findDish(getPrimarySlotDishId(selectedDayPlan?.lunch))
+    const dinnerDish = findDish(getPrimarySlotDishId(selectedDayPlan?.dinner))
     const isViewingToday = activeDay === todayIdx
 
     const slotMap = {
@@ -282,11 +288,37 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const doneShopCount = checked.size
   const pendingShopCount = Math.max(0, totalShopCount - doneShopCount)
   const todayRealPlan = safeWeekPlan[todayIdx] || selectedDayPlan
-  const upcomingDish = findDish(todayRealPlan?.[upcomingKey])
+  const upcomingDish = findDish(getPrimarySlotDishId(todayRealPlan?.[upcomingKey]))
 
   const allergyList = useMemo(() => getUniqueAllergies(members), [members])
 
-  function performQuickSwap(slotKey) {
+  async function performQuickSwap(slotKey) {
+    if (isAuthenticated) {
+      try {
+        const profileIds = (members || [])
+          .map(m => Number(m?.profileId ?? m?.profile_id))
+          .filter(id => Number.isInteger(id) && id > 0)
+        const excludeIds = ['breakfast', 'lunch', 'dinner']
+          .map(k => getPrimarySlotDishId(selectedDayPlan?.[k]))
+          .filter(Boolean)
+        const dishTypeId = slotKey === 'dinner' ? 2 : slotKey === 'lunch' ? 1 : undefined
+        const recs = await recommendationsApi.recommendDishes({
+          profile_ids: profileIds.length > 0 ? profileIds : undefined,
+          dish_type_id: dishTypeId,
+          exclude_recipe_ids: excludeIds,
+          limit: 5,
+        })
+        if (recs.length > 0 && recs[0]?.recipe?.id) {
+          const picked = recs[Math.floor(Math.random() * recs.length)].recipe
+          registerDishInCache(picked)
+          setWeekMeal(activeDay, slotKey, picked.id)
+          toast(`Đã đổi sang "${stripDishEmoji(picked.name)}" theo gợi ý cá nhân hóa`)
+          return
+        }
+      } catch {
+        // Dự phòng đổi món từ kho công thức hiện tại
+      }
+    }
     swapWeekMeal(activeDay, slotKey)
     toast('Đã đổi sang món khác từ kho công thức')
   }
