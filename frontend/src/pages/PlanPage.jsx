@@ -1,8 +1,11 @@
 /**
  * @file pages/PlanPage.jsx
- * @description Trang Lên thực đơn toàn diện theo concept "The Art of Meal Planning – Modern Vietnamese Kitchen":
- * 4 khu vực Editorial (Introduction · Hybrid Weekly Meal Planner · Meal Inspiration · Kitchen Preparation)
- * kết nối trực tiếp kho công thức PostgreSQL, hồ sơ dị ứng gia đình, Tủ lạnh và Giỏ đi chợ.
+ * @description Trang Lên thực đơn tuần của DailyMeal (bản tinh gọn & hoàn thiện):
+ *   - Đẩy thẳng thanh lịch tuần lên sát đầu trang (không còn Hero Banner hay khối Gợi ý bữa tiếp theo thừa).
+ *   - Trạng thái chờ trống thân thiện khi chưa lên thực đơn với nút "Gợi ý nhanh cho hôm nay" & "Tự lên thực đơn".
+ *   - Hộp thoại Tùy chỉnh mâm cơm (Số người, Cơ cấu mâm Trưa/Tối, Thời gian nấu, Nguyên liệu ưu tiên & cần tránh).
+ *   - Trình bày tách bạch 3 khung Bữa sáng (1 món nhẹ) · Bữa trưa (mâm 2–3 món có nhãn Món chính / Món canh / Món phụ)
+ *     · Bữa tối (mâm 2–3 món riêng biệt), kèm khu vực đối chiếu Tủ lạnh & đẩy nguyên liệu sang Đi chợ.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -11,46 +14,117 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Moon,
   MoreHorizontal,
   Plus,
   RefreshCw,
-  Search,
+  SlidersHorizontal,
   Sparkles,
+  Sun,
+  Sunrise,
   Trash2,
-  X,
+  Zap,
 } from 'lucide-react'
-import planHeroPhoto from '@/assets/plan-family-meal-hero.jpg'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { recipesApi, recommendationsApi } from '@/services'
 import { getWeekDates, getWeekKey } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
-import { useHeroParallax } from '@/utils/useHeroMotion'
+import { normalizeMealSlot } from '@/utils/mealPlan'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import dishFallback from '@/assets/dish-fallback.svg'
 import NutritionIncompleteModal from '@/components/family/NutritionIncompleteModal'
+import MealCustomizeModal from '@/components/plan/MealCustomizeModal'
+import DishSwapModal from '@/components/plan/DishSwapModal'
 
-const MEAL_TYPES = [
-  { key: 'breakfast', label: 'Bữa sáng', short: 'Sáng' },
-  { key: 'lunch',     label: 'Bữa trưa',  short: 'Trưa' },
-  { key: 'dinner',    label: 'Bữa tối',   short: 'Tối' },
+const MEAL_SECTIONS = [
+  {
+    key: 'breakfast',
+    label: 'Bữa sáng',
+    short: 'Sáng',
+    subtitle: 'Khởi đầu ngày mới đủ năng lượng',
+    Icon: Sunrise,
+    tone: 'breakfast',
+  },
+  {
+    key: 'lunch',
+    label: 'Bữa trưa',
+    short: 'Trưa',
+    subtitle: 'Mâm cơm gia đình đủ chất',
+    Icon: Sun,
+    tone: 'lunch',
+  },
+  {
+    key: 'dinner',
+    label: 'Bữa tối',
+    short: 'Tối',
+    subtitle: 'Bữa cơm sum vầy ấm cúng',
+    Icon: Moon,
+    tone: 'dinner',
+  },
 ]
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
+const BOARD_WEEKDAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật']
 const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+
+/** Các từ khóa truy vấn thực tế trên PostgreSQL để lấy đúng món ăn sáng nhẹ Việt Nam. */
+const BREAKFAST_DB_QUERIES = ['bún', 'phở', 'bánh mì', 'cháo', 'miến', 'xôi', 'bánh ướt', 'trứng ốp']
 
 function getTodayIdx() {
   const dow = new Date().getDay()
   return dow === 0 ? 6 : dow - 1
 }
 
-function getPreferredSpotlightKey(isToday) {
-  if (!isToday) return 'dinner'
-  const hour = new Date().getHours()
-  if (hour < 10) return 'breakfast'
-  if (hour < 15) return 'lunch'
-  return 'dinner'
+/** Nhận diện chính xác món ăn sáng nhẹ (bún, phở, bánh mì, cháo, xôi, miến, bánh ướt, trứng ốp), loại trừ nhầm "cải bó xôi" / "canh ...". */
+function isLightBreakfastDish(dish) {
+  if (!dish) return false
+  const name = stripDishEmoji(dish.name || '').toLowerCase()
+  if (/cải bó xôi|^canh\s|^lẩu\s/.test(name)) return false
+  return /(bánh mì|phở|bún|cháo|\bxôi\b|miến|hủ tiếu|bánh cuốn|bánh ướt|bánh bao|bánh xèo|mì xào|trứng ốp|nui)/.test(
+    name
+  )
+}
+
+/** Nhận diện vai trò món chính / món canh / món phụ dựa trên `dish_type_id` thật của PostgreSQL và tên món. */
+function isMainDish(dish) {
+  if (!dish) return false
+  if (isLightBreakfastDish(dish)) return false
+  if (Number(dish.dish_type_id) === 1 || dish.dishTypeName === 'main') return true
+  return dish.type === 'man' || /(kho|rang|chiên|nướng|sườn|thịt|cá|gà|bò|tôm)/i.test(dish.name || '')
+}
+
+function isSoupDish(dish) {
+  if (!dish) return false
+  if (Number(dish.dish_type_id) === 2 || dish.dishTypeName === 'soup') return true
+  return dish.type === 'canh' || /(^canh\s|\bcanh\b|\bsúp\b)/i.test(dish.name || '')
+}
+
+function isSideDish(dish) {
+  if (!dish) return false
+  if (isSoupDish(dish) || isLightBreakfastDish(dish)) return false
+  if (Number(dish.dish_type_id) === 3 || dish.dishTypeName === 'side') return true
+  return dish.type === 'rau' || /(xào|luộc|nộm|gỏi|salad|rau|đậu|cải|muối xổi)/i.test(dish.name || '')
+}
+
+/** Kiểm tra món ăn có chứa từ khóa nguyên liệu nào trong tên hoặc danh sách `rawIngredients`/`ingredients` hay không. */
+function dishContainsAnyKeyword(dish, keywords) {
+  if (!dish || !Array.isArray(keywords) || keywords.length === 0) return false
+  const ingText = (dish.ingredients || [])
+    .map(i => (typeof i === 'string' ? i : i?.ingredient_name || i?.name || ''))
+    .join(' ')
+  const rawText = (dish.rawIngredients || [])
+    .map(i => i?.ingredient_name || '')
+    .join(' ')
+  const hay = `${stripDishEmoji(dish.name || '')} ${ingText} ${rawText}`.toLowerCase()
+  return keywords.some(kw => {
+    const clean = String(kw || '').trim().toLowerCase()
+    return clean.length >= 2 && hay.includes(clean)
+  })
 }
 
 function parseIngredientEntry(ing) {
@@ -73,52 +147,71 @@ function parseIngredientEntry(ing) {
   return null
 }
 
-function collectIngredientsForMeals(mealsList) {
+/** Tổng hợp toàn bộ nguyên liệu (lọc trùng) từ tất cả các món trong ngày hoặc cả tuần. */
+function collectIngredientsForMeals(daysList) {
   const seen = new Set()
   const items = []
-  mealsList.forEach(dayMeals => {
-    MEAL_TYPES.forEach(mt => {
-      const dish = dayMeals?.[mt.key]
-      if (!dish || !Array.isArray(dish.ingredients)) return
-      dish.ingredients.forEach(raw => {
-        const parsed = parseIngredientEntry(raw)
-        if (!parsed) return
-        const key = parsed.name.toLowerCase()
-        if (!seen.has(key)) {
-          seen.add(key)
-          items.push(parsed)
-        }
+  daysList.forEach(dayMeals => {
+    MEAL_SECTIONS.forEach(ms => {
+      const slotItems = dayMeals?.[ms.key] || []
+      slotItems.forEach(({ dish }) => {
+        if (!dish || !Array.isArray(dish.ingredients)) return
+        const source =
+          Array.isArray(dish.rawIngredients) && dish.rawIngredients.length > 0
+            ? dish.rawIngredients
+            : dish.ingredients
+        source.forEach(raw => {
+          const parsed = parseIngredientEntry(raw)
+          if (!parsed) return
+          const key = parsed.name.toLowerCase()
+          if (!seen.has(key)) {
+            seen.add(key)
+            items.push(parsed)
+          }
+        })
       })
     })
   })
   return items
 }
 
+/** Tính thống kê số bữa đã có món, tổng số món, tổng thời gian nấu và tổng kcal của một ngày. */
 function getDayStats(dayMeals) {
-  let count = 0
+  let mealCount = 0
+  let dishCount = 0
   let time = 0
   let cal = 0
-  MEAL_TYPES.forEach(mt => {
-    const d = dayMeals?.[mt.key]
-    if (d) {
-      count++
-      time += Number(d.time) || 0
-      cal += parseInt(d.cal, 10) || 0
-    }
+  MEAL_SECTIONS.forEach(ms => {
+    const list = dayMeals?.[ms.key] || []
+    if (list.length > 0) mealCount++
+    list.forEach(({ dish }) => {
+      if (!dish) return
+      dishCount++
+      time += Number(dish.time) || 0
+      cal += parseInt(dish.cal, 10) || 0
+    })
   })
-  return { count, time, cal }
+  return { mealCount, dishCount, time, cal }
 }
 
-function matchesMealSlotHint(dish, mealKey) {
+function getMealBlockStats(slotItems) {
+  let time = 0
+  let cal = 0
+  ;(slotItems || []).forEach(({ dish }) => {
+    if (!dish) return
+    time += Number(dish.time) || 0
+    cal += parseInt(dish.cal, 10) || 0
+  })
+  return { count: (slotItems || []).length, time, cal }
+}
+
+function matchesMealSlotHint(dish, mealKey, role) {
   if (!dish) return false
-  const name = stripDishEmoji(dish.name || '').toLowerCase()
-  if (mealKey === 'breakfast') {
-    return (Number(dish.time) || 30) <= 30 || /(bún|phở|cháo|miến|xôi|bánh|trứng)/.test(name)
-  }
-  if (mealKey === 'dinner') {
-    return dish.type === 'canh' || dish.type === 'rau' || /(canh|súp|xào|luộc|gỏi|nộm|rau)/.test(name)
-  }
-  return dish.type === 'man' || /(kho|rang|nướng|chiên|thịt|cá|sườn)/.test(name)
+  if (mealKey === 'breakfast' || role === 'breakfast') return isLightBreakfastDish(dish) || (Number(dish.time) || 30) <= 20
+  if (role === 'soup') return isSoupDish(dish)
+  if (role === 'side') return isSideDish(dish)
+  if (role === 'main') return isMainDish(dish)
+  return isMainDish(dish) || isSoupDish(dish) || isSideDish(dish)
 }
 
 function isIngredientInFridge(name, fridgeItems) {
@@ -132,68 +225,118 @@ function isIngredientInFridge(name, fridgeItems) {
   })
 }
 
-/**
- * Ghép một tổ hợp 3 món thật (Món chính + Món canh + Món rau) từ kho công thức hiện có,
- * ưu tiên tránh dị ứng gia đình và không trùng với các món đã có trong ngày đang chọn.
- */
-function buildRealMealCombo(pool, excludeIds, members, seed = 0) {
-  if (!Array.isArray(pool) || pool.length === 0) return []
-  const safePool = pool.filter(d => getDishAllergyMatches(d, members).length === 0)
-  const working = safePool.length >= 3 ? safePool : pool
+/** Minh họa SVG bếp gia đình thanh lịch cho trạng thái chưa có thực đơn (đồng bộ bảng màu DailyMeal). */
+function EmptyMealIllustration() {
+  return (
+    <svg
+      className="mp2-empty-illus"
+      viewBox="0 0 240 132"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <ellipse cx="120" cy="78" rx="94" ry="44" fill="#F1F6EE" />
+      <ellipse cx="120" cy="112" rx="76" ry="8" fill="#E3ECE0" />
 
-  const pickByPredicate = (pred, usedSet, offset) => {
-    const freshMatched = working.filter(d => !usedSet.has(d.id) && pred(d))
-    const anyFresh = working.filter(d => !usedSet.has(d.id))
-    const list = freshMatched.length > 0 ? freshMatched : anyFresh.length > 0 ? anyFresh : working
-    return list[Math.abs(offset) % list.length] || null
+      <rect x="128" y="20" width="70" height="5" rx="2.5" fill="#B5C4B7" />
+      <circle cx="138" cy="22.5" r="2.2" fill="#5D7463" />
+      <circle cx="163" cy="22.5" r="2.2" fill="#5D7463" />
+      <circle cx="188" cy="22.5" r="2.2" fill="#5D7463" />
+      <rect x="136.8" y="24" width="2.6" height="24" rx="1.3" fill="#B67C4E" />
+      <path d="M132 48 C132 54 144 54 144 48 Z" fill="#C9D5CB" stroke="#4D6354" strokeWidth="1.6" />
+      <rect x="161.8" y="24" width="2.6" height="19" rx="1.3" fill="#B67C4E" />
+      <rect x="157" y="42" width="12" height="14" rx="2.2" fill="#DCE5DD" stroke="#4D6354" strokeWidth="1.6" />
+      <line x1="160.5" y1="45" x2="160.5" y2="53" stroke="#6B7F71" strokeWidth="1.2" />
+      <line x1="165.5" y1="45" x2="165.5" y2="53" stroke="#6B7F71" strokeWidth="1.2" />
+      <rect x="186.8" y="24" width="2.6" height="22" rx="1.3" fill="#B67C4E" />
+      <ellipse cx="188" cy="50" rx="6.5" ry="6.5" fill="#DCE5DD" stroke="#4D6354" strokeWidth="1.6" />
+      <circle cx="186" cy="49" r="1" fill="#4D6354" />
+      <circle cx="190" cy="49" r="1" fill="#4D6354" />
+      <circle cx="188" cy="52" r="1" fill="#4D6354" />
+
+      <g transform="rotate(-14 68 58)">
+        <rect x="64" y="34" width="5" height="32" rx="2.5" fill="#D59A62" stroke="#6D4B2B" strokeWidth="1.5" />
+        <ellipse cx="66.5" cy="34" rx="6.5" ry="9" fill="#E3AF79" stroke="#6D4B2B" strokeWidth="1.5" />
+      </g>
+      <g transform="rotate(6 82 54)">
+        <rect x="79.5" y="36" width="3.5" height="28" rx="1.7" fill="#C48952" stroke="#6D4B2B" strokeWidth="1.4" />
+        <ellipse cx="81.2" cy="31" rx="6.5" ry="9" fill="#F2F6F1" stroke="#4D6354" strokeWidth="1.5" />
+        <path d="M77 28 C79 34 83.5 34 85.5 28" stroke="#4D6354" strokeWidth="1.2" />
+      </g>
+      <g transform="rotate(18 93 60)">
+        <rect x="90" y="38" width="5" height="28" rx="2.2" fill="#D59A62" stroke="#6D4B2B" strokeWidth="1.5" />
+        <rect x="86.5" y="31" width="12" height="12" rx="2.5" fill="#E3AF79" stroke="#6D4B2B" strokeWidth="1.5" />
+      </g>
+      <rect x="68" y="61" width="26" height="34" rx="5" fill="#F5D78E" stroke="#6D5730" strokeWidth="1.7" />
+      <path d="M68 69 H94" stroke="#E0BC68" strokeWidth="2" />
+
+      <path d="M111 66 C109 60 114 56 112 50" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M123 64 C121 57 126 53 124 47" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M135 66 C133 60 138 56 136 50" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
+
+      <path d="M92 84 C92 104 105 112 123 112 C141 112 154 104 154 84 Z" fill="#FFFFFF" stroke="#2D4A38" strokeWidth="1.9" />
+      <ellipse cx="123" cy="84" rx="31" ry="8.5" fill="#F4C97A" stroke="#2D4A38" strokeWidth="1.9" />
+      <circle cx="114" cy="84" r="3" fill="#468B57" />
+      <circle cx="128" cy="82" r="2.6" fill="#D95F36" />
+      <circle cx="134" cy="86" r="2.4" fill="#468B57" />
+      <line x1="130" y1="84" x2="152" y2="69" stroke="#C58145" strokeWidth="4.2" strokeLinecap="round" />
+      <line x1="130" y1="84" x2="152" y2="69" stroke="#6D4B2B" strokeWidth="1.2" strokeLinecap="round" />
+
+      <circle cx="57" cy="96" r="12" fill="#DE5438" stroke="#6A291C" strokeWidth="1.7" />
+      <path d="M53 85 C56 82 60 82 62 85 L57 88 Z" fill="#3B824F" />
+      <circle cx="72" cy="103" r="9" fill="#FBF5E4" stroke="#8C7B5B" strokeWidth="1.6" />
+      <path d="M72 94 C71 99 71 106 72 111" stroke="#D5C6A5" strokeWidth="1.3" />
+
+      <circle cx="171" cy="86" r="8.5" fill="#3F8E54" stroke="#234F30" strokeWidth="1.6" />
+      <circle cx="182" cy="84" r="9" fill="#4CA362" stroke="#234F30" strokeWidth="1.6" />
+      <circle cx="177" cy="93" r="8" fill="#327A45" stroke="#234F30" strokeWidth="1.6" />
+      <path d="M174 98 L180 98 L178 109 L174 109 Z" fill="#8CC48B" stroke="#234F30" strokeWidth="1.5" />
+
+      <path d="M148 109 L186 99 C190 98 192 103 188 106 L151 114 C147 115 145 110 148 109 Z" fill="#EE8336" stroke="#7A3F15" strokeWidth="1.6" />
+      <path d="M188 101 C193 96 196 97 194 102 C198 101 199 105 194 106" stroke="#3B824F" strokeWidth="1.8" strokeLinecap="round" />
+
+      <path d="M90 112 C95 106 102 107 104 112 C99 116 93 116 90 112 Z" fill="#46965A" stroke="#234F30" strokeWidth="1.3" />
+    </svg>
+  )
+}
+
+/** Chấm điểm ứng viên theo đúng các tiêu chí có thật trong CSDL (thời gian nấu + nguyên liệu ưu tiên). */
+function scoreCandidateByRealPrefs(dish, prefs) {
+  let score = Math.random() * 5
+  const time = Number(dish.time) || 30
+
+  if (prefs.preferredIngredients?.length > 0 && dishContainsAnyKeyword(dish, prefs.preferredIngredients)) {
+    score += 60
   }
-
-  const used = new Set(excludeIds)
-  const mainDish = pickByPredicate(
-    d => d.type === 'man' || /(kho|rang|chiên|nướng|thịt|cá|sườn)/i.test(d.name || ''),
-    used,
-    seed
-  )
-  if (mainDish) used.add(mainDish.id)
-
-  const soupDish = pickByPredicate(
-    d => d.type === 'canh' || /(canh|súp)/i.test(d.name || ''),
-    used,
-    seed + 1
-  )
-  if (soupDish) used.add(soupDish.id)
-
-  const vegDish = pickByPredicate(
-    d => d.type === 'rau' || /(xào|luộc|nộm|gỏi|rau|cải|đậu)/i.test(d.name || ''),
-    used,
-    seed + 2
-  )
-
-  return [
-    mainDish && { role: 'Món chính', targetSlot: 'lunch', targetLabel: 'Bữa trưa', dish: mainDish },
-    soupDish && { role: 'Món canh', targetSlot: 'dinner', targetLabel: 'Bữa tối', dish: soupDish },
-    vegDish && { role: 'Món rau', targetSlot: 'dinner', targetLabel: 'Bữa tối', dish: vegDish },
-  ].filter(Boolean)
+  if (prefs.structure === 'quick') {
+    // Mâm cơm ăn nhanh: ưu tiên mạnh các món ≤ 15p để dễ ghép cặp 2 món có tổng thời gian ≤ 30 phút
+    if (time <= 15) score += 32
+    else if (time <= 20) score += 16
+    else score -= 45
+  } else if (prefs.maxCookTime > 0) {
+    if (time <= prefs.maxCookTime) score += 24
+    else score -= 30
+  }
+  return score
 }
 
 export default function PlanPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
-  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
+  const { isAuthenticated } = useAuth()
   const {
     catalogDishes,
-    catalogLoading,
     catalogError,
-    lastPlanSavedAt,
     reloadCatalog,
     dishCache,
+    registerDishInCache,
     getPlanForWeek,
     setWeekMeal,
+    addDishToWeekMeal,
+    replaceDishInWeekMeal,
     swapWeekMeal,
     removeWeekMeal,
     clearDayMeals,
     clearWeekMeals,
-    suggestDayMeals,
-    regenerateWeekPlan,
     addBulkIngredients,
     fridgeItems,
     toggleFridgeItem,
@@ -206,14 +349,23 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   const [weekOffset, setWeekOffset] = useState(0)
   const [viewMode, setViewMode] = useState('day') // 'day' | 'week'
   const [activeDay, setActiveDay] = useState(todayIdx)
-  const [comboSeed, setComboSeed] = useState(0)
   const [weekMenuOpen, setWeekMenuOpen] = useState(false)
   const [pendingSuggestAction, setPendingSuggestAction] = useState(null)
+  const [customizeModal, setCustomizeModal] = useState(null) // { mode: 'day'|'week', dayIdx: number } | null
+  const [customSubmitting, setCustomSubmitting] = useState(false)
   const weekMenuRef = useRef(null)
 
+  // Modal Tùy chỉnh đổi / thêm 1 món trong bữa: `{ dayIdx, mealKey, dishIndex, mode: 'replace'|'add', role }`
   const [pickerTarget, setPickerTarget] = useState(null)
-  const [pickerQuery, setPickerQuery] = useState('')
-  const [pickerFilter, setPickerFilter] = useState('slot')
+
+  const familyProfileIds = useMemo(
+    () =>
+      (members || [])
+        .map(m => Number(m?.profileId ?? m?.profile_id))
+        .filter(id => Number.isInteger(id) && id > 0),
+    [members]
+  )
+  const personCount = Math.max(1, Math.min(20, members?.length || 1))
 
   useEffect(() => {
     if (!weekMenuOpen) return undefined
@@ -244,16 +396,22 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
 
   const rawWeekPlan = getPlanForWeek(weekKey)
 
+  /** Chuẩn hóa 7 ngày × 3 bữa về mảng `{ id, role, dish }` đồng nhất cho cả bữa 1 món lẫn mâm 2–3 món. */
   const resolvedPlan = useMemo(() => {
     return WEEKDAYS.map((_, idx) => {
       const entry = rawWeekPlan?.[idx] || {}
-      return {
-        breakfast: resolveDish(entry.breakfast),
-        lunch: resolveDish(entry.lunch),
-        dinner: resolveDish(entry.dinner),
-      }
+      const out = {}
+      MEAL_SECTIONS.forEach(ms => {
+        out[ms.key] = normalizeMealSlot(entry[ms.key], ms.key)
+          .map(slotItem => {
+            const dish = resolveDish(slotItem.id)
+            return dish ? { id: slotItem.id, role: slotItem.role, dish } : null
+          })
+          .filter(Boolean)
+      })
+      return out
     })
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [rawWeekPlan, dishCache, activePool])
 
   const familyAllergies = useMemo(() => getUniqueAllergies(members), [members])
@@ -262,48 +420,43 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return resolvedPlan.map(dayMeals => {
       const byMeal = {}
       let hasAny = false
-      MEAL_TYPES.forEach(mt => {
-        const hits = getDishAllergyMatches(dayMeals[mt.key], members)
-        byMeal[mt.key] = hits
+      MEAL_SECTIONS.forEach(ms => {
+        const hits = []
+        ;(dayMeals[ms.key] || []).forEach(({ dish }) => {
+          getDishAllergyMatches(dish, members).forEach(hit => {
+            if (!hits.some(x => x.memberName === hit.memberName && x.allergy === hit.allergy && x.dishId === dish.id)) {
+              hits.push({ ...hit, dishId: dish.id, dishName: stripDishEmoji(dish.name) })
+            }
+          })
+        })
+        byMeal[ms.key] = hits
         if (hits.length > 0) hasAny = true
       })
       return { byMeal, hasAny }
     })
   }, [resolvedPlan, members])
 
-  const totalWeekMeals = useMemo(
-    () => resolvedPlan.reduce((sum, day) => sum + getDayStats(day).count, 0),
+  const totalWeekDishes = useMemo(
+    () => resolvedPlan.reduce((sum, day) => sum + getDayStats(day).dishCount, 0),
     [resolvedPlan]
   )
 
   const currentDayMeals = resolvedPlan[activeDay]
   const currentDayStats = getDayStats(currentDayMeals)
   const currentDayAllergies = weekAllergies[activeDay]
-
   const isViewingToday = weekOffset === 0 && activeDay === todayIdx
-  const spotlightKey = getPreferredSpotlightKey(isViewingToday)
-  const spotlightMeta = MEAL_TYPES.find(m => m.key === spotlightKey) || MEAL_TYPES[2]
-  const companionMetas = MEAL_TYPES.filter(m => m.key !== spotlightMeta.key)
 
   const dayAllergySummaries = useMemo(() => {
     const list = []
-    MEAL_TYPES.forEach(mt => {
-      const hits = currentDayAllergies?.byMeal?.[mt.key] || []
+    MEAL_SECTIONS.forEach(ms => {
+      const hits = currentDayAllergies?.byMeal?.[ms.key] || []
       if (hits.length > 0) {
-        const dishName = stripDishEmoji(currentDayMeals[mt.key]?.name || '')
-        const details = hits.map(h => `${h.memberName} kiêng ${h.allergy}`).join(', ')
-        list.push(`${mt.label} (${dishName}): ${details}`)
+        const details = hits.map(h => `${h.dishName} (${h.memberName} kiêng ${h.allergy})`).join(', ')
+        list.push(`${ms.label}: ${details}`)
       }
     })
     return list
-  }, [currentDayAllergies, currentDayMeals])
-
-  const inspirationCombo = useMemo(() => {
-    const excludeIds = new Set(
-      MEAL_TYPES.map(mt => currentDayMeals?.[mt.key]?.id).filter(Boolean)
-    )
-    return buildRealMealCombo(activePool, excludeIds, members, comboSeed)
-  }, [activePool, currentDayMeals, members, comboSeed])
+  }, [currentDayAllergies])
 
   const prepIngredients = useMemo(() => {
     const scopeMeals = viewMode === 'week' ? resolvedPlan : [currentDayMeals]
@@ -323,14 +476,306 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return { inFridge, toBuy }
   }, [prepIngredients, fridgeItems])
 
-  function runSuggestAction(action) {
+  /** Mở hộp thoại Tùy chỉnh mâm cơm (dùng chung cho nút Gợi ý nhanh ngày & Gợi ý thực đơn tuần). */
+  function openCustomizeForAction(action) {
     if (!action) return
-    if (action.type === 'week') {
-      regenerateWeekPlan(weekKey)
-      toast(`Đã gợi ý thực đơn tuần ${dates[0]} – ${dates[6]}`)
-    } else if (action.type === 'day') {
-      suggestDayMeals(action.dayIdx, weekKey)
-      toast(`Đã gợi ý 3 bữa cho ${WEEKDAYS[action.dayIdx]}`)
+    setCustomizeModal({
+      mode: action.type === 'week' ? 'week' : 'day',
+      dayIdx: action.dayIdx ?? activeDay,
+    })
+  }
+
+  /**
+   * Sinh thực đơn cho 1 ngày hoặc cả tuần từ dữ liệu thực tế PostgreSQL + Recommendation API:
+   *   - Bữa sáng: luôn là 1 món ăn nhẹ (bún, phở, bánh mì, cháo, xôi, miến, bánh ướt, trứng ốp).
+   *   - Bữa trưa & Bữa tối:
+   *       + `standard`: 3 món (`Món chính`, `Món canh`, `Món phụ`) mỗi bữa, không trùng giữa Trưa & Tối.
+   *       + `two_dish`: 2 món (`Món chính`, `Món canh`) mỗi bữa.
+   *       + `quick`: 2 món nấu gọn ≤ 25 phút mỗi bữa.
+   */
+  async function handleApplyCustomSuggestion(prefs) {
+    if (!customizeModal || customSubmitting) return
+    const { mode, dayIdx } = customizeModal
+    setCustomSubmitting(true)
+
+    try {
+      const isQuickMode = prefs.structure === 'quick'
+      const QUICK_TRAY_TOTAL_MAX = 30
+      // Mâm cơm ăn nhanh: mỗi món tối đa 20p để có thể ghép cặp 2 món có TỔNG thời gian nấu ≤ 30 phút
+      const effectiveMaxTime = isQuickMode
+        ? 20
+        : prefs.maxCookTime > 0
+          ? prefs.maxCookTime
+          : undefined
+
+      // 1. Nạp song song ứng viên thật từ PostgreSQL (Bữa sáng nhẹ, Mặn, Canh, Phụ, Nguyên liệu ưu tiên) + Recommendation API
+      const candidateMap = new Map()
+      const breakfastMap = new Map()
+      const registerBoth = (dish, isBreakfast = false) => {
+        if (!dish?.id) return
+        registerDishInCache(dish)
+        if (!candidateMap.has(dish.id)) candidateMap.set(dish.id, dish)
+        if (isBreakfast || isLightBreakfastDish(dish)) {
+          if (!breakfastMap.has(dish.id)) breakfastMap.set(dish.id, dish)
+        }
+      }
+
+      // Luân phiên 4 truy vấn món ăn sáng nhẹ mỗi lần bấm để bữa sáng đa dạng (bún, phở, bánh mì, cháo, xôi, miến...)
+      const shuffledBreakfastQueries = [...BREAKFAST_DB_QUERIES].sort(() => Math.random() - 0.5).slice(0, 4)
+      const parallelCalls = [
+        // Các món ăn sáng thật trong DB
+        ...shuffledBreakfastQueries.map(q =>
+          recipesApi.list({ q, max_cook_time: effectiveMaxTime, page: 1, limit: 8 })
+        ),
+        // Món chính (1), Món canh (2), Món phụ (3) trực tiếp từ DB theo thời gian nấu
+        recipesApi.list({ dish_type_id: 1, max_cook_time: isQuickMode ? 15 : effectiveMaxTime, page: 1, limit: 50 }),
+        recipesApi.list({ dish_type_id: 2, max_cook_time: isQuickMode ? 15 : effectiveMaxTime, page: 1, limit: 45 }),
+        recipesApi.list({ dish_type_id: 3, max_cook_time: isQuickMode ? 15 : effectiveMaxTime, page: 1, limit: 28 }),
+        // Khi chọn Mâm ăn nhanh: nạp thêm món chính & món canh ≤ 20p để ghép cặp đa dạng (VD 20p + 10p = 30p)
+        ...(isQuickMode
+          ? [
+              recipesApi.list({ dish_type_id: 1, max_cook_time: 20, page: 1, limit: 50 }),
+              recipesApi.list({ dish_type_id: 2, max_cook_time: 20, page: 1, limit: 40 }),
+            ]
+          : []),
+        // Tìm thêm món theo nguyên liệu ưu tiên người dùng nhập
+        ...(prefs.preferredIngredients || []).slice(0, 3).map(ing =>
+          recipesApi.list({ q: ing, max_cook_time: effectiveMaxTime, page: 1, limit: 12 })
+        ),
+      ]
+
+      const recipeResults = await Promise.allSettled(parallelCalls)
+      recipeResults.forEach((res, idx) => {
+        if (res.status !== 'fulfilled' || !Array.isArray(res.value?.items)) return
+        const fromBreakfastQuery = idx < shuffledBreakfastQueries.length
+        res.value.items.forEach(item => {
+          registerBoth(item, fromBreakfastQuery && isLightBreakfastDish(item))
+        })
+      })
+
+      // Lấy thêm gợi ý cá nhân hóa từ Backend Recommendation API nếu đã đăng nhập
+      const serverLunchCombos = []
+      const serverDinnerCombos = []
+      if (isAuthenticated) {
+        const [lunchRes, dinnerRes] = await Promise.allSettled([
+          recommendationsApi.recommendMealSets({
+            person_count: prefs.personCount,
+            profile_ids: familyProfileIds.length > 0 ? familyProfileIds : undefined,
+            max_cook_time: effectiveMaxTime ? Math.max(10, effectiveMaxTime * 3) : undefined,
+            meal_type: 'LUNCH',
+            limit: mode === 'week' ? 7 : 3,
+          }),
+          recommendationsApi.recommendMealSets({
+            person_count: prefs.personCount,
+            profile_ids: familyProfileIds.length > 0 ? familyProfileIds : undefined,
+            max_cook_time: effectiveMaxTime ? Math.max(10, effectiveMaxTime * 3) : undefined,
+            meal_type: 'DINNER',
+            limit: mode === 'week' ? 7 : 3,
+          }),
+        ])
+        if (lunchRes.status === 'fulfilled' && Array.isArray(lunchRes.value)) {
+          lunchRes.value.forEach(c => {
+            serverLunchCombos.push(c)
+            registerBoth(c.main_dish)
+            registerBoth(c.soup_dish)
+            registerBoth(c.side_dish)
+          })
+        }
+        if (dinnerRes.status === 'fulfilled' && Array.isArray(dinnerRes.value)) {
+          dinnerRes.value.forEach(c => {
+            serverDinnerCombos.push(c)
+            registerBoth(c.main_dish)
+            registerBoth(c.soup_dish)
+            registerBoth(c.side_dish)
+          })
+        }
+      }
+
+      activePool.forEach(d => registerBoth(d))
+
+      // 2. Lọc cứng dị ứng gia đình + nguyên liệu người dùng muốn tránh
+      const isSafeDish = d =>
+        d &&
+        getDishAllergyMatches(d, members).length === 0 &&
+        !dishContainsAnyKeyword(d, prefs.avoidIngredients)
+
+      const allPool = Array.from(candidateMap.values())
+      const safeAll = allPool.filter(isSafeDish)
+      const workingAll = safeAll.length >= 6 ? safeAll : allPool
+
+      const safeBreakfasts = Array.from(breakfastMap.values()).filter(d => isSafeDish(d) && isLightBreakfastDish(d))
+      const breakfastPool =
+        safeBreakfasts.length > 0
+          ? safeBreakfasts
+          : workingAll.filter(d => (Number(d.time) || 30) <= 20)
+
+      const rankedAll = [...workingAll].sort(
+        (a, b) => scoreCandidateByRealPrefs(b, prefs) - scoreCandidateByRealPrefs(a, prefs)
+      )
+      const rankedBreakfasts = [...breakfastPool].sort(
+        (a, b) => scoreCandidateByRealPrefs(b, prefs) - scoreCandidateByRealPrefs(a, prefs)
+      )
+
+      const pickUnique = (pool, usedSet, predicate) => {
+        const hit = pool.find(d => !usedSet.has(d.id) && predicate(d))
+        if (hit) {
+          usedSet.add(hit.id)
+          return hit
+        }
+        const anyFresh = pool.find(d => !usedSet.has(d.id))
+        if (anyFresh) {
+          usedSet.add(anyFresh.id)
+          return anyFresh
+        }
+        return pool[0] || null
+      }
+
+      /**
+       * Dựng 1 mâm cơm Trưa hoặc Tối:
+       *  - `quick` (Mâm cơm ăn nhanh): ghép chặt 2 món (Món chính + Món canh/phụ) sao cho TỔNG thời gian nấu ≤ 30 phút.
+       *  - `two_dish`: 2 món (Món chính + Món canh).
+       *  - `standard`: 3 món chuẩn Việt (Món chính + Món canh + Món phụ).
+       */
+      const buildTray = (usedSet, preferredServerCombo) => {
+        const tray = []
+        const canUseServerDish = d => {
+          if (!d || !isSafeDish(d) || usedSet.has(d.id)) return false
+          if (effectiveMaxTime && (Number(d.time) || 30) > effectiveMaxTime) return false
+          return true
+        }
+
+        // Nếu người dùng không yêu cầu nguyên liệu ưu tiên riêng, ưu tiên lấy thẳng món cân bằng từ Backend
+        const useServerFirst = (prefs.preferredIngredients || []).length === 0 && preferredServerCombo
+
+        if (isQuickMode) {
+          const getMins = d => Number(d?.time) || 30
+
+          // 1. Thử cặp combo từ Backend nếu tổng 2 món ≤ 30 phút
+          if (
+            useServerFirst &&
+            canUseServerDish(preferredServerCombo.main_dish) &&
+            canUseServerDish(preferredServerCombo.soup_dish) &&
+            getMins(preferredServerCombo.main_dish) + getMins(preferredServerCombo.soup_dish) <= QUICK_TRAY_TOTAL_MAX
+          ) {
+            usedSet.add(preferredServerCombo.main_dish.id)
+            usedSet.add(preferredServerCombo.soup_dish.id)
+            return [
+              { id: preferredServerCombo.main_dish.id, role: 'main' },
+              { id: preferredServerCombo.soup_dish.id, role: 'soup' },
+            ]
+          }
+
+          // 2. Ghép cặp (Món chính + Món canh) chưa dùng sao cho tổng thời gian ≤ 30 phút
+          const quickMains = rankedAll.filter(d => isMainDish(d) && getMins(d) <= 20)
+          const quickSoups = rankedAll.filter(d => isSoupDish(d) && getMins(d) <= 20)
+          const quickSides = rankedAll.filter(d => isSideDish(d) && getMins(d) <= 20)
+
+          const findQuickPair = (mainsList, secondsList, secondRole, allowReuseSecond = false) => {
+            for (const m of mainsList) {
+              if (usedSet.has(m.id)) continue
+              const budget = QUICK_TRAY_TOTAL_MAX - getMins(m)
+              const partner = secondsList.find(
+                s => s.id !== m.id && (allowReuseSecond || !usedSet.has(s.id)) && getMins(s) <= budget
+              )
+              if (partner) {
+                usedSet.add(m.id)
+                usedSet.add(partner.id)
+                return [
+                  { id: m.id, role: 'main' },
+                  { id: partner.id, role: secondRole },
+                ]
+              }
+            }
+            return null
+          }
+
+          const pairMainSoup =
+            findQuickPair(quickMains, quickSoups, 'soup', false) ||
+            findQuickPair(quickMains, quickSides, 'side', false) ||
+            findQuickPair(quickMains, quickSoups, 'soup', true) ||
+            findQuickPair(quickMains, quickSides, 'side', true)
+
+          if (pairMainSoup) return pairMainSoup
+
+          // 3. Dự phòng cuối: chọn bất kỳ 2 món khác nhau có tổng thời gian ≤ 30 phút
+          const fastestAll = [...rankedAll].sort((a, b) => getMins(a) - getMins(b))
+          for (let i = 0; i < fastestAll.length; i += 1) {
+            for (let j = i + 1; j < fastestAll.length; j += 1) {
+              if (getMins(fastestAll[i]) + getMins(fastestAll[j]) <= QUICK_TRAY_TOTAL_MAX) {
+                usedSet.add(fastestAll[i].id)
+                usedSet.add(fastestAll[j].id)
+                return [
+                  { id: fastestAll[i].id, role: 'main' },
+                  { id: fastestAll[j].id, role: 'soup' },
+                ]
+              }
+            }
+          }
+        }
+
+        const mainDish =
+          (useServerFirst && canUseServerDish(preferredServerCombo.main_dish)
+            ? (usedSet.add(preferredServerCombo.main_dish.id), preferredServerCombo.main_dish)
+            : null) || pickUnique(rankedAll, usedSet, isMainDish)
+
+        const soupDish =
+          (useServerFirst && canUseServerDish(preferredServerCombo.soup_dish)
+            ? (usedSet.add(preferredServerCombo.soup_dish.id), preferredServerCombo.soup_dish)
+            : null) || pickUnique(rankedAll, usedSet, isSoupDish)
+
+        if (mainDish) tray.push({ id: mainDish.id, role: 'main' })
+        if (soupDish) tray.push({ id: soupDish.id, role: 'soup' })
+
+        if (prefs.structure === 'standard') {
+          const sideDish =
+            (useServerFirst && canUseServerDish(preferredServerCombo.side_dish)
+              ? (usedSet.add(preferredServerCombo.side_dish.id), preferredServerCombo.side_dish)
+              : null) || pickUnique(rankedAll, usedSet, isSideDish)
+          if (sideDish) tray.push({ id: sideDish.id, role: 'side' })
+        }
+
+        return tray
+      }
+
+      if (mode === 'day') {
+        const usedDay = new Set()
+        const breakfastDish = pickUnique(rankedBreakfasts, usedDay, () => true)
+        const lunchTray = buildTray(usedDay, serverLunchCombos[0])
+        const dinnerTray = buildTray(usedDay, serverDinnerCombos[0])
+
+        setWeekMeal(dayIdx, 'breakfast', breakfastDish ? [{ id: breakfastDish.id, role: 'breakfast' }] : null, weekKey)
+        setWeekMeal(dayIdx, 'lunch', lunchTray, weekKey)
+        setWeekMeal(dayIdx, 'dinner', dinnerTray, weekKey)
+      } else {
+        const usedWeek = new Set()
+        const usedBreakfasts = new Set()
+        for (let d = 0; d < 7; d++) {
+          if (usedWeek.size >= Math.max(6, rankedAll.length - 6)) usedWeek.clear()
+          if (usedBreakfasts.size >= rankedBreakfasts.length) usedBreakfasts.clear()
+          const bfDish = pickUnique(rankedBreakfasts, usedBreakfasts, () => true)
+          if (bfDish) usedWeek.add(bfDish.id)
+          const lunchTray = buildTray(usedWeek, serverLunchCombos[d])
+          const dinnerTray = buildTray(usedWeek, serverDinnerCombos[d])
+
+          setWeekMeal(d, 'breakfast', bfDish ? [{ id: bfDish.id, role: 'breakfast' }] : null, weekKey)
+          setWeekMeal(d, 'lunch', lunchTray, weekKey)
+          setWeekMeal(d, 'dinner', dinnerTray, weekKey)
+        }
+      }
+
+      setCustomizeModal(null)
+      // Tự động cuộn mượt xuống đúng khung ngày (hoặc bảng tổng quan tuần) sau khi tạo / tùy chỉnh xong
+      setTimeout(() => {
+        const targetId = viewMode === 'week' ? 'plan-week-board' : 'plan-day-stage'
+        const el = document.getElementById(targetId)
+        if (!el) return
+        const stickyHeader = document.querySelector('.topbar-sticky')
+        const offset = (stickyHeader?.offsetHeight || 136) + 12
+        const targetY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset)
+        window.scrollTo({ top: targetY, behavior: 'smooth' })
+      }, 90)
+    } finally {
+      setCustomSubmitting(false)
     }
   }
 
@@ -339,7 +784,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
       setPendingSuggestAction({ type: 'week' })
       return
     }
-    runSuggestAction({ type: 'week' })
+    openCustomizeForAction({ type: 'week' })
   }
 
   function handleClearWeek() {
@@ -352,7 +797,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
       setPendingSuggestAction({ type: 'day', dayIdx })
       return
     }
-    runSuggestAction({ type: 'day', dayIdx })
+    openCustomizeForAction({ type: 'day', dayIdx })
   }
 
   function handleSelectIncompleteMember(member) {
@@ -364,7 +809,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   function handleContinueSuggestAnyway() {
     const action = pendingSuggestAction
     setPendingSuggestAction(null)
-    runSuggestAction(action)
+    openCustomizeForAction(action)
   }
 
   function handleClearDay(dayIdx) {
@@ -372,17 +817,13 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     toast(`Đã xóa thực đơn ${WEEKDAYS[dayIdx]}`)
   }
 
-  function handleRemoveMeal(dayIdx, mealKey) {
-    removeWeekMeal(dayIdx, mealKey, weekKey)
-    const label = MEAL_TYPES.find(m => m.key === mealKey)?.label || 'bữa ăn'
-    toast(`Đã xóa món khỏi ${label} ${WEEKDAYS[dayIdx]}`)
-  }
-
-  function handleAddInspirationDish(item) {
-    if (!item?.dish?.id) return
-    setWeekMeal(activeDay, item.targetSlot, item.dish.id, weekKey)
+  function handleRemoveDish(dayIdx, mealKey, dishIndex = null) {
+    removeWeekMeal(dayIdx, mealKey, weekKey, dishIndex)
+    const label = MEAL_SECTIONS.find(m => m.key === mealKey)?.label || 'bữa ăn'
     toast(
-      `Đã đưa "${stripDishEmoji(item.dish.name)}" vào ${item.targetLabel} ${WEEKDAYS[activeDay]}`
+      dishIndex === null
+        ? `Đã xóa toàn bộ ${label.toLowerCase()} ${WEEKDAYS[dayIdx]}`
+        : `Đã gỡ món khỏi ${label.toLowerCase()} ${WEEKDAYS[dayIdx]}`
     )
   }
 
@@ -413,113 +854,65 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     )
   }
 
-  function openPicker(dayIdx, mealKey) {
-    setPickerTarget({ dayIdx, mealKey })
-    setPickerQuery('')
-    setPickerFilter('slot')
+  function openPicker(dayIdx, mealKey, { dishIndex = 0, mode = 'add', role = null } = {}) {
+    setPickerTarget({ dayIdx, mealKey, dishIndex, mode, role })
   }
 
   function handlePickDish(dish) {
     if (!pickerTarget || !dish?.id) return
-    setWeekMeal(pickerTarget.dayIdx, pickerTarget.mealKey, dish.id, weekKey)
-    const slotLabel = MEAL_TYPES.find(m => m.key === pickerTarget.mealKey)?.label || 'bữa ăn'
-    toast(`Đã chọn "${stripDishEmoji(dish.name)}" cho ${slotLabel} ${WEEKDAYS[pickerTarget.dayIdx]}`)
+    const { dayIdx, mealKey, dishIndex, mode, role } = pickerTarget
+    registerDishInCache(dish)
+    if (mode === 'replace') {
+      replaceDishInWeekMeal(dayIdx, mealKey, dishIndex, dish.id, weekKey)
+    } else {
+      addDishToWeekMeal(dayIdx, mealKey, dish.id, role, weekKey)
+    }
+    const slotLabel = MEAL_SECTIONS.find(m => m.key === mealKey)?.label || 'bữa ăn'
+    toast(
+      mode === 'replace'
+        ? `Đã đổi sang "${stripDishEmoji(dish.name)}" cho ${slotLabel} ${WEEKDAYS[dayIdx]}`
+        : `Đã thêm "${stripDishEmoji(dish.name)}" vào ${slotLabel} ${WEEKDAYS[dayIdx]}`
+    )
     setPickerTarget(null)
   }
 
-  function handleQuickSwapFromModal() {
-    if (!pickerTarget) return
-    swapWeekMeal(pickerTarget.dayIdx, pickerTarget.mealKey, weekKey)
-    const slotLabel = MEAL_TYPES.find(m => m.key === pickerTarget.mealKey)?.label || 'bữa ăn'
-    toast(`Đã đổi nhanh món mới cho ${slotLabel} ${WEEKDAYS[pickerTarget.dayIdx]}`)
-    setPickerTarget(null)
-  }
+  /** Hợp nhất toàn bộ kho món cục bộ để truyền cho hộp thoại Tùy chỉnh đổi món ăn. */
+  const swapCandidatesPool = useMemo(
+    () =>
+      Array.from(
+        new Map([...Object.values(dishCache || {}), ...activePool].filter(d => d?.id).map(d => [d.id, d])).values()
+      ),
+    [activePool, dishCache]
+  )
 
-  const pickerCandidates = useMemo(() => {
+  const pickerCurrentDish = pickerTarget
+    ? resolvedPlan[pickerTarget.dayIdx]?.[pickerTarget.mealKey]?.[pickerTarget.dishIndex]?.dish ?? null
+    : null
+
+  const pickerExcludeIds = useMemo(() => {
     if (!pickerTarget) return []
-    const q = pickerQuery.trim().toLowerCase()
-    return activePool
-      .filter(dish => {
-        const name = stripDishEmoji(dish.name || '').toLowerCase()
-        const desc = String(dish.desc || '').toLowerCase()
-        if (q && !name.includes(q) && !desc.includes(q)) return false
-        if (pickerFilter === 'slot') return matchesMealSlotHint(dish, pickerTarget.mealKey)
-        if (pickerFilter === 'quick') return (Number(dish.time) || 30) <= 30
-        if (pickerFilter === 'safe') return getDishAllergyMatches(dish, members).length === 0
-        return true
-      })
-      .slice(0, 30)
-  }, [activePool, members, pickerFilter, pickerQuery, pickerTarget])
+    return MEAL_SECTIONS.flatMap(ms =>
+      (resolvedPlan[pickerTarget.dayIdx]?.[ms.key] || []).map(item => item.id)
+    ).filter(Boolean)
+  }, [pickerTarget, resolvedPlan])
 
-  const pickerCurrentId = pickerTarget ? resolvedPlan[pickerTarget.dayIdx]?.[pickerTarget.mealKey]?.id : null
   const pickerSlotLabel = pickerTarget
-    ? MEAL_TYPES.find(m => m.key === pickerTarget.mealKey)?.label || ''
+    ? MEAL_SECTIONS.find(m => m.key === pickerTarget.mealKey)?.label || ''
     : ''
 
-  const leadDish = currentDayMeals[spotlightMeta.key]
-  const leadAllergies = currentDayAllergies?.byMeal?.[spotlightMeta.key] || []
-
   return (
-    <section id="page-plan" className="mp2-page">
-      {/* SECTION 1 – INTRODUCTION (Full-Frame Photographic Editorial Intro + Motion) */}
-      <header
-        className="mp2-intro"
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-      >
-        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
-          <img
-            src={planHeroPhoto}
-            alt="Bàn ăn gia đình Việt Nam ấm cúng kèm sổ lên thực đơn hàng tuần"
-            className="mp2-intro-bg dm-hero-kenburns"
-            loading="eager"
-          />
-        </div>
-        <div className="mp2-intro-scrim" aria-hidden="true" />
-
-        <div className="mp2-intro-copy">
-          <span className="mp2-intro-eyebrow dm-stagger-1">KẾ HOẠCH BỮA CƠM GIA ĐÌNH</span>
-          <h1 className="mp2-title dm-stagger-2">Lên thực đơn cho gia đình</h1>
-          <p className="mp2-lead dm-stagger-3">
-            Chủ động lên kế hoạch cho những bữa cơm ngon, đủ đầy và phù hợp với cả nhà.
-          </p>
-
-          <div className="mp2-status-line dm-stagger-4" aria-live="polite">
-            <span className="mp2-save-state">
-              <Check size={13} strokeWidth={2.4} aria-hidden="true" />
-              {lastPlanSavedAt
-                ? `Đã lưu thực đơn lúc ${lastPlanSavedAt}`
-                : 'Thực đơn tự động lưu theo tuần'}
-            </span>
-            {familyAllergies.length > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="mp2-status-note">
-                  Đang tránh: {familyAllergies.join(', ')}
-                </span>
-              </>
-            )}
-            {catalogLoading && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="mp2-status-note">Đang đồng bộ kho công thức…</span>
-              </>
-            )}
-          </div>
-
-          {catalogError && (
-            <div className="mp2-error-bar" role="alert">
-              <span>{catalogError}</span>
-              <button type="button" onClick={reloadCatalog}>
-                Thử tải lại
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* SECTION 2 – WEEKLY MEAL PLANNER (Hybrid Strip + Asymmetric Meal Showcase) */}
+    <section id="page-plan" className="mp2-page mp2-page--compact-top">
+      {/* SECTION 1 – WEEKLY MEAL PLANNER (Đẩy sát lên đầu trang, phân bữa Sáng · Trưa · Tối rõ ràng) */}
       <section className="mp2-planner" aria-labelledby="mp2-planner-label">
+        {catalogError && (
+          <div className="mp2-error-bar mp2-error-bar--inline" role="alert">
+            <span>{catalogError}</span>
+            <button type="button" onClick={reloadCatalog}>
+              Thử tải lại
+            </button>
+          </div>
+        )}
+
         <div className="mp2-weekbar">
           <div className="mp2-week-nav" aria-label="Chọn tuần lập kế hoạch">
             <div className="mp2-week-group">
@@ -588,10 +981,10 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
 
             <button type="button" className="mp2-btn-primary mp2-btn-cta" onClick={handleRegenerateWeek}>
               <Sparkles size={14} strokeWidth={2} />
-              <span>{totalWeekMeals > 0 ? 'Gợi ý lại tuần' : 'Gợi ý thực đơn tuần'}</span>
+              <span>{totalWeekDishes > 0 ? 'Gợi ý lại tuần' : 'Gợi ý thực đơn tuần'}</span>
             </button>
 
-            {totalWeekMeals > 0 && (
+            {totalWeekDishes > 0 && (
               <div className="mp2-more-wrap" ref={weekMenuRef}>
                 <button
                   type="button"
@@ -623,87 +1016,88 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           </div>
         </div>
 
-        {/* 7 thẻ ngày tách rời (Pill/Card Tabs) */}
-        <div className="mp2-daystrip" role="tablist" aria-label="7 ngày trong tuần">
-          {WEEKDAYS.map((day, idx) => {
-            const isActive = idx === activeDay
-            const isToday = weekOffset === 0 && idx === todayIdx
-            const dayMeals = resolvedPlan[idx]
-            const stats = getDayStats(dayMeals)
-            const hasAllergy = weekAllergies[idx]?.hasAny
-            return (
-              <button
-                key={day}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-label={`${day}, ${dates[idx]}: ${stats.count}/3 bữa`}
-                title={`${day} (${dates[idx]}) · ${stats.count}/3 bữa`}
-                className={`mp2-daytab${isActive ? ' is-active' : ''}${isToday ? ' is-today' : ''}${stats.count === 0 ? ' is-empty' : ''}`}
-                onClick={() => {
-                  setActiveDay(idx)
-                  if (viewMode === 'week') setViewMode('day')
-                }}
-              >
-                <span className="mp2-daytab-top">
-                  <span className="mp2-daytab-short">{SHORT_DAYS[idx]}</span>
-                  {isToday && <span className="mp2-today-tag">Hôm nay</span>}
-                  {hasAllergy && (
-                    <span
-                      className="mp2-allergy-dot"
-                      title="Có món cần lưu ý dị ứng gia đình"
-                      aria-label="Cảnh báo dị ứng"
-                    />
-                  )}
-                </span>
-                <span className="mp2-daytab-date">{dates[idx]}</span>
-                <span className="mp2-meal-dots" aria-hidden="true">
-                  {MEAL_TYPES.map(mt => {
-                    const hasMeal = Boolean(dayMeals?.[mt.key])
-                    return (
+        {/* 7 thẻ ngày tách rời (chỉ hiện ở chế độ Theo ngày; ở Tổng quan tuần 7 cột ngày đóng vai trò điều hướng trực tiếp) */}
+        {viewMode === 'day' && (
+          <div className="mp2-daystrip" role="tablist" aria-label="7 ngày trong tuần">
+            {WEEKDAYS.map((day, idx) => {
+              const isActive = idx === activeDay
+              const isToday = weekOffset === 0 && idx === todayIdx
+              const dayMeals = resolvedPlan[idx]
+              const stats = getDayStats(dayMeals)
+              const hasAllergy = weekAllergies[idx]?.hasAny
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`${day}, ${dates[idx]}: ${stats.mealCount}/3 bữa`}
+                  title={`${day} (${dates[idx]}) · ${stats.mealCount}/3 bữa (${stats.dishCount} món)`}
+                  className={`mp2-daytab${isActive ? ' is-active' : ''}${isToday ? ' is-today' : ''}${stats.dishCount === 0 ? ' is-empty' : ''}`}
+                  onClick={() => {
+                    setActiveDay(idx)
+                    if (viewMode === 'week') setViewMode('day')
+                  }}
+                >
+                  <span className="mp2-daytab-top">
+                    <span className="mp2-daytab-short">{SHORT_DAYS[idx]}</span>
+                    {isToday && <span className="mp2-today-tag">Hôm nay</span>}
+                    {hasAllergy && (
                       <span
-                        key={mt.key}
-                        className={`mp2-meal-dot${hasMeal ? ' is-filled' : ''}`}
+                        className="mp2-allergy-dot"
+                        title="Có món cần lưu ý dị ứng gia đình"
+                        aria-label="Cảnh báo dị ứng"
                       />
-                    )
-                  })}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                    )}
+                  </span>
+                  <span className="mp2-daytab-date">{dates[idx]}</span>
+                  <span className="mp2-meal-dots" aria-hidden="true">
+                    {MEAL_SECTIONS.map(ms => {
+                      const hasMeal = (dayMeals?.[ms.key] || []).length > 0
+                      return (
+                        <span
+                          key={ms.key}
+                          className={`mp2-meal-dot${hasMeal ? ' is-filled' : ''}`}
+                        />
+                      )
+                    })}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {viewMode === 'day' ? (
-          <div className="mp2-day-stage">
+          <div id="plan-day-stage" className="mp2-day-stage">
             <div className="mp2-day-stage-head">
               <div>
                 <h2 className="mp2-day-heading">
                   {WEEKDAYS[activeDay]}, {dates[activeDay]}
                 </h2>
                 <p className="mp2-day-meta">
-                  {currentDayStats.count > 0
-                    ? `${currentDayStats.count}/3 bữa ăn · ${currentDayStats.time} phút chuẩn bị · ~${currentDayStats.cal} kcal`
+                  {currentDayStats.dishCount > 0
+                    ? `${currentDayStats.mealCount}/3 bữa ăn · ${currentDayStats.dishCount} món · ~${currentDayStats.cal.toLocaleString('vi-VN')} kcal`
                     : 'Chưa có món ăn nào cho ngày này'}
                 </p>
               </div>
 
-              {currentDayStats.count > 0 && (
+              {currentDayStats.dishCount > 0 && (
                 <div className="mp2-day-head-actions">
-                  {currentDayStats.count < 3 && (
-                    <button
-                      type="button"
-                      className="mp2-link-action"
-                      onClick={() => handleSuggestDay(activeDay)}
-                    >
-                      Điền bữa trống
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="mp2-filter-pill"
+                    onClick={() => handleSuggestDay(activeDay)}
+                  >
+                    <span>Tùy chỉnh</span>
+                    <SlidersHorizontal size={15} strokeWidth={2.1} aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     className="mp2-link-muted"
                     onClick={() => handleClearDay(activeDay)}
                   >
-                    Xóa ngày này
+                    Xóa ngày
                   </button>
                 </div>
               )}
@@ -718,426 +1112,283 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
               </div>
             )}
 
-            {currentDayStats.count === 0 ? (
-              <div className="mp2-empty-day">
-                <div className="mp2-empty-copy">
-                  <span className="mp2-eyebrow">NGÀY CHƯA CÓ THỰC ĐƠN</span>
-                  <h3>Bắt đầu lên bữa cho {WEEKDAYS[activeDay]}</h3>
-                  <p>
-                    Bạn có thể tự chọn từng món yêu thích từ kho công thức hoặc để DailyMeal gợi ý nhanh 3 bữa cân bằng dinh dưỡng.
-                  </p>
-                </div>
-                <div className="mp2-empty-actions">
+            {currentDayStats.dishCount === 0 ? (
+              /* Trạng thái chờ trống kiểu Hình 3 khi chưa có thực đơn cho ngày đang xem */
+              <div className="mp2-empty-hero">
+                <EmptyMealIllustration />
+                <h3 className="mp2-empty-hero-title">
+                  Bạn chưa có thực đơn nào cho {isViewingToday ? 'hôm nay' : WEEKDAYS[activeDay]}
+                </h3>
+                <p className="mp2-empty-hero-desc">
+                  Nhận ngay gợi ý mâm cơm chuẩn Việt, đầy đủ dinh dưỡng chỉ trong vài giây.
+                </p>
+                <div className="mp2-empty-hero-actions">
                   <button
                     type="button"
-                    className="mp2-btn-primary"
-                    onClick={() => openPicker(activeDay, 'lunch')}
+                    className="mp2-empty-cta-primary"
+                    onClick={() => handleSuggestDay(activeDay)}
                   >
-                    <Plus size={15} strokeWidth={2} />
-                    <span>Thêm món đầu tiên</span>
+                    <Zap size={16} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
+                    <span>Gợi ý nhanh cho {isViewingToday ? 'hôm nay' : WEEKDAYS[activeDay]}</span>
                   </button>
                   <button
                     type="button"
-                    className="mp2-btn-outline"
-                    onClick={() => handleSuggestDay(activeDay)}
+                    className="mp2-empty-cta-secondary"
+                    onClick={() => openPicker(activeDay, 'lunch', { mode: 'add', role: 'main' })}
                   >
-                    Gợi ý nhanh 3 bữa
+                    <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Tự lên thực đơn</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="mp2-meals-grid">
-                {/* Cột trái: Bữa trọng tâm */}
-                {leadDish ? (
-                  <article className="mp2-lead-meal">
-                    <button
-                      type="button"
-                      className="mp2-lead-media"
-                      onClick={() => onShowRecipe(leadDish.id)}
-                      aria-label={`Xem công thức ${stripDishEmoji(leadDish.name)}`}
+              /* 3 KHUNG BỮA ĂN TÁCH BẠCH RÕ RÀNG: BỮA SÁNG (1 món) · BỮA TRƯA (mâm 2–3 món) · BỮA TỐI (mâm 2–3 món) */
+              <div className="mp2-meal-sections">
+                {MEAL_SECTIONS.map(ms => {
+                  const IconComp = ms.Icon
+                  const slotItems = currentDayMeals[ms.key] || []
+                  const blockStats = getMealBlockStats(slotItems)
+                  const isBreakfast = ms.key === 'breakfast'
+                  const nextAddRole = isBreakfast
+                    ? 'breakfast'
+                    : slotItems.length === 0
+                      ? 'main'
+                      : slotItems.length === 1
+                        ? 'soup'
+                        : 'side'
+
+                  return (
+                    <section
+                      key={ms.key}
+                      className={`mp2-meal-block mp2-meal-block--${ms.tone}`}
+                      aria-label={ms.label}
                     >
-                      <img
-                        src={sanitizeFoodImageUrl(leadDish.img, leadDish.id)}
-                        alt={stripDishEmoji(leadDish.name)}
-                        onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                      />
-                    </button>
-
-                    <div className="mp2-lead-body">
-                      <div className="mp2-slot-row">
-                        <span className="mp2-slot-kicker">{spotlightMeta.label.toUpperCase()}</span>
-                        {leadAllergies.length > 0 && (
-                          <span className="mp2-warn-tag">Lưu ý {leadAllergies[0].allergy}</span>
-                        )}
-                      </div>
-
-                      <h3 className="mp2-lead-title">
-                        <button type="button" onClick={() => onShowRecipe(leadDish.id)}>
-                          {stripDishEmoji(leadDish.name)}
-                        </button>
-                      </h3>
-                      <p className="mp2-lead-desc">{leadDish.desc}</p>
-                      <span className="mp2-specs">
-                        {leadDish.category} · {leadDish.time} phút · {leadDish.cal}
-                      </span>
-
-                      <div className="mp2-meal-actions">
-                        <button
-                          type="button"
-                          className="mp2-action-btn"
-                          onClick={() => openPicker(activeDay, spotlightMeta.key)}
-                        >
-                          Đổi món
-                        </button>
-                        <button
-                          type="button"
-                          className="mp2-action-remove"
-                          onClick={() => handleRemoveMeal(activeDay, spotlightMeta.key)}
-                          aria-label={`Xóa món khỏi ${spotlightMeta.label}`}
-                          title="Xóa khỏi bữa này"
-                        >
-                          <Trash2 size={15} strokeWidth={1.8} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mp2-link-action mp2-push-right"
-                          onClick={() => onShowRecipe(leadDish.id)}
-                        >
-                          <span>Xem công thức</span>
-                          <ArrowRight size={13} strokeWidth={2} />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ) : (
-                  <div className="mp2-lead-empty">
-                    <span className="mp2-slot-kicker">{spotlightMeta.label.toUpperCase()}</span>
-                    <h3>Chưa có món cho {spotlightMeta.label.toLowerCase()}</h3>
-                    <p>Thêm món ăn phù hợp từ kho công thức để hoàn thiện mâm cơm trong ngày.</p>
-                    <button
-                      type="button"
-                      className="mp2-btn-outline"
-                      onClick={() => openPicker(activeDay, spotlightMeta.key)}
-                    >
-                      <Plus size={14} strokeWidth={2} />
-                      <span>Thêm món</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Cột phải: 2 bữa đồng hành */}
-                <div className="mp2-side-slots">
-                  {companionMetas.map(mt => {
-                    const dish = currentDayMeals[mt.key]
-                    const slotAllergies = currentDayAllergies?.byMeal?.[mt.key] || []
-
-                    if (!dish) {
-                      return (
-                        <div key={mt.key} className="mp2-side-row is-empty">
+                      <header className="mp2-meal-block-head">
+                        <div className="mp2-meal-block-title">
+                          <span className={`mp2-meal-icon mp2-meal-icon--${ms.tone}`} aria-hidden="true">
+                            <IconComp size={18} strokeWidth={2.1} />
+                          </span>
                           <div>
-                            <span className="mp2-slot-kicker">{mt.label.toUpperCase()}</span>
-                            <p className="mp2-side-empty-text">Chưa chọn món cho bữa này</p>
+                            <div className="mp2-meal-title-line">
+                              <h3>{ms.label}</h3>
+                              <span className="mp2-meal-count-pill">
+                                {blockStats.count === 0
+                                  ? 'Chưa chọn món'
+                                  : `${blockStats.count} món`}
+                              </span>
+                            </div>
+                            <p className="mp2-meal-block-sub">
+                              {blockStats.count > 0
+                                ? `Tổng ${blockStats.time} phút chuẩn bị · ~${blockStats.cal.toLocaleString('vi-VN')} kcal`
+                                : ms.subtitle}
+                            </p>
                           </div>
+                        </div>
+
+                        <div className="mp2-meal-block-ops">
+                          <button
+                            type="button"
+                            className="mp2-meal-op-btn"
+                            onClick={() => openPicker(activeDay, ms.key, { mode: 'add', role: nextAddRole })}
+                          >
+                            <Plus size={14} strokeWidth={2.2} />
+                            <span>Thêm món</span>
+                          </button>
+                          {slotItems.length > 0 && (
+                            <button
+                              type="button"
+                              className="mp2-meal-op-clear"
+                              onClick={() => handleRemoveDish(activeDay, ms.key, null)}
+                              title={`Xóa toàn bộ ${ms.label.toLowerCase()}`}
+                            >
+                              Xóa bữa
+                            </button>
+                          )}
+                        </div>
+                      </header>
+
+                      {slotItems.length === 0 ? (
+                        <div className="mp2-meal-empty-row">
+                          <span>Chưa có món cho {ms.label.toLowerCase()} {WEEKDAYS[activeDay]}.</span>
                           <button
                             type="button"
                             className="mp2-btn-outline mp2-btn-sm"
-                            onClick={() => openPicker(activeDay, mt.key)}
+                            onClick={() => openPicker(activeDay, ms.key, { mode: 'add', role: nextAddRole })}
                           >
-                            <Plus size={14} strokeWidth={2} />
+                            <Plus size={13} strokeWidth={2.2} />
                             <span>Thêm món</span>
                           </button>
                         </div>
-                      )
-                    }
+                      ) : (
+                        /* Lưới 3 cột cố định, không giới hạn số món — tự xuống dòng tiếp theo từ trái sang phải */
+                        <div className="mp2-meal-cards">
+                          {slotItems.map((entry, dishIdx) => {
+                            const dish = entry.dish
+                            const cleanName = stripDishEmoji(dish.name)
+                            const dishAllergies = getDishAllergyMatches(dish, members)
+                            return (
+                              <article key={`${ms.key}-${dish.id}-${dishIdx}`} className="mp2-meal-card">
+                                <button
+                                  type="button"
+                                  className="mp2-meal-card-media"
+                                  onClick={() => onShowRecipe(dish.id)}
+                                  aria-label={`Xem công thức ${cleanName}`}
+                                >
+                                  <img
+                                    src={sanitizeFoodImageUrl(dish.img, dish.id)}
+                                    alt={cleanName}
+                                    loading="lazy"
+                                    onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
+                                  />
+                                </button>
 
-                    const cleanName = stripDishEmoji(dish.name)
-                    return (
-                      <article key={mt.key} className="mp2-side-row">
-                        <button
-                          type="button"
-                          className="mp2-side-thumb"
-                          onClick={() => onShowRecipe(dish.id)}
-                          aria-label={`Xem công thức ${cleanName}`}
-                        >
-                          <img
-                            src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                            alt={cleanName}
-                            onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                          />
-                        </button>
-
-                        <div className="mp2-side-body">
-                          <div className="mp2-slot-row">
-                            <span className="mp2-slot-kicker">{mt.label.toUpperCase()}</span>
-                            {slotAllergies.length > 0 && (
-                              <span className="mp2-warn-tag">{slotAllergies[0].allergy}</span>
-                            )}
-                          </div>
-                          <h3 className="mp2-side-title">
-                            <button type="button" onClick={() => onShowRecipe(dish.id)}>
-                              {cleanName}
-                            </button>
-                          </h3>
-                          <span className="mp2-specs">
-                            {dish.category} · {dish.time} phút · {dish.cal}
-                          </span>
-                          <div className="mp2-meal-actions">
-                            <button
-                              type="button"
-                              className="mp2-action-btn"
-                              onClick={() => openPicker(activeDay, mt.key)}
-                            >
-                              Đổi món
-                            </button>
-                            <button
-                              type="button"
-                              className="mp2-action-remove"
-                              onClick={() => handleRemoveMeal(activeDay, mt.key)}
-                              aria-label={`Xóa ${cleanName}`}
-                              title="Xóa khỏi bữa này"
-                            >
-                              <Trash2 size={14} strokeWidth={1.8} />
-                            </button>
-                          </div>
+                                <div className="mp2-meal-card-body">
+                                  {dishAllergies.length > 0 && (
+                                    <div className="mp2-dish-badges">
+                                      <span className="mp2-warn-tag">Lưu ý: {dishAllergies[0].allergy}</span>
+                                    </div>
+                                  )}
+                                  <h4 className="mp2-tray-dish-title">
+                                    <button type="button" onClick={() => onShowRecipe(dish.id)}>
+                                      {cleanName}
+                                    </button>
+                                  </h4>
+                                  <p className="mp2-tray-dish-meta">
+                                    <Clock size={12} strokeWidth={2} aria-hidden="true" />
+                                    <span>{dish.time} phút · {dish.cal}</span>
+                                  </p>
+                                  <div className="mp2-tray-dish-actions">
+                                    <button
+                                      type="button"
+                                      className="mp2-action-btn"
+                                      onClick={() =>
+                                        openPicker(activeDay, ms.key, {
+                                          dishIndex: dishIdx,
+                                          mode: 'replace',
+                                          role: entry.role,
+                                        })
+                                      }
+                                    >
+                                      <RefreshCw size={12} strokeWidth={2} />
+                                      <span>Đổi món</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mp2-link-action"
+                                      onClick={() => onShowRecipe(dish.id)}
+                                    >
+                                      <span>Công thức</span>
+                                      <ArrowRight size={12} strokeWidth={2} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mp2-action-remove mp2-push-right"
+                                      onClick={() => handleRemoveDish(activeDay, ms.key, dishIdx)}
+                                      aria-label={`Gỡ ${cleanName} khỏi ${ms.label}`}
+                                      title="Xóa món này"
+                                    >
+                                      <Trash2 size={14} strokeWidth={1.9} />
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                            )
+                          })}
                         </div>
-                      </article>
-                    )
-                  })}
-                </div>
+                      )}
+                    </section>
+                  )
+                })}
               </div>
             )}
           </div>
         ) : (
-          /* Chế độ Tổng quan tuần */
-          <div className="mp2-week-agenda">
-            {WEEKDAYS.map((day, idx) => {
-              const dayMeals = resolvedPlan[idx]
-              const stats = getDayStats(dayMeals)
-              const isToday = weekOffset === 0 && idx === todayIdx
-              const isSelected = idx === activeDay
-              return (
-                <div
-                  key={day}
-                  className={`mp2-agenda-row${isSelected ? ' is-selected' : ''}`}
+          /* Chế độ Tổng quan tuần: ma trận 7 cột × 4 hàng gọn trọn trong 1 khung màn hình, đồng đều không đánh dấu xanh ngày hôm nay */
+          <div id="plan-week-board" className="mp2-week-board-scroll">
+            <div className="mp2-week-board" role="region" aria-label="Tổng quan thực đơn 7 ngày trong tuần">
+              {/* Hàng 1: Tiêu đề 7 ngày trong tuần */}
+              {BOARD_WEEKDAYS.map((dayTitle, idx) => (
+                <button
+                  key={`head-${dayTitle}`}
+                  type="button"
+                  style={{ gridColumn: idx + 1, gridRow: 1 }}
+                  className={`mp2-wb-col-head${idx === 6 ? ' is-last-col' : ''}`}
+                  onClick={() => {
+                    setActiveDay(idx)
+                    setViewMode('day')
+                  }}
+                  title={`Xem chi tiết ${WEEKDAYS[idx]}, ${dates[idx]}`}
                 >
-                  <button
-                    type="button"
-                    className="mp2-agenda-day"
-                    onClick={() => {
-                      setActiveDay(idx)
-                      setViewMode('day')
-                    }}
-                  >
-                    <strong>
-                      {day} {isToday && <em>· Hôm nay</em>}
-                    </strong>
-                    <span>{dates[idx]}</span>
-                    <small>
-                      {stats.count > 0 ? `${stats.count}/3 bữa · ${stats.time}p` : 'Chưa có thực đơn'}
-                    </small>
-                  </button>
+                  <strong className="mp2-wb-day-title">
+                    {dayTitle} ({dates[idx]})
+                  </strong>
+                </button>
+              ))}
 
-                  <div className="mp2-agenda-meals">
-                    {MEAL_TYPES.map(mt => {
-                      const dish = dayMeals[mt.key]
-                      if (!dish) {
-                        return (
-                          <button
-                            key={mt.key}
-                            type="button"
-                            className="mp2-agenda-empty"
-                            onClick={() => openPicker(idx, mt.key)}
-                          >
-                            <span className="mp2-agenda-slot-tag">{mt.short}</span>
-                            <span className="mp2-agenda-add">+ Thêm món</span>
-                          </button>
-                        )
-                      }
-                      const cleanName = stripDishEmoji(dish.name)
-                      return (
-                        <div key={mt.key} className="mp2-agenda-slot">
-                          <button
-                            type="button"
-                            className="mp2-agenda-dish"
-                            onClick={() => onShowRecipe(dish.id)}
-                          >
-                            <img
-                              src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                              alt={cleanName}
-                              onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                            />
-                            <div className="mp2-agenda-copy">
-                              <span className="mp2-agenda-slot-tag">{mt.short}</span>
-                              <strong>{cleanName}</strong>
-                            </div>
-                          </button>
-                          <div className="mp2-agenda-ops">
-                            <button type="button" onClick={() => openPicker(idx, mt.key)}>
-                              Đổi
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveMeal(idx, mt.key)}
-                              aria-label={`Xóa ${cleanName}`}
-                            >
-                              ×
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+              {/* Hàng 2–4: Bữa sáng (row 2), Bữa trưa (row 3), Bữa tối (row 4) — đồng đều chiều cao theo từng hàng và vừa trọn 1 màn hình */}
+              {MEAL_SECTIONS.map((ms, rowOffset) =>
+                BOARD_WEEKDAYS.map((dayTitle, idx) => {
+                  const slotItems = resolvedPlan[idx]?.[ms.key] || []
 
-      {/* SECTION 3 – MEAL INSPIRATION ("Gợi ý cho bữa cơm tiếp theo") */}
-      <section className="mp2-inspiration" aria-labelledby="mp2-inspo-heading">
-        <div className="mp2-sec-head">
-          <div>
-            <span className="mp2-eyebrow">MÂM CƠM CÂN BẰNG GỢI Ý</span>
-            <h2 id="mp2-inspo-heading" className="mp2-sec-title">
-              Gợi ý cho bữa cơm tiếp theo
-            </h2>
-          </div>
-
-          <div className="mp2-sec-actions">
-            <button
-              type="button"
-              className="mp2-action-btn"
-              onClick={() => setComboSeed(s => s + 1)}
-            >
-              <RefreshCw size={13} strokeWidth={2} />
-              <span>Đổi tổ hợp khác</span>
-            </button>
-            {onNavigate && (
-              <button
-                type="button"
-                className="mp2-link-action"
-                onClick={() => onNavigate('recipes')}
-              >
-                <span>Khám phá kho món</span>
-                <ArrowRight size={14} strokeWidth={2} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {catalogLoading && activePool.length === 0 ? (
-          <div className="mp2-inspo-skeleton" aria-busy="true">
-            Đang tải gợi ý món ăn từ kho công thức…
-          </div>
-        ) : (
-          <div className="mp2-inspo-grid">
-            {inspirationCombo[0] && (() => {
-              const mainItem = inspirationCombo[0]
-              const cleanName = stripDishEmoji(mainItem.dish.name)
-              return (
-                <article className="mp2-inspo-lead">
-                  <button
-                    type="button"
-                    className="mp2-inspo-lead-media"
-                    onClick={() => onShowRecipe(mainItem.dish.id)}
-                    aria-label={`Xem công thức ${cleanName}`}
-                  >
-                    <img
-                      src={sanitizeFoodImageUrl(mainItem.dish.img, mainItem.dish.id)}
-                      alt={cleanName}
-                      loading="lazy"
-                      onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                    />
-                  </button>
-                  <div className="mp2-inspo-lead-copy">
-                    <span className="mp2-slot-kicker">{mainItem.role.toUpperCase()}</span>
-                    <h3>
-                      <button type="button" onClick={() => onShowRecipe(mainItem.dish.id)}>
-                        {cleanName}
-                      </button>
-                    </h3>
-                    <p>{mainItem.dish.desc}</p>
-                    <span className="mp2-specs">
-                      {mainItem.dish.time} phút · {mainItem.dish.cal}
-                    </span>
-                    <div className="mp2-meal-actions">
-                      <button
-                        type="button"
-                        className="mp2-btn-outline mp2-btn-sm"
-                        onClick={() => handleAddInspirationDish(mainItem)}
-                      >
-                        <Plus size={14} strokeWidth={2} />
-                        <span>Đưa vào {mainItem.targetLabel} {SHORT_DAYS[activeDay]}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="mp2-link-action mp2-push-right"
-                        onClick={() => onShowRecipe(mainItem.dish.id)}
-                      >
-                        <span>Xem công thức</span>
-                        <ArrowRight size={13} strokeWidth={2} />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              )
-            })()}
-
-            <div className="mp2-inspo-sides">
-              {inspirationCombo.slice(1).map((item, idx) => {
-                const cleanName = stripDishEmoji(item.dish.name)
-                return (
-                  <article key={`${item.dish.id}-${idx}`} className="mp2-inspo-side">
-                    <button
-                      type="button"
-                      className="mp2-inspo-side-thumb"
-                      onClick={() => onShowRecipe(item.dish.id)}
-                      aria-label={`Xem công thức ${cleanName}`}
+                  return (
+                    <div
+                      key={`cell-${ms.key}-${idx}`}
+                      style={{ gridColumn: idx + 1, gridRow: rowOffset + 2 }}
+                      className={`mp2-wb-cell${idx === 6 ? ' is-last-col' : ''}${rowOffset === 2 ? ' is-last-row' : ''}`}
                     >
-                      <img
-                        src={sanitizeFoodImageUrl(item.dish.img, item.dish.id)}
-                        alt={cleanName}
-                        loading="lazy"
-                        onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                      />
-                    </button>
-                    <div className="mp2-inspo-side-copy">
-                      <span className="mp2-slot-kicker">{item.role.toUpperCase()}</span>
-                      <h3>
-                        <button type="button" onClick={() => onShowRecipe(item.dish.id)}>
-                          {cleanName}
-                        </button>
-                      </h3>
-                      <span className="mp2-specs">
-                        {item.dish.time} phút · {item.dish.cal}
-                      </span>
-                      <div className="mp2-meal-actions">
-                        <button
-                          type="button"
-                          className="mp2-action-btn"
-                          onClick={() => handleAddInspirationDish(item)}
-                        >
-                          + {item.targetLabel} {SHORT_DAYS[activeDay]}
-                        </button>
-                        <button
-                          type="button"
-                          className="mp2-link-action"
-                          onClick={() => onShowRecipe(item.dish.id)}
-                        >
-                          Công thức
-                        </button>
+                      <div
+                        className={`mp2-wb-meal-card mp2-wb-meal-card--${ms.tone}${slotItems.length === 0 ? ' is-empty' : ''}`}
+                      >
+                        <div className="mp2-wb-meal-head">
+                          <span className="mp2-wb-meal-label">
+                            <span className={`mp2-wb-meal-dot is-${ms.tone}`} aria-hidden="true" />
+                            <span>{ms.label}</span>
+                          </span>
+                        </div>
+
+                        {slotItems.length === 0 ? (
+                          <button
+                            type="button"
+                            className="mp2-wb-add-btn"
+                            onClick={() =>
+                              openPicker(idx, ms.key, {
+                                mode: 'add',
+                                role: ms.key === 'breakfast' ? 'breakfast' : 'main',
+                              })
+                            }
+                          >
+                            + Thêm món
+                          </button>
+                        ) : (
+                          <ul className="mp2-wb-dish-list">
+                            {slotItems.map((entry, dIdx) => {
+                              const cleanName = stripDishEmoji(entry.dish.name)
+                              return (
+                                <li key={`${ms.key}-${entry.id}-${dIdx}`}>
+                                  <button
+                                    type="button"
+                                    className="mp2-wb-dish-text"
+                                    onClick={() => onShowRecipe(entry.dish.id)}
+                                    title={cleanName}
+                                  >
+                                    {cleanName}
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
                       </div>
                     </div>
-                  </article>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
           </div>
         )}
       </section>
 
-      {/* SECTION 4 – KITCHEN PREPARATION ("Chuẩn bị cho căn bếp") */}
+      {/* SECTION 2 – KITCHEN PREPARATION ("Chuẩn bị cho căn bếp") */}
       <section className="mp2-kitchen" aria-labelledby="mp2-kitchen-heading">
         <div className="mp2-kitchen-split">
           <div className="mp2-kitchen-media">
@@ -1183,32 +1434,27 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
               </ul>
             )}
 
-            {prepIngredients.length > 12 && (
-              <p className="mp2-ing-more">
-                Và {prepIngredients.length - 12} nguyên liệu khác trong thực đơn đã chọn.
-              </p>
-            )}
-
             <div className="mp2-kitchen-actions">
               <button
                 type="button"
                 className="mp2-btn-primary"
-                disabled={prepIngredients.length === 0 || prepBreakdown.toBuy.length === 0}
                 onClick={handlePushMissingToShopping}
+                disabled={prepIngredients.length === 0}
               >
-                {prepBreakdown.toBuy.length > 0
-                  ? `Đẩy ${prepBreakdown.toBuy.length} món cần mua sang Đi chợ`
-                  : prepIngredients.length === 0
-                    ? 'Chưa có nguyên liệu'
-                    : 'Đã đủ trong tủ lạnh'}
+                <span>
+                  {prepBreakdown.toBuy.length > 0
+                    ? `Thêm ${prepBreakdown.toBuy.length} nguyên liệu vào Đi chợ`
+                    : 'Đẩy nguyên liệu sang Đi chợ'}
+                </span>
               </button>
+
               {onNavigate && (
                 <button
                   type="button"
                   className="mp2-link-action"
                   onClick={() => onNavigate('shopping')}
                 >
-                  <span>Mở Đi chợ &amp; Tủ lạnh</span>
+                  <span>Mở danh sách Đi chợ</span>
                   <ArrowRight size={14} strokeWidth={2} />
                 </button>
               )}
@@ -1217,128 +1463,42 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         </div>
       </section>
 
-      {/* MODAL CHỌN / ĐỔI MÓN */}
-      {pickerTarget && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Chọn món cho ${pickerSlotLabel}`}
-          onClick={() => setPickerTarget(null)}
-        >
-          <div className="modal plan-picker-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-head">
-              <div>
-                <h3>Chọn món cho {pickerSlotLabel}</h3>
-                <p>
-                  {WEEKDAYS[pickerTarget.dayIdx]}, {dates[pickerTarget.dayIdx]} · Chọn trực tiếp từ kho công thức
-                </p>
-              </div>
-              <button
-                type="button"
-                className="modal-close"
-                aria-label="Đóng"
-                onClick={() => setPickerTarget(null)}
-              >
-                <X size={16} strokeWidth={2.2} />
-              </button>
-            </div>
+      {/* Hộp thoại Tùy chỉnh đổi món / thêm món thiết kế đồng bộ với Modal Tùy chỉnh mâm cơm */}
+      <DishSwapModal
+        open={Boolean(pickerTarget)}
+        mode={pickerTarget?.mode || 'replace'}
+        dayLabel={pickerTarget ? WEEKDAYS[pickerTarget.dayIdx] : 'Hôm nay'}
+        mealKey={pickerTarget?.mealKey || 'lunch'}
+        mealLabel={pickerSlotLabel}
+        slotRole={pickerTarget?.role || null}
+        currentDish={pickerCurrentDish}
+        excludeIds={pickerExcludeIds}
+        candidatesPool={swapCandidatesPool}
+        members={members}
+        familyProfileIds={familyProfileIds}
+        isAuthenticated={isAuthenticated}
+        onClose={() => setPickerTarget(null)}
+        onSelectDish={handlePickDish}
+      />
 
-            <div className="plan-picker-toolbar">
-              <div className="plan-picker-search">
-                <Search size={16} strokeWidth={2} />
-                <input
-                  type="text"
-                  autoFocus
-                  value={pickerQuery}
-                  onChange={e => setPickerQuery(e.target.value)}
-                  placeholder="Tìm theo tên món hoặc nguyên liệu..."
-                />
-                {pickerQuery && (
-                  <button
-                    type="button"
-                    className="mp2-clear-input"
-                    aria-label="Xóa từ khóa"
-                    onClick={() => setPickerQuery('')}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
+      {/* Modal Tùy chỉnh mâm cơm / thực đơn tuần gợi ý (chỉ giữ tiêu chí có thật trong DB) */}
+      <MealCustomizeModal
+        open={Boolean(customizeModal)}
+        mode={customizeModal?.mode || 'day'}
+        dayLabel={
+          customizeModal?.mode === 'day'
+            ? customizeModal.dayIdx === todayIdx && weekOffset === 0
+              ? 'hôm nay'
+              : WEEKDAYS[customizeModal.dayIdx] || 'ngày đã chọn'
+            : 'tuần này'
+        }
+        defaultPersonCount={personCount}
+        defaultAvoidIngredients={familyAllergies}
+        submitting={customSubmitting}
+        onClose={() => setCustomizeModal(null)}
+        onSubmit={handleApplyCustomSuggestion}
+      />
 
-              <div className="mp2-picker-bar">
-                <div className="plan-picker-tabs">
-                  {[
-                    { id: 'slot', label: `Gợi ý ${pickerSlotLabel}` },
-                    { id: 'all', label: 'Tất cả món' },
-                    { id: 'quick', label: 'Nhanh ≤ 30p' },
-                    { id: 'safe', label: 'An toàn dị ứng' },
-                  ].map(tab => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      className={pickerFilter === tab.id ? 'active' : ''}
-                      onClick={() => setPickerFilter(tab.id)}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  className="mp2-picker-random"
-                  onClick={handleQuickSwapFromModal}
-                >
-                  <RefreshCw size={13} strokeWidth={2} />
-                  <span>Chọn ngẫu nhiên</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="plan-picker-list">
-              {pickerCandidates.length > 0 ? (
-                pickerCandidates.map(dish => {
-                  const isCurrent = dish.id === pickerCurrentId
-                  const allergyHits = getDishAllergyMatches(dish, members)
-                  return (
-                    <button
-                      key={dish.id}
-                      type="button"
-                      className={`plan-picker-item${isCurrent ? ' is-selected' : ''}`}
-                      onClick={() => handlePickDish(dish)}
-                    >
-                      <img
-                        src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                        alt={stripDishEmoji(dish.name)}
-                        onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = dishFallback }}
-                      />
-                      <div className="plan-picker-info">
-                        <strong>{stripDishEmoji(dish.name)}</strong>
-                        <small>
-                          {dish.category} · {dish.time} phút · {dish.cal}
-                        </small>
-                        {allergyHits.length > 0 ? (
-                          <span className="picker-warn-tag">
-                            Lưu ý: {allergyHits.map(h => `${h.memberName} kiêng ${h.allergy}`).join(', ')}
-                          </span>
-                        ) : (
-                          <span className="picker-safe-tag">Phù hợp gia đình</span>
-                        )}
-                      </div>
-                      {isCurrent && <Check size={17} strokeWidth={2.3} className="mp2-picked-ico" />}
-                    </button>
-                  )
-                })
-              ) : (
-                <p className="mp2-empty-picker">
-                  Không tìm thấy món phù hợp. Thử chuyển sang tab “Tất cả món”.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
       {/* Modal nhắc bổ sung năm sinh / giới tính cho hồ sơ cũ khi bấm gợi ý thực đơn (Issue #56) */}
       {pendingSuggestAction && incompleteMembers.length > 0 && (
         <NutritionIncompleteModal
