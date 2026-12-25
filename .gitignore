@@ -62,7 +62,9 @@ htmlcov/
 
 more/*
 
+notebooks/
 # data
+data/*
 data/ingredients/*.pdf
 data/recipes/raw/
 data/recipes/processed/

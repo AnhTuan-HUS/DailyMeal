@@ -13,7 +13,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
-      # seed_data.sql was removed on dev; keep disabled until a new SQL seed file is added
+      - ./database/migrations/006_seed_ingredient_prices.sql:/docker-entrypoint-initdb.d/02_seed_ingredient_prices.sql:ro
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dailymeal_user} -d ${POSTGRES_DB:-dailymeal_db}" ]
       interval: 5s
