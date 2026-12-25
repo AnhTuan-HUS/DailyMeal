@@ -13,7 +13,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
-      - ./database/migrations/006_seed_ingredient_prices.sql:/docker-entrypoint-initdb.d/02_seed_ingredient_prices.sql:ro
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dailymeal_user} -d ${POSTGRES_DB:-dailymeal_db}" ]
       interval: 5s
@@ -69,6 +68,29 @@ services:
     networks:
       - dailymeal-net
 
+  seed-ingredients:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: dailymeal-seed-ingredients
+    command: python /seed_ingredients.py
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-dailymeal_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dailymeal_secret_password}
+      POSTGRES_DB: ${POSTGRES_DB:-dailymeal_db}
+    volumes:
+      - ./database/seed_ingredients.py:/seed_ingredients.py:ro
+      - ./database/migrations/006_seed_ingredient_prices.sql:/seed_prices.sql:ro
+      - ./data/ingredients/ingredients.csv:/ingredients.csv:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - dailymeal-net
+
   # Backend Service (FastAPI)
 
 
@@ -94,6 +116,7 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - QDRANT_COLLECTION=${QDRANT_COLLECTION:-dailymeal_knowledge}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
       - SECRET_KEY=${SECRET_KEY:-super_secret_development_key}
       - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
       - SMTP_PORT=${SMTP_PORT:-465}
@@ -106,6 +129,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      seed-ingredients:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:

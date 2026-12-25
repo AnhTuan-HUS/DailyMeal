@@ -57,7 +57,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-PostgreSQL runs the schema and ingredient-price seed scripts when it initializes a new database volume. Existing database volumes do not rerun initialization scripts.
+Compose seeds the ingredient master data and reference prices after PostgreSQL is healthy, including for existing database volumes. The seed is safe to rerun.
 
 | Dịch vụ | Địa chỉ |
 |---|---|
