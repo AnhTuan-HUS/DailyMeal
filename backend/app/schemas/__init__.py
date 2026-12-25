@@ -11,8 +11,12 @@ from app.schemas.ingredient import (
     IngredientUpdate,
     IngredientOut,
 )
-from app.schemas.recipe import (
+from app.schemas.dish_type import (
+    DishTypeCreate,
+    DishTypeUpdate,
     DishTypeOut,
+)
+from app.schemas.recipe import (
     CookingMethodOut,
     RecipeIngredientIn,
     RecipeIngredientOut,
@@ -24,17 +28,34 @@ from app.schemas.recipe import (
 )
 from app.schemas.eating_profile import (
     RestrictionType,
+    SexType,
+    ActivityLevelType,
     RestrictionItemIn,
     RestrictionItemOut,
     EatingProfileCreate,
     EatingProfileUpdate,
     EatingProfileOut,
 )
+from app.schemas.available_ingredient import (
+    AvailableIngredientCreate,
+    AvailableIngredientUpdate,
+    AvailableIngredientOut,
+)
+from app.schemas.shopping_list import (
+    ShoppingListCreate,
+    ShoppingListUpdate,
+    ShoppingListOut,
+    ShoppingListDetailOut,
+    ShoppingListItemCreate,
+    ShoppingListItemUpdate,
+    ShoppingListItemOut,
+    PurchaseStatusUpdate,
+)
 
 # Các schema thuộc phân hệ chưa hoàn thiện sẽ được mở lại khi tạo xong tệp tương ứng:
 # - role_permission (RoleOut, PermissionOut, ...)
 # - auth, user (đang phụ thuộc RoleOut từ role_permission)
-# - available_ingredient, shopping_list, recommendation
+# - recommendation
 
 # -----------------------------
 # Legacy / AI Schemas for compatibility

@@ -200,16 +200,99 @@ export function normalizeRecipe(apiRecipe) {
   }
 }
 
+const INT32_MAX = 2147483647
+
+/** Kiểm tra và ép kiểu ID loại món ăn hợp lệ theo giới hạn INT32 của Backend. */
+function assertValidDishTypeId(dishTypeId) {
+  const id = Number(dishTypeId)
+  if (!Number.isInteger(id) || id <= 0 || id > INT32_MAX) {
+    throw new Error('Mã loại món ăn (dish_type_id) không hợp lệ.')
+  }
+  return id
+}
+
 /**
- * Nhóm API Danh mục Loại món ăn — Kết nối với `backend/app/api/v1/endpoints/dish_types.py`.
+ * Chuẩn hóa và kiểm tra hợp lệ tên loại món ăn theo schema `DishTypeCreate` / `DishTypeUpdate`
+ * (`min_length=1`, `max_length=100`, tự cắt khoảng trắng thừa).
+ *
+ * @param {string} rawName - Tên loại món ăn người dùng nhập.
+ * @returns {{ value: string, error: string }}
+ */
+export function validateDishTypeName(rawName) {
+  const value = String(rawName ?? '').trim()
+  if (!value) {
+    return { value: '', error: 'Tên loại món ăn không được để trống.' }
+  }
+  if (value.length > 100) {
+    return { value, error: 'Tên loại món ăn không được vượt quá 100 ký tự.' }
+  }
+  return { value, error: '' }
+}
+
+/** Chuẩn hóa bản ghi `DishTypeOut` trả về từ FastAPI kèm nhãn hiển thị tiếng Việt. */
+export function normalizeDishType(item) {
+  if (!item) return null
+  const name = String(item.dish_type_name ?? '').trim()
+  return {
+    dish_type_id: Number(item.dish_type_id ?? item.id),
+    dish_type_name: name,
+    label: DISH_TYPE_VI_LABELS[name] || name,
+    uiGroup: DISH_TYPE_TO_UI_GROUP[name] || 'man',
+  }
+}
+
+/**
+ * Nhóm API Danh mục Loại món ăn — Kết nối đầy đủ 5/5 endpoint của `backend/app/api/v1/endpoints/dish_types.py`:
+ *   - `GET /api/v1/dish-types?q=...`
+ *   - `GET /api/v1/dish-types/{dish_type_id}`
+ *   - `POST /api/v1/dish-types`
+ *   - `PUT /api/v1/dish-types/{dish_type_id}`
+ *   - `DELETE /api/v1/dish-types/{dish_type_id}`
  */
 export const dishTypesApi = {
-  async list() {
-    const items = await http('/dish-types')
-    return (items || []).map(item => ({
-      ...item,
-      label: DISH_TYPE_VI_LABELS[item.dish_type_name] || item.dish_type_name,
-    }))
+  /** Lấy danh mục loại món ăn, hỗ trợ tìm kiếm theo tên qua query `q` (`GET /api/v1/dish-types`). */
+  async list(params = {}) {
+    const cleanQ = String(params?.q ?? '').trim()
+    const items = await http('/dish-types', {
+      params: cleanQ ? { q: cleanQ } : undefined,
+    })
+    return (Array.isArray(items) ? items : []).map(normalizeDishType).filter(Boolean)
+  },
+
+  /** Xem chi tiết một loại món ăn theo ID (`GET /api/v1/dish-types/{dish_type_id}`). */
+  async get(dishTypeId) {
+    const id = assertValidDishTypeId(dishTypeId)
+    const data = await http(`/dish-types/${id}`)
+    return normalizeDishType(data)
+  },
+
+  /** Tạo mới loại món ăn trong danh mục (`POST /api/v1/dish-types`). */
+  async create(payload) {
+    const { value, error } = validateDishTypeName(payload?.dish_type_name ?? payload)
+    if (error) throw new Error(error)
+    const data = await http('/dish-types', {
+      method: 'POST',
+      body: { dish_type_name: value },
+    })
+    return normalizeDishType(data)
+  },
+
+  /** Cập nhật tên loại món ăn theo ID (`PUT /api/v1/dish-types/{dish_type_id}`). */
+  async update(dishTypeId, payload) {
+    const id = assertValidDishTypeId(dishTypeId)
+    const { value, error } = validateDishTypeName(payload?.dish_type_name ?? payload)
+    if (error) throw new Error(error)
+    const data = await http(`/dish-types/${id}`, {
+      method: 'PUT',
+      body: { dish_type_name: value },
+    })
+    return normalizeDishType(data)
+  },
+
+  /** Xóa loại món ăn khỏi danh mục nếu không bị công thức nào tham chiếu (`DELETE /api/v1/dish-types/{dish_type_id}`). */
+  remove(dishTypeId) {
+    const id = assertValidDishTypeId(dishTypeId)
+    return http(`/dish-types/${id}`, { method: 'DELETE' })
   },
 }
 
@@ -257,5 +340,10 @@ export const recipesApi = {
   remove(recipeId) {
     const id = assertValidRecipeId(recipeId)
     return http(`/recipes/${id}`, { method: 'DELETE' })
+  },
+
+  /** Dựng lại và ghi đè chỉ mục gợi ý công thức trên Redis (`POST /api/v1/recipes/cache/refresh`). */
+  refreshCache() {
+    return http('/recipes/cache/refresh', { method: 'POST' })
   },
 }

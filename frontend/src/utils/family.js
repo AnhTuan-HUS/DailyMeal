@@ -7,11 +7,26 @@ export function roleOf(roleId) {
 }
 
 export function ageGroup(age) {
+  if (typeof age !== 'number' || !Number.isFinite(age)) return 'Chưa rõ độ tuổi'
   if (age < 3) return 'Em bé'
   if (age < 12) return 'Trẻ em'
   if (age < 18) return 'Thiếu niên'
   if (age >= 60) return 'Người cao tuổi'
   return 'Người lớn'
+}
+
+/** Kiểm tra thành viên có thuộc nhóm trẻ nhỏ (<12 tuổi hoặc gắn cờ `isChild`/`is_child`) hay không. */
+export function isChildMember(member) {
+  if (!member) return false
+  if (typeof member.age === 'number' && Number.isFinite(member.age)) return member.age < 12
+  return Boolean(member.isChild ?? member.is_child)
+}
+
+/** Kiểm tra thành viên có thuộc nhóm người cao tuổi (>=60 tuổi hoặc gắn cờ `isElderly`/`is_elderly`) hay không. */
+export function isElderlyMember(member) {
+  if (!member) return false
+  if (typeof member.age === 'number' && Number.isFinite(member.age)) return member.age >= 60
+  return Boolean((member.isElderly ?? member.is_elderly) && !isChildMember(member))
 }
 
 export const SPICE_LEVELS = [
@@ -140,18 +155,22 @@ export function inferAvatarPresetId(member) {
 
   const name = String(member?.name || '').toLowerCase().trim()
   const role = String(member?.role || '').toLowerCase()
-  const age = Number(member?.age)
-  const isChild = Boolean(member?.isChild) || (Number.isFinite(age) && age > 0 && age < 12)
-  const isElderly = Boolean(member?.isElderly) || (Number.isFinite(age) && age >= 60)
+  const hasNumericAge = typeof member?.age === 'number' && Number.isFinite(member.age)
+  const age = hasNumericAge ? member.age : NaN
+  const isChild = Boolean(member?.isChild ?? member?.is_child) || (hasNumericAge && age < 12)
+  const isElderly = Boolean(member?.isElderly ?? member?.is_elderly) || (hasNumericAge && age >= 60)
 
   if (/\b(ông|cụ ông)\b/i.test(name) || role === 'ong') return 'ong'
   if (/\b(bà|cụ bà)\b/i.test(name) || role === 'ba') return 'ba'
   if (/\b(mẹ|má|u)\b/i.test(name) || role === 'me') return 'me'
   if (/\b(bố|tía|cha|papa)\b/i.test(name) || role === 'bo') return 'bo'
 
-  const looksFemale = /(gái|chị|cô|dì|mợ|em gái|bé na|bông|nhím|thỏ|cún|my|linh|lan|hoa|mai|hương|trang|anh thư|ngọc|thảo)/i.test(
-    name
-  )
+  const looksFemale =
+    member?.sex === 'FEMALE' ||
+    (member?.sex !== 'MALE' &&
+      /(gái|chị|cô|dì|mợ|em gái|bé na|bông|nhím|thỏ|cún|my|linh|lan|hoa|mai|hương|trang|anh thư|ngọc|thảo)/i.test(
+        name
+      ))
 
   if (isChild || /\b(bé|cu|bo|tý|sóc|bin|nhím)\b/i.test(name)) {
     if (role === 'con-gai' || looksFemale) return 'be-gai'
@@ -162,7 +181,11 @@ export function inferAvatarPresetId(member) {
     return looksFemale ? 'ba' : 'ong'
   }
 
-  if (Number.isFinite(age) && age >= 12 && age < 26) {
+  if (role === 'ban-than') {
+    return looksFemale ? 'me' : 'thanh-nien'
+  }
+
+  if (hasNumericAge && age >= 12 && age < 26) {
     return 'thanh-nien'
   }
 

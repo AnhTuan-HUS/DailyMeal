@@ -4,10 +4,28 @@
  * Kết nối trực tiếp với `services/authApi.js` để duy trì thông tin người dùng hiện tại (`user`),
  * kiểm soát đóng/mở hộp thoại Đăng nhập - Đăng ký (`authModal`) và kiểm tra quyền hạn (`hasPermission`).
  */
-import { createContext, useContext, useState, useCallback, useMemo } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import { authApi } from '@/services/authApi'
 
 const AuthContext = createContext(null)
+
+/** Ánh xạ hai chiều giữa chế độ màn hình xác thực và đường dẫn URL để giữ nguyên trang khi tải lại (F5). */
+const AUTH_MODE_TO_PATH = {
+  login: '/login',
+  register: '/register',
+  forgot: '/forgot-password',
+}
+const AUTH_PATH_TO_MODE = {
+  '/login': 'login',
+  '/register': 'register',
+  '/forgot-password': 'forgot',
+}
+
+/** Đọc chế độ màn hình xác thực từ đường dẫn hiện tại của trình duyệt. */
+function getAuthModeFromLocation() {
+  const cleanPath = (window.location.pathname.replace(/\/+$/, '') || '/').toLowerCase()
+  return AUTH_PATH_TO_MODE[cleanPath] || null
+}
 
 /**
  * Provider quản lý phiên đăng nhập và phân phối các hàm xác thực cho toàn bộ cây Component.
@@ -19,7 +37,40 @@ const AuthContext = createContext(null)
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => authApi.getSession())
-  const [authModal, setAuthModal] = useState(null) // null | 'login' | 'register'
+  const [authModal, setAuthModalState] = useState(() =>
+    authApi.getSession() ? null : getAuthModeFromLocation()
+  ) // null | 'login' | 'register' | 'forgot'
+
+  /** Mở màn hình Đăng nhập / Đăng ký / Quên mật khẩu và đồng bộ đường dẫn URL tương ứng. */
+  const openAuth = useCallback(mode => {
+    const resolved = AUTH_MODE_TO_PATH[mode] ? mode : null
+    setAuthModalState(resolved)
+    if (resolved) {
+      const targetPath = AUTH_MODE_TO_PATH[resolved]
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath)
+      }
+    }
+  }, [])
+
+  /** Đóng màn hình xác thực và trả đường dẫn URL về `/` nếu đang đứng ở route xác thực. */
+  const closeAuth = useCallback(() => {
+    setAuthModalState(null)
+    if (getAuthModeFromLocation()) {
+      window.history.pushState({}, '', '/')
+    }
+  }, [])
+
+  // Đồng bộ trạng thái màn hình xác thực khi người dùng bấm nút Back / Forward trên trình duyệt
+  useEffect(() => {
+    function handlePopState() {
+      if (!authApi.getSession()) {
+        setAuthModalState(getAuthModeFromLocation())
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   /**
    * Thực hiện đăng nhập người dùng, lưu thông tin vào state toàn cục và đóng hộp thoại Auth.
@@ -30,7 +81,10 @@ export function AuthProvider({ children }) {
   const login = useCallback(async creds => {
     const u = await authApi.login(creds)
     setUser(u)
-    setAuthModal(null)
+    setAuthModalState(null)
+    if (getAuthModeFromLocation()) {
+      window.history.replaceState({}, '', '/')
+    }
     return u
   }, [])
 
@@ -43,7 +97,14 @@ export function AuthProvider({ children }) {
   const register = useCallback(async data => {
     const u = await authApi.register(data)
     setUser(u)
-    setAuthModal(null)
+    setAuthModalState(null)
+    // Thông báo cho AppContext làm trống kế hoạch thực đơn cũ khi vừa đăng ký tài khoản mới
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('dm:new-account-registered'))
+    }
+    if (getAuthModeFromLocation()) {
+      window.history.replaceState({}, '', '/')
+    }
     return u
   }, [])
 
@@ -79,8 +140,8 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     user, isAuthenticated: !!user, login, register, logout, refreshUser, hasPermission,
-    authModal, openAuth: setAuthModal, closeAuth: () => setAuthModal(null),
-  }), [user, login, register, logout, refreshUser, hasPermission, authModal])
+    authModal, openAuth, closeAuth,
+  }), [user, login, register, logout, refreshUser, hasPermission, authModal, openAuth, closeAuth])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

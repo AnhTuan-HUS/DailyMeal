@@ -30,8 +30,23 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
-    # Google Gemini API
+    # Google Gemini API & Chatbot Settings
     GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    GEMINI_EMBEDDING_DIM: int = 768
+    GEMINI_TIMEOUT_SECONDS: float = 30.0
+    CHAT_SESSION_TTL_SECONDS: int = 3600  # 1 giờ
+    CHAT_MAX_HISTORY_MESSAGES: int = (
+        20  # Tối đa 20 tin nhắn (10 lượt hỏi-đáp) trong 1 phiên
+    )
+    CHAT_RATE_LIMIT_PER_MINUTE: int = 15
+    CHAT_RATE_LIMIT_PER_DAY: int = 100
+
+    # Qdrant Vector DB & RAG Settings
+    QDRANT_URL: str = "http://localhost:16333"
+    QDRANT_COLLECTION: str = "dailymeal_knowledge"
+    RAG_TOP_K: int = 4
 
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = [
@@ -71,5 +86,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-
-

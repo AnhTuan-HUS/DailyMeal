@@ -1,11 +1,12 @@
 /**
  * @file pages/AccountPage.jsx
  * @description Trang tổng quan Tài khoản & Cài đặt (Account Hub Page).
- * Hiển thị thẻ tóm tắt hồ sơ người dùng và danh sách lối tắt tới Hồ sơ cá nhân, Cài đặt thông báo, Hướng dẫn và Hỗ trợ.
+ * Hiển thị thẻ tóm tắt hồ sơ người dùng và danh sách lối tắt tới Hồ sơ của tôi, Quản lý gia đình,
+ * Lịch sử mâm cơm, Cài đặt tài khoản (đổi mật khẩu, thông báo, giao diện) và Hướng dẫn sử dụng.
  */
-import { ChevronRight, User, SlidersHorizontal, BookOpen, LifeBuoy } from 'lucide-react'
-import { useToast } from '@/context/ToastContext'
+import { BookOpen, Bookmark, CalendarDays, ChevronRight, CircleUserRound, Settings, Users } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useApp } from '@/context/AppContext'
 import { getInitials } from '@/utils/user'
 
 /**
@@ -17,8 +18,8 @@ import { getInitials } from '@/utils/user'
  *   JSX.Element
  */
 export default function AccountPage({ onNavigate }) {
-  const toast = useToast()
   const { user, isAuthenticated, openAuth } = useAuth()
+  const { members = [], saved } = useApp()
 
   if (!isAuthenticated) {
     return (
@@ -28,11 +29,16 @@ export default function AccountPage({ onNavigate }) {
     )
   }
 
+  const memberCount = Array.isArray(members) ? members.length : 0
+  const savedCount = saved instanceof Set ? saved.size : Array.isArray(saved) ? saved.length : 0
+
   const rows = [
-    { Icon: User, tone: 'wine', label: 'Thông tin cá nhân & mật khẩu', desc: 'Cập nhật tên, ảnh đại diện và đổi mật khẩu', action: () => onNavigate && onNavigate('profile') },
-    { Icon: SlidersHorizontal, tone: 'olive', label: 'Cài đặt thông báo & hiển thị', desc: 'Nhắc nấu ăn, đi chợ, cảnh báo tủ lạnh', action: () => onNavigate && onNavigate('settings') },
-    { Icon: BookOpen, tone: 'amber', label: 'Hướng dẫn sử dụng ứng dụng', desc: '5 bước để có bữa cơm ngon mỗi ngày', action: () => onNavigate && onNavigate('guide') },
-    { Icon: LifeBuoy, tone: 'rust', label: 'Trung tâm hỗ trợ & Liên hệ', desc: 'Hotline và email hỗ trợ', action: () => toast('Hotline hỗ trợ: 1900 8888 • Email: hotro@dailymeal.vn') },
+    { Icon: CircleUserRound, tone: 'wine', label: 'Hồ sơ của tôi', desc: 'Quản lý thông tin cá nhân, ảnh đại diện và thông tin bổ sung', action: () => onNavigate && onNavigate('profile') },
+    { Icon: Users, tone: 'olive', label: 'Quản lý gia đình', desc: `${memberCount} thành viên · Khẩu vị, dị ứng và thông tin dinh dưỡng`, action: () => onNavigate && onNavigate('family') },
+    { Icon: CalendarDays, tone: 'amber', label: 'Lịch sử mâm cơm', desc: 'Xem lại các mâm cơm gia đình đã thực hiện và nấu lại nhanh', action: () => onNavigate && onNavigate('meal-history') },
+    { Icon: BookOpen, tone: 'plum', label: 'Hướng dẫn sử dụng ứng dụng', desc: '5 bước để có bữa cơm ngon mỗi ngày', action: () => onNavigate && onNavigate('guide') },
+    { Icon: Bookmark, tone: 'rust', label: 'Đã lưu', desc: `${savedCount} món ăn yêu thích bạn đã lưu lại`, action: () => onNavigate && onNavigate('saved') },
+    { Icon: Settings, tone: 'sky', label: 'Cài đặt tài khoản', desc: 'Đổi mật khẩu, cài đặt thông báo, giao diện và ngôn ngữ', action: () => onNavigate && onNavigate('settings') },
   ]
 
   return (

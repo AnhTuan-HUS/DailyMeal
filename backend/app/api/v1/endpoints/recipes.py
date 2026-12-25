@@ -6,7 +6,7 @@ from app.api.deps import require_roles
 from app.core.database import get_db
 from app.schemas.common import ResponseEnvelope
 from app.schemas.recipe import RecipeCreate, RecipeOut, RecipeUpdate
-from app.services import recipe_service
+from app.services import recipe_cache_service, recipe_service
 
 router = APIRouter()
 INT32_MAX = 2_147_483_647
@@ -90,6 +90,27 @@ async def list_recipes(
         message="Lấy danh sách món ăn thành công",
         data=items,
         meta=meta,
+    )
+
+
+@router.post(
+    "/cache/refresh",
+    response_model=ResponseEnvelope[dict],
+    dependencies=[Depends(require_roles("ADMIN", "CONTENT_EDITOR"))],
+    summary="Làm mới chỉ mục công thức trên Redis",
+    description="Dựng lại và ghi đè cache gợi ý món ăn trên Redis từ CSDL (ADMIN, CONTENT_EDITOR)",
+)
+async def refresh_recipe_cache(
+    db: AsyncSession = Depends(get_db),
+) -> ResponseEnvelope[dict]:
+    count = await recipe_cache_service.warm_recipe_index_cache(db)
+    return ResponseEnvelope(
+        success=True,
+        message="Đã làm mới chỉ mục công thức trên Redis",
+        data={
+            "cache_key": recipe_cache_service.RECIPE_REC_INDEX_KEY,
+            "cached_recipes_count": count,
+        },
     )
 
 

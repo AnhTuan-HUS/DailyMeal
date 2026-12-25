@@ -172,8 +172,9 @@ export const dishTypes = [
   { id: 'rau',  label: 'Rau' },
 ]
 
-// Vai trò trong gia đình -> emoji đại diện
+// Vai trò trong gia đình -> emoji đại diện (có mục "Bản thân" cho chủ tài khoản)
 export const memberRoles = [
+  { id: 'ban-than', label: 'Bản thân', emoji: '🙋🏻' },
   { id: 'bo',       label: 'Bố',       emoji: '👨🏻' },
   { id: 'me',       label: 'Mẹ',       emoji: '👩🏻' },
   { id: 'con-trai', label: 'Con trai', emoji: '👦🏻' },
@@ -183,11 +184,60 @@ export const memberRoles = [
   { id: 'khac',     label: 'Khác',     emoji: '🧑🏻' },
 ]
 
+// Dữ liệu hồ sơ ăn uống giả lập theo contract Issue #56 (gồm 1 hồ sơ cũ thiếu birth_year & sex để kiểm thử nhắc cập nhật)
 export const familyMembers = [
-  { id: 1, role: 'bo',       name: 'Bố',       age: 35, likes: ['Thịt', 'Cá', 'Rau xanh'],        allergies: [] },
-  { id: 2, role: 'me',       name: 'Mẹ',       age: 32, likes: ['Rau củ', 'Canh thanh mát'],     allergies: ['Hải sản có vỏ'] },
-  { id: 3, role: 'con-trai', name: 'Con trai', age: 8,  likes: ['Thịt', 'Trứng'],                allergies: [] },
-  { id: 4, role: 'con-gai',  name: 'Con gái',  age: 5,  likes: ['Cá', 'Súp', 'Trái cây'],        allergies: ['Đậu phộng'] },
+  {
+    id: 1,
+    role: 'bo',
+    name: 'Bố',
+    birth_year: 1991,
+    age: 35,
+    sex: 'MALE',
+    activity_level: 'MODERATE',
+    isChild: false,
+    isElderly: false,
+    likes: ['Thịt', 'Cá', 'Rau xanh'],
+    allergies: [],
+  },
+  {
+    id: 2,
+    role: 'me',
+    name: 'Mẹ',
+    birth_year: 1994,
+    age: 32,
+    sex: 'FEMALE',
+    activity_level: 'LIGHT',
+    isChild: false,
+    isElderly: false,
+    likes: ['Rau củ', 'Canh thanh mát'],
+    allergies: ['Hải sản có vỏ'],
+  },
+  {
+    id: 3,
+    role: 'con-trai',
+    name: 'Con trai',
+    birth_year: 2018,
+    age: 8,
+    sex: 'MALE',
+    activity_level: 'MODERATE',
+    isChild: true,
+    isElderly: false,
+    likes: ['Thịt', 'Trứng'],
+    allergies: [],
+  },
+  {
+    id: 4,
+    role: 'con-gai',
+    name: 'Con gái',
+    birth_year: null,
+    age: null,
+    sex: null,
+    activity_level: 'LIGHT',
+    isChild: true,
+    isElderly: false,
+    likes: ['Cá', 'Súp', 'Trái cây'],
+    allergies: ['Đậu phộng'],
+  },
 ]
 
 // Hồ sơ bữa ăn mặc định của cả nhà

@@ -15,9 +15,11 @@ import RolesTab from '@/components/admin/RolesTab'
 import PermissionsTab from '@/components/admin/PermissionsTab'
 import RolePermissionMatrixTab from '@/components/admin/RolePermissionMatrixTab'
 import UsersRoleTab from '@/components/admin/UsersRoleTab'
+import DishTypesTab from '@/components/admin/DishTypesTab'
 
 const TABS = [
   ['recipes', 'Công thức món ăn', 'recipe:edit'],
+  ['dish-types', 'Loại món ăn', 'recipe:edit'],
   ['ingredients', 'Nguyên liệu & Dinh dưỡng', 'ingredient:edit'],
   ['roles', 'Vai trò', 'role:manage'],
   ['permissions', 'Quyền hạn', 'permission:manage'],
@@ -100,6 +102,7 @@ export default function AdminPage({ onShowRecipe }) {
       </div>
 
       {tab === 'recipes' && <RecipesApiTab onShowRecipe={onShowRecipe} />}
+      {tab === 'dish-types' && <DishTypesTab onShowRecipe={onShowRecipe} />}
       {tab === 'ingredients' && <IngredientsApiTab />}
       {tab === 'roles' && <RolesTab />}
       {tab === 'permissions' && <PermissionsTab />}
@@ -141,6 +144,7 @@ function RecipesApiTab({ onShowRecipe }) {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
+  const [refreshingCache, setRefreshingCache] = useState(false)
 
   // Ô tìm nguyên liệu để gắn định lượng vào công thức
   const [ingQuery, setIngQuery] = useState('')
@@ -369,6 +373,24 @@ function RecipesApiTab({ onShowRecipe }) {
     }
   }
 
+  async function handleRefreshRedisCache() {
+    if (refreshingCache) return
+    setRefreshingCache(true)
+    try {
+      const res = await recipesApi.refreshCache()
+      const count = res?.cached_recipes_count
+      toast(
+        Number.isFinite(count)
+          ? `Đã làm mới chỉ mục Redis cho ${count.toLocaleString('vi-VN')} công thức!`
+          : 'Đã làm mới chỉ mục công thức trên Redis!'
+      )
+    } catch (ex) {
+      toast(ex?.message || 'Không thể làm mới chỉ mục Redis')
+    } finally {
+      setRefreshingCache(false)
+    }
+  }
+
   return (
     <>
       <div className="catalog-toolbar" style={{ marginBottom: 14 }}>
@@ -394,6 +416,15 @@ function RecipesApiTab({ onShowRecipe }) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="mini-btn"
+          disabled={refreshingCache}
+          onClick={handleRefreshRedisCache}
+          title="Dựng lại chỉ mục công thức trên Redis phục vụ gợi ý món ăn"
+        >
+          {refreshingCache ? 'Đang làm mới Redis…' : '↻ Làm mới cache Redis'}
+        </button>
         <span className="pf-muted" style={{ alignSelf: 'center', whiteSpace: 'nowrap' }}>
           Tổng: <strong>{meta.total_items.toLocaleString('vi-VN')}</strong> món • Trang {meta.page}/{meta.total_pages || 1}
         </span>
