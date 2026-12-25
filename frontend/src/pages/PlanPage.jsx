@@ -23,11 +23,15 @@ import planHeroPhoto from '@/assets/plan-family-meal-hero.jpg'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { getWeekDates, getWeekKey } from '@/utils/date'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { getPrimarySlotDishId } from '@/utils/mealPlan'
 import { useHeroParallax } from '@/utils/useHeroMotion'
+import { recommendationsApi } from '@/services'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
+import MealCustomizeModal from '@/components/plan/MealCustomizeModal'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 const MEAL_TYPES = [
@@ -177,6 +181,7 @@ function buildRealMealCombo(pool, excludeIds, members, seed = 0) {
 
 export default function PlanPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { isAuthenticated } = useAuth()
   const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     catalogDishes,
@@ -185,6 +190,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     lastPlanSavedAt,
     reloadCatalog,
     dishCache,
+    registerDishInCache,
     getPlanForWeek,
     setWeekMeal,
     swapWeekMeal,
@@ -197,6 +203,9 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     fridgeItems,
     toggleFridgeItem,
     members,
+    mealProfile,
+    activeShoppingListId,
+    reloadShoppingLists,
   } = useApp()
 
   const todayIdx = useMemo(() => getTodayIdx(), [])
@@ -206,6 +215,12 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   const [comboSeed, setComboSeed] = useState(0)
   const [weekMenuOpen, setWeekMenuOpen] = useState(false)
   const weekMenuRef = useRef(null)
+
+  const [customizeModal, setCustomizeModal] = useState(null) // { mode: 'day' | 'week', dayIdx: number } | null
+  const [customizeSubmitting, setCustomizeSubmitting] = useState(false)
+  const [apiCombo, setApiCombo] = useState(null)
+  const [apiComboLoading, setApiComboLoading] = useState(false)
+  const [confirmingCombo, setConfirmingCombo] = useState(false)
 
   const [pickerTarget, setPickerTarget] = useState(null)
   const [pickerQuery, setPickerQuery] = useState('')
@@ -244,9 +259,9 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return WEEKDAYS.map((_, idx) => {
       const entry = rawWeekPlan?.[idx] || {}
       return {
-        breakfast: resolveDish(entry.breakfast),
-        lunch: resolveDish(entry.lunch),
-        dinner: resolveDish(entry.dinner),
+        breakfast: resolveDish(getPrimarySlotDishId(entry.breakfast)),
+        lunch: resolveDish(getPrimarySlotDishId(entry.lunch)),
+        dinner: resolveDish(getPrimarySlotDishId(entry.dinner)),
       }
     })
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -295,11 +310,19 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   }, [currentDayAllergies, currentDayMeals])
 
   const inspirationCombo = useMemo(() => {
+    if (apiCombo) {
+      const items = [
+        apiCombo.main_dish && { role: 'Món chính', targetSlot: 'lunch', targetLabel: 'Bữa trưa', dish: apiCombo.main_dish },
+        apiCombo.soup_dish && { role: 'Món canh', targetSlot: 'dinner', targetLabel: 'Bữa tối', dish: apiCombo.soup_dish },
+        apiCombo.side_dish && { role: 'Món rau · Xào', targetSlot: 'dinner', targetLabel: 'Bữa tối', dish: apiCombo.side_dish },
+      ].filter(Boolean)
+      if (items.length > 0) return items
+    }
     const excludeIds = new Set(
       MEAL_TYPES.map(mt => currentDayMeals?.[mt.key]?.id).filter(Boolean)
     )
     return buildRealMealCombo(activePool, excludeIds, members, comboSeed)
-  }, [activePool, currentDayMeals, members, comboSeed])
+  }, [apiCombo, activePool, currentDayMeals, members, comboSeed])
 
   const prepIngredients = useMemo(() => {
     const scopeMeals = viewMode === 'week' ? resolvedPlan : [currentDayMeals]
@@ -319,9 +342,39 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     return { inFridge, toBuy }
   }, [prepIngredients, fridgeItems])
 
+  const familyProfileIds = useMemo(
+    () => members.map(m => Number(m.profileId ?? m.profile_id)).filter(n => Number.isInteger(n) && n > 0),
+    [members]
+  )
+
+  function filterPoolByPreferences(pool, prefs) {
+    const avoid = (prefs?.avoidIngredients || []).map(x => String(x).toLowerCase().trim()).filter(Boolean)
+    const prefer = (prefs?.preferredIngredients || []).map(x => String(x).toLowerCase().trim()).filter(Boolean)
+    const maxTime = prefs?.maxCookTime ? Number(prefs.maxCookTime) : null
+
+    const filtered = pool.filter(d => {
+      if (maxTime && Number(d.time) > maxTime) return false
+      if (avoid.length > 0) {
+        const hay = `${stripDishEmoji(d.name || '')} ${(d.ingredients || []).map(i => (typeof i === 'string' ? i : i?.ingredient_name || i?.name || '')).join(' ')}`.toLowerCase()
+        if (avoid.some(a => hay.includes(a))) return false
+      }
+      return true
+    })
+
+    const base = filtered.length >= 3 ? filtered : pool
+    if (prefer.length === 0) return base
+
+    return [...base].sort((a, b) => {
+      const textA = `${stripDishEmoji(a.name || '')} ${(a.ingredients || []).join(' ')}`.toLowerCase()
+      const textB = `${stripDishEmoji(b.name || '')} ${(b.ingredients || []).join(' ')}`.toLowerCase()
+      const scoreA = prefer.reduce((acc, p) => acc + (textA.includes(p) ? 1 : 0), 0)
+      const scoreB = prefer.reduce((acc, p) => acc + (textB.includes(p) ? 1 : 0), 0)
+      return scoreB - scoreA
+    })
+  }
+
   function handleRegenerateWeek() {
-    regenerateWeekPlan(weekKey)
-    toast(`Đã gợi ý thực đơn tuần ${dates[0]} – ${dates[6]}`)
+    setCustomizeModal({ mode: 'week', dayIdx: activeDay })
   }
 
   function handleClearWeek() {
@@ -330,8 +383,148 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   }
 
   function handleSuggestDay(dayIdx) {
-    suggestDayMeals(dayIdx, weekKey)
-    toast(`Đã gợi ý 3 bữa cho ${WEEKDAYS[dayIdx]}`)
+    setCustomizeModal({ mode: 'day', dayIdx })
+  }
+
+  async function handleCustomizeSubmit(prefs) {
+    const target = customizeModal || { mode: 'day', dayIdx: activeDay }
+    setCustomizeSubmitting(true)
+    const rankedPool = filterPoolByPreferences(activePool, prefs)
+    const morningPool = rankedPool.filter(d => matchesMealSlotHint(d, 'breakfast'))
+    const breakfastChoices = morningPool.length > 0 ? morningPool : rankedPool
+
+    let usedBackend = false
+    if (isAuthenticated) {
+      try {
+        const combos = await recommendationsApi.recommendMealSets({
+          person_count: prefs.personCount,
+          profile_ids: familyProfileIds,
+          max_cook_time: prefs.maxCookTime || undefined,
+          limit: target.mode === 'week' ? 7 : 3,
+        })
+        const avoid = (prefs.avoidIngredients || []).map(x => String(x).toLowerCase().trim()).filter(Boolean)
+        const safeCombos = combos.filter(c => {
+          const dishes = [c.main_dish, c.soup_dish, c.side_dish].filter(Boolean)
+          dishes.forEach(d => registerDishInCache(d))
+          if (avoid.length === 0) return dishes.length > 0
+          return !dishes.some(d => {
+            const hay = `${stripDishEmoji(d.name || '')} ${(d.ingredients || []).map(i => (typeof i === 'string' ? i : i?.ingredient_name || i?.name || '')).join(' ')}`.toLowerCase()
+            return avoid.some(a => hay.includes(a))
+          })
+        })
+
+        const validCombos = safeCombos.length > 0 ? safeCombos : combos
+        if (validCombos.length > 0) {
+          usedBackend = true
+          if (target.mode === 'day') {
+            const picked = validCombos[0]
+            setApiCombo(picked)
+            const bDish = breakfastChoices[target.dayIdx % breakfastChoices.length] || picked.side_dish || picked.main_dish
+            if (bDish?.id) setWeekMeal(target.dayIdx, 'breakfast', bDish.id, weekKey)
+            if (picked.main_dish?.id) setWeekMeal(target.dayIdx, 'lunch', picked.main_dish.id, weekKey)
+            const dinnerDish = picked.soup_dish || picked.side_dish
+            if (dinnerDish?.id) setWeekMeal(target.dayIdx, 'dinner', dinnerDish.id, weekKey)
+          } else {
+            WEEKDAYS.forEach((_, idx) => {
+              const picked = validCombos[idx % validCombos.length]
+              const bDish = breakfastChoices[(idx * 3) % breakfastChoices.length] || picked.side_dish || picked.main_dish
+              if (bDish?.id) setWeekMeal(idx, 'breakfast', bDish.id, weekKey)
+              if (picked.main_dish?.id) setWeekMeal(idx, 'lunch', picked.main_dish.id, weekKey)
+              const dinnerDish = picked.soup_dish || picked.side_dish
+              if (dinnerDish?.id) setWeekMeal(idx, 'dinner', dinnerDish.id, weekKey)
+            })
+            setApiCombo(validCombos[0])
+          }
+        }
+      } catch {
+        // Fallback sang thuật toán gợi ý cục bộ bên dưới khi ngoại tuyến hoặc chưa đủ dữ liệu API
+      }
+    }
+
+    if (!usedBackend) {
+      if (target.mode === 'day') {
+        if (prefs.avoidIngredients?.length || prefs.preferredIngredients?.length || prefs.maxCookTime) {
+          const used = new Set()
+          const bDish = breakfastChoices[0]
+          if (bDish?.id) {
+            used.add(bDish.id)
+            setWeekMeal(target.dayIdx, 'breakfast', bDish.id, weekKey)
+          }
+          const lDish = rankedPool.find(d => !used.has(d.id) && matchesMealSlotHint(d, 'lunch')) || rankedPool.find(d => !used.has(d.id))
+          if (lDish?.id) {
+            used.add(lDish.id)
+            setWeekMeal(target.dayIdx, 'lunch', lDish.id, weekKey)
+          }
+          const dDish = rankedPool.find(d => !used.has(d.id) && matchesMealSlotHint(d, 'dinner')) || rankedPool.find(d => !used.has(d.id))
+          if (dDish?.id) setWeekMeal(target.dayIdx, 'dinner', dDish.id, weekKey)
+        } else {
+          suggestDayMeals(target.dayIdx, weekKey)
+        }
+      } else {
+        regenerateWeekPlan(weekKey)
+      }
+    }
+
+    setCustomizeSubmitting(false)
+    setCustomizeModal(null)
+    if (target.mode === 'day') {
+      toast(
+        usedBackend
+          ? `Đã gợi ý thực đơn thông minh cho ${WEEKDAYS[target.dayIdx]}`
+          : `Đã gợi ý 3 bữa cho ${WEEKDAYS[target.dayIdx]}`
+      )
+    } else {
+      toast(
+        usedBackend
+          ? `Đã tạo thực đơn tuần ${dates[0]} – ${dates[6]} theo khẩu vị gia đình`
+          : `Đã gợi ý thực đơn tuần ${dates[0]} – ${dates[6]}`
+      )
+    }
+  }
+
+  async function handleRefreshSmartCombo() {
+    setComboSeed(s => s + 1)
+    if (!isAuthenticated) return
+    setApiComboLoading(true)
+    try {
+      const combos = await recommendationsApi.recommendMealSets({
+        person_count: mealProfile?.defaultServings || 4,
+        profile_ids: familyProfileIds,
+        exclude_combo_ids: apiCombo?.combo_id ? [apiCombo.combo_id] : undefined,
+        limit: 3,
+      })
+      if (combos.length > 0) {
+        const picked = combos[0]
+        ;[picked.main_dish, picked.soup_dish, picked.side_dish].filter(Boolean).forEach(registerDishInCache)
+        setApiCombo(picked)
+      }
+    } catch {
+      setApiCombo(null)
+    } finally {
+      setApiComboLoading(false)
+    }
+  }
+
+  async function handleConfirmSmartCombo() {
+    if (!apiCombo || !apiCombo.main_dish?.id || !apiCombo.soup_dish?.id || !apiCombo.side_dish?.id) return
+    setConfirmingCombo(true)
+    try {
+      await recommendationsApi.selectMealSet({
+        combo_id: apiCombo.combo_id,
+        main_dish_id: apiCombo.main_dish.id,
+        soup_dish_id: apiCombo.soup_dish.id,
+        side_dish_id: apiCombo.side_dish.id,
+        person_count: mealProfile?.defaultServings || 4,
+        auto_add_to_shopping_list: true,
+        shopping_list_id: activeShoppingListId || null,
+      })
+      await reloadShoppingLists(activeShoppingListId || undefined)
+      toast(`Đã chốt "${apiCombo.title}" vào nhật ký & thêm nguyên liệu thiếu vào Đi chợ`)
+    } catch (err) {
+      toast(err?.message || 'Không thể chốt mâm cơm lúc này')
+    } finally {
+      setConfirmingCombo(false)
+    }
   }
 
   function handleClearDay(dayIdx) {
@@ -975,11 +1168,23 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
             <button
               type="button"
               className="mp2-action-btn"
-              onClick={() => setComboSeed(s => s + 1)}
+              onClick={handleRefreshSmartCombo}
+              disabled={apiComboLoading}
             >
               <RefreshCw size={13} strokeWidth={2} />
-              <span>Đổi tổ hợp khác</span>
+              <span>{apiComboLoading ? 'Đang tìm…' : 'Đổi tổ hợp khác'}</span>
             </button>
+            {apiCombo && isAuthenticated && (
+              <button
+                type="button"
+                className="mp2-btn-confirm-combo"
+                onClick={handleConfirmSmartCombo}
+                disabled={confirmingCombo}
+              >
+                <Check size={13} strokeWidth={2.2} />
+                <span>{confirmingCombo ? 'Đang chốt…' : 'Chốt mâm & đi chợ'}</span>
+              </button>
+            )}
             {onNavigate && (
               <button
                 type="button"
@@ -992,6 +1197,32 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
             )}
           </div>
         </div>
+
+        {apiCombo && (
+          <div className="mp2-combo-meta-bar">
+            {apiCombo.tag && (
+              <span
+                className="mp2-combo-tag"
+                style={{ '--combo-tag-color': apiCombo.tag_color || '#1b5e3a' }}
+              >
+                {apiCombo.tag}
+              </span>
+            )}
+            <span className="mp2-combo-stat">
+              <strong>{apiCombo.title}</strong>
+            </span>
+            {apiCombo.total_cook_time_minutes > 0 && (
+              <span className="mp2-combo-stat">
+                Tổng nấu <strong>{apiCombo.total_cook_time_minutes} phút</strong>
+              </span>
+            )}
+            {apiCombo.nutrition_coverage?.calorie_pct !== undefined && (
+              <span className="mp2-combo-stat">
+                Đáp ứng <strong>{Math.round(apiCombo.nutrition_coverage.calorie_pct)}%</strong> nhu cầu năng lượng
+              </span>
+            )}
+          </div>
+        )}
 
         {catalogLoading && activePool.length === 0 ? (
           <div className="mp2-inspo-skeleton" aria-busy="true">
@@ -1306,6 +1537,18 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
           </div>
         </div>
       )}
+      <MealCustomizeModal
+        open={Boolean(customizeModal)}
+        mode={customizeModal?.mode || 'day'}
+        dayLabel={customizeModal ? WEEKDAYS[customizeModal.dayIdx] : WEEKDAYS[activeDay]}
+        defaultPersonCount={mealProfile?.defaultServings || Math.max(1, members.length) || 4}
+        defaultAvoidIngredients={familyAllergies}
+        submitting={customizeSubmitting}
+        onClose={() => {
+          if (!customizeSubmitting) setCustomizeModal(null)
+        }}
+        onSubmit={handleCustomizeSubmit}
+      />
     </section>
   )
 }
