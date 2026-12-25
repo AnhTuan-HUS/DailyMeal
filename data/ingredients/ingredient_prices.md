@@ -14,7 +14,7 @@
 |---:|---|---|---:|---:|---|:-:|---|
 | 1001 | Gạo nếp | Ngũ cốc và sản phẩm chế biến | 4.480 | 44.800 | [Co.op Online](https://cooponline.vn/gao-nep-cai-hoa-vang-ngoc-hoan-1kg--s250109656) | `2026-12-21` | Gạo nếp cái hoa vàng Ngọc Hoàn 1kg (44.800đ/1000.0g) |
 | 1003 | Gạo tẻ | Ngũ cốc và sản phẩm chế biến | 3.890 | 38.900 | [Co.op Online](https://cooponline.vn/gao-st25-thien-binh-home-rice-5kg-cx--s250514013) | `2026-12-21` | Gạo ST25 Thiên Bình Home Rice 5kg – CX (194.500đ/5000.0g)<br><sub>Đối chiếu Bộ NN: 7.500đ/kg (2026-12-14)</sub> |
-| 1005 | Gạo lứt | Ngũ cốc và sản phẩm chế biến | 11.983 | 119.830 | [Co.op Online](https://cooponline.vn/banh-sandwich-momiji-khoai-tay-gao-lut-300g--s250106423) | `2026-12-21` | Sandwich Momiji khoai tây gạo lứt 300g (29.900đ/300.0g) |
+| 1005 | Gạo lứt | Ngũ cốc và sản phẩm chế biến | 4.000 | 40.000 | Google Search (TB thị trường) | `2026-12-25` | Gạo lứt (TB thị trường 35,000–45,000đ/kg) |
 | 1006 | Kê | Ngũ cốc và sản phẩm chế biến | 6.750 | 67.500 | Google Search (TB thị trường) | `2026-12-21` | Kê (TB thị trường 45,000–90,000đ/kg) |
 | 1007 | Ngô bắp tươi | Ngũ cốc và sản phẩm chế biến | 7.400 | 74.000 | [Co.op Online](https://cooponline.vn/bap-my-ngot-v-safefood-500g--s250108971) | `2026-12-21` | Bắp mỹ ngọt V-Safefood 500g (36.500đ/500.0g) |
 | 1010 | Bánh đa nem | Ngũ cốc và sản phẩm chế biến | 10.583 | 105.830 | [Co.op Online](https://cooponline.vn/banh-trang-senta-sieu-mong-tk-120g--s250512766) | `2026-12-21` | Bánh tráng Senta siêu mỏng TK 120g (12.700đ/120.0g) |
@@ -31,7 +31,7 @@
 | 2008 | Khoai lang | Khoai củ và sản phẩm chế biến | 3.090 | 30.900 | [Co.op Online](https://cooponline.vn/khoai-lang-mat-coop-select-tui-kg-tnx--s250100551) | `2026-12-21` | Khoai lang mật Co.op Select túi kg – TNX (30.900đ/1000.0g) |
 | 2010 | Khoai môn | Khoai củ và sản phẩm chế biến | 4.000 | 40.000 | Google Search (TB thị trường) | `2026-12-21` | Khoai môn (TB thị trường 25,000–55,000đ/kg) |
 | 2013 | Khoai sọ | Khoai củ và sản phẩm chế biến | 5.150 | 51.500 | [Co.op Online](https://cooponline.vn/khoai-mon-so-kg--s250105941) | `2026-12-21` | Khoai sọ kg (51.500đ/1000.0g) |
-| 2014 | Khoai tây | Khoai củ và sản phẩm chế biến | 8.471 | 84.710 | [Co.op Online](https://cooponline.vn/banh-sandwich-momiji-khoai-tay-gao-lut-300g--s250106423) | `2026-12-21` | Sandwich Momiji khoai tây gạo lứt 300g (29.900đ/300.0g) |
+| 2014 | Khoai tây | Khoai củ và sản phẩm chế biến | 3.000 | 30.000 | Google Search (TB thị trường) | `2026-12-25` | Khoai tây (TB thị trường 25,000–35,000đ/kg) |
 | 2015 | Miến dong | Khoai củ và sản phẩm chế biến | 13.750 | 137.500 | [Co.op Online](https://cooponline.vn/mien-dau-xanh-coop-select-120g--s250101771) | `2026-12-21` | Miến đậu xanh Co.op Select 120g (16.500đ/120.0g) |
 | 2019 | Bột khoai tây | Khoai củ và sản phẩm chế biến | 9.000 | 90.000 | Google Search (TB thị trường) | `2026-12-21` | Bột khoai tây (TB thị trường 70,000–110,000đ/kg) |
 | 2020 | Bột sắn | Khoai củ và sản phẩm chế biến | 3.400 | 34.000 | [Co.op Online](https://cooponline.vn/bot-nang-coop-select-400g--s250101432) | `2026-12-21` | Bột năng Co.op Select 400g (13.600đ/400.0g) |
@@ -244,13 +244,13 @@
 | 13022 | Xì dầu | Gia vị, nước chấm | 4.633 | 46.330 | [Co.op Online](https://cooponline.vn/nuoc-tuong-maggi-dau-nanh-chai-300ml--s250110766) | `2026-12-21` | Nước tương Maggi đậu nành chai 300ml (13.900đ/300.0g) |
 | 13023 | Sốt mayonnaise | Gia vị, nước chấm | 16.413 | 164.130 | [Co.op Online](https://cooponline.vn/mayonnaise-cham-tron-sim-230g--s250105332) | `2026-12-21` | Mayonnaise chấm & trộn Sim 230g (37.000đ/230.0g) |
 | 13024 | Hạt nêm / Bột nêm | Gia vị, nước chấm | 9.474 | 94.740 | [Co.op Online](https://cooponline.vn/hat-nem-neptune-4in1-380g--s250110728) | `2026-12-21` | Hạt nêm Neptune 4in1 380g (36.000đ/380.0g) |
-| 13025 | Bột canh / Muối tiêu gia vị | Gia vị, nước chấm | 2.961 | 29.610 | [Co.op Online](https://cooponline.vn/bot-canh-vifon-450g--s250512780) | `2026-12-21` | Bột canh Vifon 450g (12.700đ/450.0g) |
+| 13025 | Bột ngọt (Mì chính) | Gia vị, nước chấm | 7.500 | 75.000 | Google Search (TB thị trường) | `2026-12-25` | Bột ngọt / Mì chính (TB thị trường 70,000–80,000đ/kg) |
 | 13026 | Giấm ăn | Gia vị, nước chấm | 3.300 | 33.000 | Google Search (TB thị trường) | `2026-12-21` | Giấm ăn (TB thị trường 16,000–50,000đ/kg) |
 | 13027 | Dầu hào | Gia vị, nước chấm | 7.550 | 75.500 | [Co.op Online](https://cooponline.vn/dau-hao-so-diep-chinsu-400g--s250102342) | `2026-12-21` | Dầu hào sò điệp Chinsu 400g (30.200đ/400.0g) |
 | 13028 | Tương cà | Gia vị, nước chấm | 6.780 | 67.800 | [Co.op Online](https://cooponline.vn/tuong-ca-chinsu-chai-500g--s250102304) | `2026-12-21` | Tương cà Chinsu chai 500g (33.900đ/500.0g) |
-| 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | 6.250 | 62.500 | Google Search (TB thị trường) | `2026-12-21` | Hành boa-rô (TB thị trường 50,000–75,000đ/kg) |
+| 13029 | Gia vị tổng hợp | Gia vị, nước chấm | 12.000 | 120.000 | Google Search (TB thị trường) | `2026-12-25` | Gia vị tổng hợp / gói nêm (TB thị trường 100,000–140,000đ/kg) |
 | 13030 | Hoa hồi / Vị thảo mộc | Gia vị, nước chấm | 20.538 | 205.380 | [Co.op Online](https://cooponline.vn/hat-huong-duong-chacheer-ngu-vi-huong-130g--s250102249) | `2026-12-21` | Hạt hướng dương Chacheer ngũ vị hương 130g (26.700đ/130.0g) |
-| 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | 19.867 | 198.670 | [Co.op Online](https://cooponline.vn/rau-thom-hon-hop-coop-organic-150g-quynh-lam--s250516897) | `2026-12-21` | Rau thơm hỗn hợp Co.op Organic 150g-Quỳnh Lam (44.600đ/150.0g) |
+| 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | 19.867 | 198.670 | [Co.op Online](https://cooponline.vn/rau-thom-hon-hop-coop-organic-150g-quynh-lam--s250516897) | `2026-12-21` | Rau thơm hỗn hợp Co.op Organic 150g-Quỳnh Lam (44.600đ/150.0g) |
 | 13032 | Kỷ tử | Gia vị, nước chấm | 113.824 | 1.138.240 | [Co.op Online](https://cooponline.vn/ky-tu-huu-co-clavie-34g--s250102759) | `2026-12-21` | Kỷ tử hữu cơ C’LaVie 34g (39.000đ/34.0g) |
 | 13033 | Rượu nấu ăn / Rượu trắng | Gia vị, nước chấm | 9.500 | 95.000 | Google Search (TB thị trường) | `2026-12-21` | Rượu nấu ăn / Rượu trắng (TB thị trường 70,000–120,000đ/kg) |
 | 13034 | Mù tạt | Gia vị, nước chấm | 31.500 | 315.000 | Google Search (TB thị trường) | `2026-12-21` | Mù tạt (TB thị trường 250,000–380,000đ/kg) |
