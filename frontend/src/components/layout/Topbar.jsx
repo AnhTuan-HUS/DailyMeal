@@ -293,7 +293,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
             <span className="topbar-home-date">{getTodayLabel()}</span>
           </div>
         </div>
-      ) : (
+      ) : activePage === 'profile' || activePage === 'settings' || activePage === 'meal-history' ? null : (
         <div className="topbar-intro-wrap">
           <div className="topbar-intro">
             <div className="eyebrow">{eyebrow}</div>
