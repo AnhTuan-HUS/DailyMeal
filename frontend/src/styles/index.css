@@ -11046,27 +11046,32 @@ html.is-compact .panel {
   font-weight: 600;
 }
 
-.mp2-error-bar {
-  margin-top: 12px;
-  padding: 9px 14px;
-  background: rgba(253, 246, 241, 0.95);
-  border-left: 3px solid var(--rust);
-  border-radius: 4px;
-  color: #7c3a17;
-  font-size: 12.5px;
-  display: flex;
+.mp2-offline-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f9dec9;
+  font-size: 12px;
 }
 
-.mp2-error-bar button {
+.mp2-offline-pill button {
   border: none;
   background: none;
   padding: 0;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--rust);
+  color: #ffffff;
   text-decoration: underline;
+  cursor: pointer;
+}
+
+.mp2-offline-pill button:hover {
+  color: #f3c6a2;
 }
 
 /* SECTION 2: WEEKLY MEAL PLANNER */

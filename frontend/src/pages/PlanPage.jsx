@@ -665,16 +665,18 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                 <span className="mp2-status-note">Đang đồng bộ kho công thức…</span>
               </>
             )}
+            {catalogError && !catalogLoading && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="mp2-offline-pill" role="status">
+                  <span>Đang dùng kho món dự phòng</span>
+                  <button type="button" onClick={reloadCatalog}>
+                    Kết nối lại
+                  </button>
+                </span>
+              </>
+            )}
           </div>
-
-          {catalogError && (
-            <div className="mp2-error-bar" role="alert">
-              <span>{catalogError}</span>
-              <button type="button" onClick={reloadCatalog}>
-                Thử tải lại
-              </button>
-            </div>
-          )}
         </div>
       </header>
 
