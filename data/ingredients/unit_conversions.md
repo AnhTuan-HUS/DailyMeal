@@ -1,6 +1,6 @@
 # Bảng Quy Đổi Đơn Vị Nguyên Liệu Sang Gram
 
-- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`):** 588
+- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`):** 596
 - **Tổng số lượt xuất hiện trong `recipe_ingredient`:** 8391
 - **Tỷ lệ lượt dùng được chuẩn hóa riêng (`VDD` / `USDA` / `EXACT` / `ESTIMATED_ITEM`):** 7367/8391 (87.8%)
 
@@ -42,12 +42,12 @@
 | 25 | 13033 | Rượu nấu ăn / Rượu trắng | Gia vị, nước chấm | ml | 0.98 | ESTIMATED_ITEM | 65 |
 | 26 | 4038 | Hành lá (hành hoa) | Rau, quả, củ dùng làm rau | cây | 15.0 | USDA | 57 |
 | 27 | 13028 | Tương cà | Gia vị, nước chấm | ml | 1.15 | USDA | 57 |
-| 28 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | cái | 40.0 | ESTIMATED_ITEM | 55 |
+| 28 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | cái | 40.0 | ESTIMATED_ITEM | 55 |
 | 29 | 6014 | Dầu oliu | Dầu, mỡ, bơ | ml | 0.92 | USDA | 53 |
 | 30 | 1003 | Gạo tẻ | Ngũ cốc và sản phẩm chế biến | ml | 0.8 | USDA | 52 |
 | 31 | 5055 | Xoài chín | Quả chín | quả | 250.0 | ESTIMATED_ITEM | 52 |
 | 32 | 8018 | Cá nạc | Thủy sản và sản phẩm chế biến | con | 250.0 | ESTIMATED_ITEM | 49 |
-| 33 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | ml | 1.0 | ESTIMATED_GROUP | 49 |
+| 33 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | ml | 1.0 | ESTIMATED_GROUP | 49 |
 | 34 | 5003 | Chanh | Quả chín | ml | 1.03 | USDA | 46 |
 | 35 | 9007 | Trứng chim cút | Trứng và sản phẩm chế biến | quả | 13.5 | VDD | 46 |
 | 36 | 2014 | Khoai tây | Khoai củ và sản phẩm chế biến | củ | 100.0 | VDD | 45 |
@@ -83,9 +83,9 @@
 | 66 | 4016 | Cải xanh | Rau, quả, củ dùng làm rau | củ | 150.0 | ESTIMATED_ITEM | 18 |
 | 67 | 4081 | Rau mùi | Rau, quả, củ dùng làm rau | nhánh | 5.0 | ESTIMATED_ITEM | 18 |
 | 68 | 13008 | Ớt khô bột | Gia vị, nước chấm | quả | 5.0 | ESTIMATED_ITEM | 18 |
-| 69 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | gói | 100.0 | ESTIMATED_ITEM | 18 |
+| 69 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | gói | 100.0 | ESTIMATED_ITEM | 18 |
 | 70 | 9004 | Trứng vịt | Trứng và sản phẩm chế biến | quả | 65.0 | USDA | 17 |
-| 71 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | cái | 10.0 | ESTIMATED_ITEM | 17 |
+| 71 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | cái | 10.0 | ESTIMATED_ITEM | 17 |
 | 72 | 14001 | Bia (cồn: 4,5 g) | Nước giải khát, bia, rượu | lon | 330.0 | EXACT | 17 |
 | 73 | 1010 | Bánh đa nem | Ngũ cốc và sản phẩm chế biến | cái | 10.0 | ESTIMATED_ITEM | 16 |
 | 74 | 4002 | Bí đao (bí xanh) | Rau, quả, củ dùng làm rau | quả | 500.0 | ESTIMATED_ITEM | 16 |
@@ -129,7 +129,7 @@
 | 112 | 9001 | Trứng gà | Trứng và sản phẩm chế biến | cái | 47.0 | VDD | 11 |
 | 113 | 13003 | Gừng tươi | Gia vị, nước chấm | miếng | 15.0 | ESTIMATED_ITEM | 11 |
 | 114 | 13024 | Hạt nêm / Bột nêm | Gia vị, nước chấm | cái | 5.0 | ESTIMATED_ITEM | 11 |
-| 115 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | quả | 100.0 | ESTIMATED_GROUP | 11 |
+| 115 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | quả | 100.0 | ESTIMATED_GROUP | 11 |
 | 116 | 13030 | Hoa hồi / Vị thảo mộc | Gia vị, nước chấm | cái | 2.0 | ESTIMATED_ITEM | 11 |
 | 117 | 4009 | Cà tím | Rau, quả, củ dùng làm rau | quả | 150.0 | ESTIMATED_ITEM | 10 |
 | 118 | 4016 | Cải xanh | Rau, quả, củ dùng làm rau | bó | 300.0 | ESTIMATED_ITEM | 10 |
@@ -143,7 +143,7 @@
 | 126 | 4015 | Cải thìa (cải trắng) | Rau, quả, củ dùng làm rau | cây | 80.0 | ESTIMATED_ITEM | 9 |
 | 127 | 5017 | Đu đủ chín | Quả chín | quả | 600.0 | ESTIMATED_ITEM | 9 |
 | 128 | 8026 | Cá thu | Thủy sản và sản phẩm chế biến | lát | 120.0 | ESTIMATED_ITEM | 9 |
-| 129 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | củ | 25.0 | ESTIMATED_GROUP | 9 |
+| 129 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | củ | 25.0 | ESTIMATED_GROUP | 9 |
 | 130 | 13035 | Nước sốt trộn / Sốt ướp | Gia vị, nước chấm | gói | 50.0 | ESTIMATED_ITEM | 9 |
 | 131 | 1012 | Bánh mỳ | Ngũ cốc và sản phẩm chế biến | cái | 80.0 | ESTIMATED_ITEM | 8 |
 | 132 | 3020 | Vừng (đen, trắng) | Hạt, quả giàu đạm, béo và sản phẩm chế biến | cái | 40.0 | ESTIMATED_GROUP | 8 |
@@ -186,7 +186,7 @@
 | 169 | 7077 | Xúc xích | Thịt và sản phẩm chế biến | cây | 20.0 | ESTIMATED_GROUP | 6 |
 | 170 | 8051 | Tôm biển | Thủy sản và sản phẩm chế biến | ml | 1.0 | ESTIMATED_GROUP | 6 |
 | 171 | 9012 | Lòng đỏ trứng muối | Trứng và sản phẩm chế biến | quả | 18.0 | ESTIMATED_GROUP | 6 |
-| 172 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | tép | 5.0 | ESTIMATED_GROUP | 6 |
+| 172 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | tép | 5.0 | ESTIMATED_GROUP | 6 |
 | 173 | 4003 | Bí ngô | Rau, quả, củ dùng làm rau | cây | 20.0 | ESTIMATED_GROUP | 5 |
 | 174 | 4007 | Cà rốt (củ đỏ, vàng) | Rau, quả, củ dùng làm rau | ml | 1.0 | ESTIMATED_GROUP | 5 |
 | 175 | 4013 | Cải cúc | Rau, quả, củ dùng làm rau | bó | 250.0 | ESTIMATED_GROUP | 5 |
@@ -202,7 +202,7 @@
 | 185 | 7028 | Thịt vịt | Thịt và sản phẩm chế biến | con | 1200.0 | ESTIMATED_GROUP | 5 |
 | 186 | 13007 | Nghệ tươi | Gia vị, nước chấm | củ | 25.0 | ESTIMATED_GROUP | 5 |
 | 187 | 13028 | Tương cà | Gia vị, nước chấm | quả | 15.0 | ESTIMATED_GROUP | 5 |
-| 188 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | bó | 250.0 | ESTIMATED_GROUP | 5 |
+| 188 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | bó | 250.0 | ESTIMATED_GROUP | 5 |
 | 189 | 13038 | Tương đen / Tương ngọt | Gia vị, nước chấm | ml | 1.2 | USDA | 5 |
 | 190 | 14001 | Bia (cồn: 4,5 g) | Nước giải khát, bia, rượu | ml | 1.01 | USDA | 5 |
 | 191 | 1007 | Ngô bắp tươi | Ngũ cốc và sản phẩm chế biến | bắp | 117.0 | VDD | 4 |
@@ -235,10 +235,10 @@
 | 218 | 12014 | Đường kính | Đồ ngọt (đường, bánh, mứt, kẹo) | củ | 50.0 | ESTIMATED_GROUP | 4 |
 | 219 | 13005 | Muối | Gia vị, nước chấm | gói | 50.0 | ESTIMATED_GROUP | 4 |
 | 220 | 13019 | Tương ngô | Gia vị, nước chấm | ml | 1.15 | ESTIMATED_ITEM | 4 |
-| 221 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | miếng | 50.0 | ESTIMATED_GROUP | 4 |
-| 222 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | nhánh | 10.0 | ESTIMATED_GROUP | 4 |
+| 221 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 4 |
+| 222 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | nhánh | 10.0 | ESTIMATED_GROUP | 4 |
 | 223 | 13030 | Hoa hồi / Vị thảo mộc | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 4 |
-| 224 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | nhánh | 10.0 | ESTIMATED_GROUP | 4 |
+| 224 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | nhánh | 10.0 | ESTIMATED_GROUP | 4 |
 | 225 | 1007 | Ngô bắp tươi | Ngũ cốc và sản phẩm chế biến | ml | 1.0 | ESTIMATED_GROUP | 3 |
 | 226 | 1012 | Bánh mỳ | Ngũ cốc và sản phẩm chế biến | lát | 10.0 | ESTIMATED_GROUP | 3 |
 | 227 | 1013 | Bánh phở | Ngũ cốc và sản phẩm chế biến | cái | 40.0 | ESTIMATED_GROUP | 3 |
@@ -279,8 +279,8 @@
 | 262 | 13026 | Giấm ăn | Gia vị, nước chấm | cái | 40.0 | ESTIMATED_GROUP | 3 |
 | 263 | 13026 | Giấm ăn | Gia vị, nước chấm | quả | 15.0 | ESTIMATED_GROUP | 3 |
 | 264 | 13030 | Hoa hồi / Vị thảo mộc | Gia vị, nước chấm | ml | 1.0 | ESTIMATED_GROUP | 3 |
-| 265 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | miếng | 50.0 | ESTIMATED_GROUP | 3 |
-| 266 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | ml | 1.0 | ESTIMATED_GROUP | 3 |
+| 265 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | miếng | 50.0 | ESTIMATED_GROUP | 3 |
+| 266 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | ml | 1.0 | ESTIMATED_GROUP | 3 |
 | 267 | 13037 | Sa tế / Ớt chưng | Gia vị, nước chấm | quả | 15.0 | ESTIMATED_GROUP | 3 |
 | 268 | 1007 | Ngô bắp tươi | Ngũ cốc và sản phẩm chế biến | củ | 50.0 | ESTIMATED_GROUP | 2 |
 | 269 | 1010 | Bánh đa nem | Ngũ cốc và sản phẩm chế biến | miếng | 50.0 | ESTIMATED_GROUP | 2 |
@@ -362,13 +362,13 @@
 | 345 | 13008 | Ớt khô bột | Gia vị, nước chấm | tép | 5.0 | ESTIMATED_GROUP | 2 |
 | 346 | 13020 | Tương nếp | Gia vị, nước chấm | ml | 1.15 | ESTIMATED_ITEM | 2 |
 | 347 | 13024 | Hạt nêm / Bột nêm | Gia vị, nước chấm | quả | 15.0 | ESTIMATED_GROUP | 2 |
-| 348 | 13025 | Bột canh / Muối tiêu gia vị | Gia vị, nước chấm | ml | 1.0 | ESTIMATED_ITEM | 2 |
-| 349 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | con | 80.0 | ESTIMATED_GROUP | 2 |
-| 350 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | cây | 20.0 | ESTIMATED_GROUP | 2 |
-| 351 | 13029 | Hành boa-rô | Rau, quả, củ dùng làm rau | lát | 10.0 | ESTIMATED_GROUP | 2 |
-| 352 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | bó | 250.0 | ESTIMATED_GROUP | 2 |
-| 353 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | cây | 20.0 | ESTIMATED_GROUP | 2 |
-| 354 | 13031 | Rau thơm tổng hợp | Rau, quả, củ dùng làm rau | tép | 5.0 | ESTIMATED_GROUP | 2 |
+| 348 | 13025 | Bột ngọt (Mì chính) | Gia vị, nước chấm | ml | 1.0 | ESTIMATED_ITEM | 2 |
+| 349 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | con | 80.0 | ESTIMATED_GROUP | 2 |
+| 350 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | cây | 20.0 | ESTIMATED_GROUP | 2 |
+| 351 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | lát | 10.0 | ESTIMATED_GROUP | 2 |
+| 352 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | bó | 250.0 | ESTIMATED_GROUP | 2 |
+| 353 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | cây | 20.0 | ESTIMATED_GROUP | 2 |
+| 354 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | tép | 5.0 | ESTIMATED_GROUP | 2 |
 | 355 | 13033 | Rượu nấu ăn / Rượu trắng | Gia vị, nước chấm | nhánh | 10.0 | ESTIMATED_GROUP | 2 |
 | 356 | 13034 | Mù tạt | Gia vị, nước chấm | ml | 1.05 | USDA | 2 |
 | 357 | 13037 | Sa tế / Ớt chưng | Gia vị, nước chấm | cái | 2.0 | ESTIMATED_GROUP | 2 |
@@ -586,7 +586,7 @@
 | 569 | 13015 | Nước mắm loại I | Gia vị, nước chấm | bắp | 200.0 | ESTIMATED_GROUP | 1 |
 | 570 | 13015 | Nước mắm loại I | Gia vị, nước chấm | tép | 5.0 | ESTIMATED_GROUP | 1 |
 | 571 | 13024 | Hạt nêm / Bột nêm | Gia vị, nước chấm | củ | 25.0 | ESTIMATED_GROUP | 1 |
-| 572 | 13025 | Bột canh / Muối tiêu gia vị | Gia vị, nước chấm | cái | 2.0 | ESTIMATED_GROUP | 1 |
+| 572 | 13025 | Bột ngọt (Mì chính) | Gia vị, nước chấm | cái | 2.0 | ESTIMATED_GROUP | 1 |
 | 573 | 13026 | Giấm ăn | Gia vị, nước chấm | hộp | 150.0 | ESTIMATED_GROUP | 1 |
 | 574 | 13027 | Dầu hào | Gia vị, nước chấm | quả | 15.0 | ESTIMATED_GROUP | 1 |
 | 575 | 13028 | Tương cà | Gia vị, nước chấm | tép | 5.0 | ESTIMATED_GROUP | 1 |
@@ -603,3 +603,11 @@
 | 586 | 14006 | Nước dừa non tươi | Nước giải khát, bia, rượu | miếng | 50.0 | ESTIMATED_GROUP | 1 |
 | 587 | 14008 | Nước khoáng | Nước giải khát, bia, rượu | lon | 330.0 | ESTIMATED_GROUP | 1 |
 | 588 | 14008 | Nước khoáng | Nước giải khát, bia, rượu | quả | 60.0 | ESTIMATED_GROUP | 1 |
+| 589 | 7017 | Thịt lợn nạc | Thịt và sản phẩm chế biến | con | 200.0 | ESTIMATED_GROUP | 1 |
+| 590 | 8018 | Cá mòi | Thủy sản và sản phẩm chế biến | lon | 155.0 | EXACT | 1 |
+| 591 | 12014 | Nước ngọt có ga | Đồ ngọt (đường, bánh, mứt, kẹo) | lon | 330.0 | EXACT | 1 |
+| 592 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | lon | 330.0 | ESTIMATED_GROUP | 3 |
+| 593 | 13024 | Hạt nêm (Bột nêm) | Gia vị, nước chấm | gói | 10.0 | ESTIMATED_ITEM | 1 |
+| 594 | 4020 | Củ dền | Rau, quả, củ dùng làm rau | cái | 50.0 | ESTIMATED_GROUP | 1 |
+| 595 | 13005 | Muối | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
+| 596 | 13026 | Giấm gạo (Dấm) | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
