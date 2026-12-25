@@ -53,23 +53,7 @@ const CRUMB_LABELS = {
   settings: 'Cài đặt tài khoản',
 }
 
-const VI_SURNAMES = new Set([
-  'nguyễn', 'trần', 'lê', 'phạm', 'hoàng', 'huỳnh', 'phan', 'vũ', 'võ',
-  'đặng', 'bùi', 'đỗ', 'hồ', 'ngô', 'dương', 'lý', 'đinh', 'đoàn', 'trịnh',
-  'lương', 'trương', 'đào', 'phùng', 'mai', 'tô', 'tạ', 'cao', 'châu',
-])
-
-function getFriendlyName(fullName) {
-  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'bạn'
-  if (parts.length === 1) return parts[0]
-  const last = parts[parts.length - 1]
-  if (VI_SURNAMES.has(last.toLowerCase())) {
-    return parts[0]
-  }
-  return last
-}
-
+/** Định dạng thứ và ngày/tháng hiện tại theo tiếng Việt (VD: "Thứ Sáu, 25/12"). */
 function getTodayLabel() {
   const d = new Date()
   const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
@@ -78,20 +62,12 @@ function getTodayLabel() {
   return `${weekdays[d.getDay()]}, ${day}/${month}`
 }
 
-function getGreeting() {
-  const h = new Date().getHours()
-  if (h >= 5 && h < 11) return { eyebrow: `Chào ngày mới · ${getTodayLabel()}`, text: 'Chào buổi sáng' }
-  if (h >= 11 && h < 14) return { eyebrow: `Giờ cơm trưa · ${getTodayLabel()}`, text: 'Chào buổi trưa' }
-  if (h >= 14 && h < 18) return { eyebrow: `Buổi chiều ấm áp · ${getTodayLabel()}`, text: 'Chào buổi chiều' }
-  return { eyebrow: `Buổi tối sum vầy · ${getTodayLabel()}`, text: 'Chào buổi tối' }
-}
-
 /**
- * Hiển thị Header ngang toàn chiều rộng (Logo · 7 mục điều hướng · Tìm kiếm, Thông báo & Tài khoản)
- * và cụm tiêu đề / lời chào ngay bên dưới Header.
+ * Hiển thị Header ngang toàn chiều rộng (Logo · Thanh tìm kiếm · Thông báo & Tài khoản)
+ * và cụm hiển thị ngày hôm nay ở Trang chủ hoặc breadcrumb ở các trang con.
  */
 export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
-  const { user, isAuthenticated, openAuth } = useAuth()
+  const { isAuthenticated, openAuth } = useAuth()
   const { ingredients, checked } = useApp()
   const [scrolled, setScrolled] = useState(() =>
     typeof window !== 'undefined' ? window.scrollY > 10 : false
@@ -123,14 +99,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  let [eyebrow, title] = PAGE_TITLES[activePage] || PAGE_TITLES.home
-  if (activePage === 'home') {
-    const g = getGreeting()
-    eyebrow = g.eyebrow
-    if (isAuthenticated && user?.fullName) {
-      title = `${g.text}, ${getFriendlyName(user.fullName)}!`
-    }
-  }
+  const [eyebrow, title] = PAGE_TITLES[activePage] || PAGE_TITLES.home
 
   return (
     <>
@@ -220,9 +189,8 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
       ) : activePage === 'home' ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--home">
           <div className="topbar-intro topbar-intro--home">
-            <h1 className="page-title">{title}</h1>
-            <span className="topbar-home-sep" aria-hidden="true">·</span>
-            <span className="topbar-home-date">{getTodayLabel()}</span>
+            <span className="topbar-home-today-tag">Hôm nay</span>
+            <h1 className="topbar-home-date">{getTodayLabel()}</h1>
           </div>
         </div>
       ) : (
