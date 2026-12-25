@@ -6,7 +6,6 @@
 -- =========================================================
 
 -- Kích hoạt các extension cần thiết
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
 -- =========================================================
@@ -353,11 +352,14 @@ CREATE TABLE IF NOT EXISTS favorite_recipe (
 -- 4. CHỈ MỤC TỐI ƯU HIỆU NĂNG TRUY VẤN (INDEXES)
 -- =========================================================
 
-CREATE INDEX IF NOT EXISTS idx_ingredient_code ON ingredient(code);
+CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role_id);
+CREATE INDEX IF NOT EXISTS idx_eating_profile_user_id ON eating_profile(user_id);
 CREATE INDEX IF NOT EXISTS idx_ingredient_food_group ON ingredient(food_group);
+CREATE INDEX IF NOT EXISTS idx_ingredient_name_trgm ON ingredient USING gin (ingredient_name gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_recipe_dish_cooking ON recipe(dish_type_id, cooking_method_id);
 CREATE INDEX IF NOT EXISTS idx_recipe_cooking_time ON recipe(cooking_time);
-CREATE INDEX IF NOT EXISTS idx_recipe_step_recipe_id ON recipe_step(recipe_id);
+CREATE INDEX IF NOT EXISTS idx_recipe_name_trgm ON recipe USING gin (recipe_name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_recipe_ingredient_ingredient_id ON recipe_ingredient(ingredient_id);
 CREATE INDEX IF NOT EXISTS idx_available_expiry ON available_ingredient(user_id, expiry_date);
 CREATE INDEX IF NOT EXISTS idx_meal_history_user_date ON meal_history(user_id, cooked_at DESC);
 CREATE INDEX IF NOT EXISTS idx_shopping_list_user ON shopping_list(user_id);
