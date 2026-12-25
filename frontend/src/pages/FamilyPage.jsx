@@ -1,16 +1,19 @@
 /**
  * @file pages/FamilyPage.jsx
- * @description Trang Gia đình tinh gọn ("Hồ sơ & Khẩu vị gia đình"):
- * Header gọn 1 dòng, Split View 30/70 quản lý thành viên với Avatar minh họa SVG,
- * Tranh minh họa mâm cơm gia đình ở cột trái, Bức tranh khẩu vị cả nhà ở cột phải,
- * Nếp nấu chung & Cảnh báo công thức 50/50, cùng Nhật ký 7 ngày thu gọn cuối trang.
+ * @description Trang Quản lý gia đình theo bố cục 2 cột tinh gọn (không hiển thị avatar):
+ *   - Tiêu đề "Quản lý gia đình" + nút "+ Thêm thành viên" góc trên phải.
+ *   - Thẻ tóm tắt quy mô gia đình (Người lớn / Trẻ em / Cao tuổi).
+ *   - Khi chưa thêm thành viên nào (mặc định tài khoản mới = 0 thành viên): hiện màn hình chờ trống sạch sẽ.
+ *   - Lưới 2 cột các thẻ thành viên: Tên (Vai trò), nhãn Chủ hộ / Thành viên, nút Sửa / Xóa,
+ *     thông số Tuổi · Giới tính · Vận động (kèm Chiều cao / Cân nặng nếu có), Mục tiêu & Khẩu vị / Dị ứng.
+ *   - Đồng bộ trực tiếp với Backend `/api/v1/eating-profiles` và hỗ trợ nhắc cập nhật dinh dưỡng Issue #56.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Check, Pencil, Plus, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
-import { prefLabel } from '@/utils/family'
+import { spiceLabel } from '@/utils/family'
 import {
   getActivityLevelOption,
   getMissingNutritionLabels,
@@ -18,18 +21,57 @@ import {
   isProfileMissingNutrition,
   isSelfProfile,
 } from '@/services/eatingProfilesApi'
-import {
-  FamilyTableIllustration,
-  MemberAvatar,
-} from '@/components/family/FamilyIllustrations'
-import MemberProfileEditor from '@/components/family/MemberProfileEditor'
-import ProfileTab from '@/components/family/ProfileTab'
-import HistoryTab from '@/components/family/HistoryTab'
+import MemberFormModal from '@/components/family/MemberFormModal'
 
-export default function FamilyPage({ onShowRecipe }) {
-  const { user, isAuthenticated } = useAuth()
+const ROLE_DISPLAY_NAMES = {
+  'ban-than': 'Chủ hộ',
+  me: 'Mẹ',
+  bo: 'Bố',
+  'vo-chong': 'Vợ / Chồng',
+  'con-gai': 'Con gái',
+  'con-trai': 'Con trai',
+  ong: 'Ông',
+  ba: 'Bà',
+  khac: '',
+}
+
+/** Tạo dòng mô tả "Mục tiêu" hiển thị trên thẻ thành viên (dùng mục tiêu tự nhập hoặc suy luận từ mức vận động & độ tuổi). */
+function getMemberGoalText(member) {
+  if (member?.goal && String(member.goal).trim()) return member.goal.trim()
+  if (member?.isChild) return 'Tăng trưởng thể chất, phát triển chiều cao và đủ năng lượng'
+  if (member?.isElderly) return 'Ăn thanh đạm, dễ tiêu hóa và cân bằng dưỡng chất'
+  const act = member?.activity_level
+  if (act === 'HEAVY') return 'Năng lượng cao, giàu đạm, phục hồi thể lực tốt'
+  if (act === 'MODERATE') return 'Cân bằng dinh dưỡng, đủ đạm và vitamin mỗi ngày'
+  return 'Duy trì cân nặng, ăn lành mạnh, hài hòa dinh dưỡng'
+}
+
+/** Tạo dòng mô tả "Khẩu vị" từ danh sách món thích, mức độ ăn cay và các nguyên liệu không thích/kiêng. */
+function getMemberTasteText(member) {
+  const parts = []
+  if (Array.isArray(member?.likes) && member.likes.length > 0) {
+    parts.push(`Thích ${member.likes.join(', ')}`)
+  }
+  const sp = Number(member?.spiceLevel)
+  if (Number.isFinite(sp)) {
+    if (sp === 0) parts.push('không ăn cay')
+    else if (sp === 1) parts.push('ăn cay rất nhẹ')
+    else if (sp >= 3) parts.push(spiceLabel(sp).toLowerCase())
+  }
+  if (Array.isArray(member?.cannotEat) && member.cannotEat.length > 0) {
+    parts.push(`kiêng ${member.cannotEat.join(', ')}`)
+  }
+  if (Array.isArray(member?.dislikes) && member.dislikes.length > 0) {
+    parts.push(`không thích ${member.dislikes.join(', ')}`)
+  }
+  if (parts.length === 0) return 'Khẩu vị hài hòa, dễ ăn theo mâm cơm gia đình'
+  const joined = parts.join(', ')
+  return joined.charAt(0).toUpperCase() + joined.slice(1)
+}
+
+export default function FamilyPage() {
+  const { user } = useAuth()
   const {
-    catalogDishes,
     members,
     incompleteMembers,
     focusedMemberId,
@@ -37,310 +79,253 @@ export default function FamilyPage({ onShowRecipe }) {
     addMember,
     updateMember,
     removeMember,
-    mealProfile,
-    updateMealProfile,
-    familyMeta,
-    updateFamilyMeta,
     familySyncStatus,
-    history,
-    setHistoryStatus,
   } = useApp()
   const toast = useToast()
 
-  const [selectedMemberId, setSelectedMemberId] = useState(() => members[0]?.id ?? null)
-  const [addingNew, setAddingNew] = useState(false)
-  const [newMemberPreset, setNewMemberPreset] = useState({ role: 'khac', name: '' })
-  const [editingKitchenName, setEditingKitchenName] = useState(false)
-  const [kitchenNameDraft, setKitchenNameDraft] = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingMember, setEditingMember] = useState(null)
 
-  // Tự động chọn đúng thành viên khi điều hướng từ modal nhắc cập nhật dinh dưỡng (HomePage / PlanPage)
+  // Khi người dùng bấm vào một thành viên từ modal nhắc cập nhật dinh dưỡng (HomePage / PlanPage), mở thẳng form sửa thành viên đó
   useEffect(() => {
     if (focusedMemberId != null) {
-      setAddingNew(false)
-      setSelectedMemberId(focusedMemberId)
+      const target = members.find(m => m.id === focusedMemberId)
+      if (target) {
+        setEditingMember(target)
+        setModalOpen(true)
+      }
       setFocusedMemberId(null)
     }
-  }, [focusedMemberId, setFocusedMemberId])
+  }, [focusedMemberId, members, setFocusedMemberId])
 
-  const hasSelfProfile = useMemo(
-    () => members.some(m => isSelfProfile(m, user?.fullName)),
-    [members, user?.fullName]
-  )
+  /** Tóm tắt số lượng thành viên theo nhóm tuổi (VD: "Gia đình 4 thành viên · 2 Người lớn, 2 Trẻ em"). */
+  const familySummaryText = useMemo(() => {
+    if (!members || members.length === 0) return ''
+    const childCount = members.filter(m => m.isChild).length
+    const elderlyCount = members.filter(m => !m.isChild && m.isElderly).length
+    const adultCount = Math.max(0, members.length - childCount - elderlyCount)
+    const breakdown = []
+    if (adultCount > 0) breakdown.push(`${adultCount} Người lớn`)
+    if (childCount > 0) breakdown.push(`${childCount} Trẻ em`)
+    if (elderlyCount > 0) breakdown.push(`${elderlyCount} Người cao tuổi`)
+    return `Gia đình ${members.length} thành viên${breakdown.length > 0 ? ` · ${breakdown.join(', ')}` : ''}`
+  }, [members])
 
-  const activeMember = useMemo(() => {
-    if (addingNew) return null
-    return members.find(m => m.id === selectedMemberId) || members[0] || null
-  }, [addingNew, members, selectedMemberId])
-
-  const defaultFamilyName = useMemo(() => {
-    if (familyMeta?.familyName?.trim()) return familyMeta.familyName.trim()
-    if (isAuthenticated && user?.fullName) return `Bếp nhà ${user.fullName}`
-    return 'Bếp nhà mình'
-  }, [familyMeta, isAuthenticated, user])
-
-  function startEditKitchenName() {
-    setKitchenNameDraft(defaultFamilyName)
-    setEditingKitchenName(true)
+  function handleOpenAdd() {
+    setEditingMember(null)
+    setModalOpen(true)
   }
 
-  function saveKitchenName(e) {
-    e.preventDefault()
-    updateFamilyMeta({ familyName: kitchenNameDraft.trim() })
-    setEditingKitchenName(false)
-    toast('Đã cập nhật tên không gian bếp')
+  function handleOpenEdit(member) {
+    setEditingMember(member)
+    setModalOpen(true)
   }
 
-  function handleCreateMember(data) {
-    const created = addMember(data)
-    setAddingNew(false)
-    if (created?.id) setSelectedMemberId(created.id)
-    toast(`Đã thêm ${data.name} vào gia đình`)
+  function handleSaveMember(cleanData) {
+    if (editingMember?.id) {
+      updateMember(editingMember.id, cleanData)
+      toast(`Đã cập nhật hồ sơ ${cleanData.name}`)
+    } else {
+      addMember(cleanData)
+      toast(`Đã thêm ${cleanData.name} vào gia đình`)
+    }
+    setModalOpen(false)
+    setEditingMember(null)
   }
 
-  function handleDeleteMember(id) {
-    const target = members.find(m => m.id === id)
-    const remaining = members.filter(m => m.id !== id)
-    removeMember(id)
-    setSelectedMemberId(remaining[0]?.id ?? null)
-    if (target) toast(`Đã xóa ${target.name} khỏi danh sách gia đình`)
+  function handleDeleteMember(member) {
+    if (!member) return
+    if (!window.confirm(`Bạn có chắc muốn xóa thành viên "${member.name}" khỏi danh sách gia đình?`)) {
+      return
+    }
+    removeMember(member.id)
+    toast(`Đã xóa ${member.name} khỏi gia đình`)
   }
 
   return (
-    <section id="page-family" className="oft-page">
-      {/* KHU VỰC 1: PAGE HEADER GỌN GÀNG + THANH TÓM TẮT 1 DÒNG */}
-      <header className="oft-compact-header">
-        <h1 className="oft-title">Bữa cơm của gia đình</h1>
-
-        <div className="oft-summary-bar">
-          <div className="oft-summary-left">
-            {editingKitchenName ? (
-              <form className="oft-inline-name-form" onSubmit={saveKitchenName}>
-                <input
-                  type="text"
-                  value={kitchenNameDraft}
-                  onChange={e => setKitchenNameDraft(e.target.value)}
-                  placeholder="Tên không gian bếp..."
-                  aria-label="Tên không gian bếp"
-                  autoFocus
-                />
-                <button type="submit" className="oft-inline-icon-btn is-save" aria-label="Lưu tên bếp">
-                  <Check size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="oft-inline-icon-btn"
-                  aria-label="Hủy"
-                  onClick={() => setEditingKitchenName(false)}
-                >
-                  <X size={14} />
-                </button>
-              </form>
-            ) : (
-              <span className="oft-kitchen-name">
-                <strong>{defaultFamilyName}</strong>
-                <button
-                  type="button"
-                  className="oft-inline-edit-btn"
-                  aria-label="Đổi tên không gian bếp"
-                  onClick={startEditKitchenName}
-                >
-                  <Pencil size={13} />
-                </button>
-              </span>
-            )}
-
-            <span className="oft-summary-sep" aria-hidden="true">•</span>
-            <span className="oft-summary-stat"><strong>{members.length}</strong> thành viên</span>
-            <span className="oft-summary-sep" aria-hidden="true">•</span>
-
-            <div className="oft-summary-servings">
-              <span>Khẩu phần mặc định:</span>
-              <div className="oft-stepper">
-                <button
-                  type="button"
-                  aria-label="Giảm khẩu phần"
-                  onClick={() =>
-                    updateMealProfile({ defaultServings: Math.max(1, mealProfile.defaultServings - 1) })
-                  }
-                >
-                  −
-                </button>
-                <strong>{mealProfile.defaultServings} người</strong>
-                <button
-                  type="button"
-                  aria-label="Tăng khẩu phần"
-                  onClick={() =>
-                    updateMealProfile({ defaultServings: Math.min(12, mealProfile.defaultServings + 1) })
-                  }
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="oft-summary-actions">
-            {!hasSelfProfile && (
-              <button
-                type="button"
-                className="oft-btn-outline"
-                onClick={() => {
-                  setNewMemberPreset({ role: 'ban-than', name: user?.fullName || 'Bản thân' })
-                  setAddingNew(true)
-                }}
-              >
-                <UserPlus size={15} strokeWidth={2.1} />
-                <span>Thêm hồ sơ của tôi</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="oft-btn-accent"
-              onClick={() => {
-                setNewMemberPreset({ role: 'khac', name: '' })
-                setAddingNew(true)
-              }}
-            >
-              <Plus size={15} strokeWidth={2.2} />
-              <span>Thêm thành viên</span>
-            </button>
-          </div>
+    <section id="page-family" className="fm-page">
+      {/* Đầu trang: Tiêu đề + Mô tả (trái) & Nút "+ Thêm thành viên" (phải) */}
+      <header className="fm-head">
+        <div className="fm-head-copy">
+          <h1 className="fm-title">Quản lý gia đình</h1>
+          <p className="fm-subtitle">
+            Quản lý thành viên, độ tuổi và nhu cầu dinh dưỡng để DailyMeal tối ưu lượng thức ăn và dinh dưỡng cho từng bữa cơm
+          </p>
         </div>
 
-        {/* Banner nhắc cập nhật ngay nếu có hồ sơ cũ thiếu năm sinh hoặc giới tính (Issue #56) */}
-        {incompleteMembers.length > 0 && (
-          <div className="oft-incomplete-banner" role="alert">
-            <div className="oft-incomplete-banner-left">
-              <AlertTriangle size={17} strokeWidth={2.2} aria-hidden="true" />
-              <div>
-                <strong>
-                  Chưa đủ thông tin để tính dinh dưỡng ({incompleteMembers.length} thành viên)
-                </strong>
-                <span>
-                  Bổ sung Năm sinh và Giới tính cho{' '}
-                  {incompleteMembers.map(m => m.name).join(', ')} để gợi ý mâm cơm chuẩn năng lượng.
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="oft-btn-fix"
-              onClick={() => {
-                setAddingNew(false)
-                setSelectedMemberId(incompleteMembers[0].id)
-              }}
-            >
-              Cập nhật ngay
-            </button>
-          </div>
-        )}
+        <button type="button" className="fm-btn-add" onClick={handleOpenAdd}>
+          <Plus size={16} strokeWidth={2.3} aria-hidden="true" />
+          <span>Thêm thành viên</span>
+        </button>
       </header>
 
-      {/* KHU VỰC 2: THÀNH VIÊN & KHẨU VỊ CÁ NHÂN (SPLIT VIEW 30% / 70%) */}
-      <section className="oft-section oft-workspace" aria-label="Thành viên và hồ sơ khẩu vị">
-        <div className="oft-split-layout">
-          <div className="oft-left-col">
-            <aside className="oft-member-rail" aria-label="Danh sách thành viên gia đình">
-              {members.length === 0 ? (
-                <div className="oft-rail-empty">
-                  <p>Chưa có thành viên nào. Bấm &ldquo;Thêm thành viên&rdquo; để bắt đầu thiết lập khẩu vị.</p>
-                </div>
-              ) : (
-                members.map(m => {
-                  const isSelected = !addingNew && activeMember?.id === m.id
-                  const isSelf = isSelfProfile(m, user?.fullName)
-                  const missingNutrition = isProfileMissingNutrition(m)
-                  const missingText = missingNutrition ? getMissingNutritionLabels(m).join(', ') : ''
-                  const stageBadge = m.isChild ? 'Trẻ nhỏ' : m.isElderly ? 'Cao tuổi' : null
-                  const sexLabel = getSexLabel(m.sex)
-                  const activityOpt = getActivityLevelOption(m.activity_level)
-                  const nutritionMetaParts = [
-                    typeof m.age === 'number' ? `${m.age} tuổi` : null,
-                    sexLabel || null,
-                    activityOpt?.fullLabel || null,
-                  ].filter(Boolean)
+      {/* Pill tóm tắt số thành viên (chỉ hiển thị khi đã có thành viên) */}
+      {members.length > 0 && (
+        <div className="fm-summary-row">
+          <span className="fm-summary-pill">{familySummaryText}</span>
+          {familySyncStatus === 'synced' && (
+            <span className="fm-sync-note">● Đã đồng bộ hồ sơ dinh dưỡng</span>
+          )}
+        </div>
+      )}
 
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`oft-member-item${isSelected ? ' is-selected' : ''}${missingNutrition ? ' is-incomplete' : ''}`}
-                      onClick={() => {
-                        setAddingNew(false)
-                        setSelectedMemberId(m.id)
-                      }}
-                    >
-                      <MemberAvatar
-                        member={m}
-                        size={42}
-                        className={isSelected ? 'is-selected' : ''}
-                      />
-
-                      <div className="oft-member-meta">
-                        <div className="oft-member-top">
-                          <strong>{m.name}</strong>
-                          {isSelf && <span className="oft-self-tag">Bạn</span>}
-                          {stageBadge && <span className="oft-stage-tag">{stageBadge}</span>}
-                        </div>
-                        <span className="oft-member-sub">
-                          {nutritionMetaParts.length > 0 ? nutritionMetaParts.join(' · ') : 'Chưa cập nhật chỉ số'}
-                        </span>
-                        {missingNutrition ? (
-                          <span className="oft-member-warn-pill">
-                            <AlertTriangle size={11} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Thiếu {missingText} — Cập nhật ngay</span>
-                          </span>
-                        ) : (
-                          <span className="oft-member-taste">
-                            {m.allergies.length > 0
-                              ? `Dị ứng: ${m.allergies.join(', ')}`
-                              : prefLabel(m)}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  )
-                })
-              )}
-            </aside>
-
-            <FamilyTableIllustration />
-          </div>
-
-          <div className="oft-right-col">
-            <div className="oft-editor-pane">
-              <MemberProfileEditor
-                member={activeMember}
-                isNew={addingNew}
-                defaultRole={newMemberPreset.role}
-                defaultName={newMemberPreset.name}
-                userFullName={user?.fullName || ''}
-                syncStatus={familySyncStatus}
-                onUpdate={updateMember}
-                onCreate={handleCreateMember}
-                onCancelNew={() => setAddingNew(false)}
-                onDelete={handleDeleteMember}
-              />
+      {/* Cảnh báo hồ sơ cũ thiếu Năm sinh / Giới tính (Issue #56) */}
+      {incompleteMembers.length > 0 && (
+        <div className="fm-incomplete-banner" role="alert">
+          <div className="fm-incomplete-left">
+            <AlertTriangle size={17} strokeWidth={2.2} aria-hidden="true" />
+            <div>
+              <strong>
+                Cần bổ sung Năm sinh &amp; Giới tính ({incompleteMembers.length} thành viên)
+              </strong>
+              <span>
+                Cập nhật cho {incompleteMembers.map(m => m.name).join(', ')} để hệ thống tính chính xác nhu cầu dinh dưỡng.
+              </span>
             </div>
           </div>
+          <button
+            type="button"
+            className="fm-btn-fix"
+            onClick={() => handleOpenEdit(incompleteMembers[0])}
+          >
+            Cập nhật ngay
+          </button>
         </div>
-      </section>
+      )}
 
-      {/* KHU VỰC 3: NẾP NẤU CHUNG & KIÊNG KỴ CẢ NHÀ (2 CỘT 50% / 50%) */}
-      <ProfileTab
-        members={members}
-        profile={mealProfile}
-        catalogDishes={catalogDishes}
-        onChange={updateMealProfile}
-        onShowRecipe={onShowRecipe}
-      />
+      {/* Trạng thái trống khi chưa có thành viên nào HOẶC Lưới 2 cột thẻ thành viên (không có avatar) */}
+      {members.length === 0 ? (
+        <div className="fm-empty-card">
+          <div className="fm-empty-icon" aria-hidden="true">
+            <Users size={30} strokeWidth={1.8} />
+          </div>
+          <h2>Chưa có thành viên nào</h2>
+          <p>
+            Hãy thêm thành viên trong gia đình cùng năm sinh, giới tính và khẩu vị để DailyMeal gợi ý mâm cơm vừa vặn và tránh nguyên liệu dị ứng cho cả nhà.
+          </p>
+          <button type="button" className="fm-btn-add" onClick={handleOpenAdd}>
+            <Plus size={16} strokeWidth={2.3} aria-hidden="true" />
+            <span>Thêm thành viên đầu tiên</span>
+          </button>
+        </div>
+      ) : (
+        <div className="fm-grid">
+          {members.map((m, idx) => {
+            const isSelf = isSelfProfile(m, user?.fullName) || m.role === 'ban-than'
+            const relationText = m.relationLabel || ROLE_DISPLAY_NAMES[m.role] || ''
+            const showRelationInTitle =
+              relationText &&
+              relationText !== 'Chủ hộ' &&
+              !m.name.toLowerCase().includes(`(${relationText.toLowerCase()})`)
+            const displayName = showRelationInTitle ? `${m.name} (${relationText})` : m.name
 
-      {/* KHU VỰC 4: THANH TÓM TẮT NHẬT KÝ 7 NGÀY THU GỌN CUỐI TRANG */}
-      <HistoryTab
-        history={history}
-        catalogDishes={catalogDishes}
-        onSetStatus={setHistoryStatus}
-        onShowRecipe={onShowRecipe}
+            const badgeLabel =
+              isSelf || idx === 0 && m.role === 'ban-than'
+                ? 'Người nấu chính · Chủ hộ'
+                : 'Thành viên'
+            const isPrimaryBadge = badgeLabel !== 'Thành viên'
+
+            const sexLabel = getSexLabel(m.sex)
+            const activityOpt = getActivityLevelOption(m.activity_level)
+            const missingNutrition = isProfileMissingNutrition(m)
+            const missingLabels = missingNutrition ? getMissingNutritionLabels(m) : []
+
+            const statParts = [
+              typeof m.age === 'number' ? `${m.age} tuổi` : null,
+              sexLabel || null,
+              m.heightCm ? `Chiều cao: ${m.heightCm}cm` : null,
+              m.weightKg ? `Cân nặng: ${m.weightKg}kg` : null,
+              !m.heightCm && !m.weightKg && activityOpt?.fullLabel ? activityOpt.fullLabel : null,
+            ].filter(Boolean)
+
+            const goalText = getMemberGoalText(m)
+            const tasteText = getMemberTasteText(m)
+
+            return (
+              <article
+                key={m.id}
+                className={`fm-card${missingNutrition ? ' is-incomplete' : ''}`}
+              >
+                <div className="fm-card-top">
+                  <div className="fm-card-title-group">
+                    <h2 className="fm-card-name">{displayName}</h2>
+                    <div className="fm-badge-row">
+                      <span className={`fm-role-pill${isPrimaryBadge ? ' is-primary' : ''}`}>
+                        {badgeLabel}
+                      </span>
+                      {m.isChild && <span className="fm-stage-pill is-child">Trẻ em</span>}
+                      {!m.isChild && m.isElderly && <span className="fm-stage-pill is-elderly">Cao tuổi</span>}
+                    </div>
+                  </div>
+
+                  <div className="fm-card-actions">
+                    <button
+                      type="button"
+                      className="fm-icon-btn"
+                      onClick={() => handleOpenEdit(m)}
+                      aria-label={`Chỉnh sửa ${m.name}`}
+                      title="Chỉnh sửa thông tin"
+                    >
+                      <Pencil size={16} strokeWidth={1.9} />
+                    </button>
+                    <button
+                      type="button"
+                      className="fm-icon-btn is-danger"
+                      onClick={() => handleDeleteMember(m)}
+                      aria-label={`Xóa ${m.name}`}
+                      title="Xóa thành viên"
+                    >
+                      <Trash2 size={16} strokeWidth={1.9} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Dòng chỉ số cơ bản: Tuổi · Giới tính · Chiều cao · Cân nặng / Vận động */}
+                <p className="fm-card-stats">
+                  {statParts.length > 0 ? statParts.join(' · ') : 'Chưa cập nhật độ tuổi và giới tính'}
+                </p>
+
+                {missingNutrition && (
+                  <button
+                    type="button"
+                    className="fm-missing-pill"
+                    onClick={() => handleOpenEdit(m)}
+                  >
+                    <AlertTriangle size={12} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Thiếu {missingLabels.join(', ')} — bấm để bổ sung</span>
+                  </button>
+                )}
+
+                {/* Mục tiêu & Khẩu vị rõ ràng giống bố cục Hình 1 */}
+                <div className="fm-card-details">
+                  <p>
+                    <strong>Mục tiêu:</strong> {goalText}
+                  </p>
+                  <p>
+                    <strong>Khẩu vị:</strong> {tasteText}
+                  </p>
+                  {Array.isArray(m.allergies) && m.allergies.length > 0 && (
+                    <p className="fm-allergy-line">
+                      <strong>Dị ứng (tránh tuyệt đối):</strong>{' '}
+                      <span>{m.allergies.join(', ')}</span>
+                    </p>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Modal Thêm / Chỉnh sửa thành viên (không có avatar) */}
+      <MemberFormModal
+        open={modalOpen}
+        member={editingMember}
+        onClose={() => {
+          setModalOpen(false)
+          setEditingMember(null)
+        }}
+        onSubmit={handleSaveMember}
       />
     </section>
   )
