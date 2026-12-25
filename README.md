@@ -1,4 +1,6 @@
 
+<div align="center">
+
 # DailyMeal
 
 **Nền tảng gợi ý mâm cơm gia đình Việt, đi chợ thông minh và trợ lý nấu ăn AI**
@@ -9,6 +11,8 @@
 [![Redis](https://img.shields.io/badge/Cache-Redis_7-DC382D?style=flat-square&logo=redis&logoColor=white)](https://redis.io/)
 [![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-8E75C2?style=flat-square&logo=google-gemini&logoColor=white)](https://ai.google.dev/)
 [![Docker](https://img.shields.io/badge/Deploy-Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+
+</div>
 
 
 
@@ -22,11 +26,12 @@
 
 ## Tính năng chính
 
-- **Decision Flow (< 30 giây)**: Lọc theo thời gian, ngân sách, số người ăn; gợi ý combo mâm cơm Việt cân bằng và đổi món 1 chạm giữ nguyên cấu trúc.
-- **Đi chợ thông minh & Tủ lạnh**: Gộp định lượng nguyên liệu theo 4 quầy (*Thịt cá, Rau củ, Gia vị, Đồ khô*) và quản lý thực phẩm sẵn có.
-- **Hướng dẫn nấu ăn từng bước**: Hiển thị quy trình sơ chế và chế biến rõ ràng kèm định lượng nguyên liệu chi tiết.
-- **Hồ sơ khẩu vị & Dinh dưỡng**: Lưu sở thích, mức độ ăn cay và cảnh báo dị ứng riêng cho từng thành viên trong gia đình.
-- **Chatbot AI (Google Gemini)**: Tư vấn thực đơn và giải đáp nấu nướng cá nhân hóa theo hồ sơ ăn uống, lưu ngữ cảnh hội thoại và giới hạn tần suất trên Redis.
+- **Gợi ý mâm cơm & Đổi món**: Giải quyết nhanh câu hỏi *"hôm nay ăn gì?"* bằng cách gợi ý mâm cơm gia đình cân bằng (**Mặn – Canh – Rau**) theo thời gian nấu, ngân sách, số người ăn và cho phép đổi lẻ từng món theo ý muốn.
+- **Đi chợ thông minh & Quản lý tủ lạnh**: Giúp tránh mua thừa và hạn chế lãng phí thực phẩm nhờ đối chiếu nguyên liệu sẵn có ở nhà, tự động liệt kê đồ cần mua và chia sẵn theo từng quầy chợ.
+- **Hướng dẫn nấu ăn từng bước**: Hỗ trợ vào bếp dễ dàng với danh sách nguyên liệu theo đúng khẩu phần và các bước sơ chế, chế biến rõ ràng.
+- **Hồ sơ ăn uống gia đình**: Đảm bảo bữa ăn phù hợp và an toàn cho mọi thành viên nhờ lưu sẵn khẩu vị, nhu cầu dinh dưỡng và tự động tránh các món gây dị ứng hoặc không ăn được.
+- **Trợ lý bếp thông minh**: Hỗ trợ giải đáp mẹo nấu nướng, tư vấn thực đơn và gợi ý thay thế nguyên liệu linh hoạt theo khẩu vị của gia đình.
+- **Kho công thức, Món yêu thích & Thống kê bữa ăn**: Giúp tìm kiếm món mới, lưu lại các món tủ để nấu lại nhanh và theo dõi dinh dưỡng, chi phí các bữa cơm hằng ngày.
 
 ---
 
@@ -36,8 +41,8 @@
 |---|---|
 | **Frontend** | `React 19.2`, `Vite 8.3`, `Tailwind CSS v4.3`, `Lucide React`, `Oxlint` |
 | **Backend** | `Python 3.11`, `FastAPI 0.115+`, `SQLAlchemy 2.0 (Asyncio)`, `asyncpg`, `Pydantic v2`, `PyJWT` |
-| **Database & Cache** | `PostgreSQL 16`, `Redis 7`, `Redis Insight`, `Alembic` |
-| **AI & DevOps** | `Google Gemini API (google-genai)`, `SMTPS (Email OTP)`, `Docker Compose`, `Nginx Alpine`, `Pytest` |
+| **Database & Cache** | `PostgreSQL 16`, `Redis 7`, `Redis Insight`, `Qdrant`, `Alembic` |
+| **AI & DevOps** | `Google Gemini API`, `Qdrant RAG`, `SMTPS (Email OTP)`, `Docker Compose`, `Nginx Alpine`, `Pytest` |
 
 ---
 
@@ -53,11 +58,9 @@ cd DailyMeal
 # 2. Tạo file biến môi trường (cấu hình GEMINI_API_KEY và SMTP nếu dùng AI / gửi OTP)
 cp .env.example .env
 
-# 3. Build và khởi chạy toàn bộ 5 container
+# 3. Build và khởi chạy toàn bộ 6 container
 docker compose up -d --build
 ```
-
-PostgreSQL runs the schema and ingredient-price seed scripts when it initializes a new database volume. Existing database volumes do not rerun initialization scripts.
 
 | Dịch vụ | Địa chỉ |
 |---|---|
@@ -67,10 +70,11 @@ PostgreSQL runs the schema and ingredient-price seed scripts when it initializes
 | **PostgreSQL 16** | `localhost:15432` |
 | **Redis 7** | `localhost:16379` |
 | **Redis Insight** | [http://localhost:15540](http://localhost:15540) |
+| **Qdrant Vector DB** | [http://localhost:16333](http://localhost:16333) |
 
 ---
 
-## Kiểm thử & Tài liệu
+## Kiểm thử
 
 ```bash
 # Chạy kiểm thử Backend trong container
@@ -79,11 +83,6 @@ docker exec dailymeal-backend python -m pytest tests/ -v
 # Kiểm tra lint và build Frontend
 cd frontend && npm run lint && npm run build
 ```
-
-- [BAN_DANG_KY_DE_TAI.md](docs/BAN_DANG_KY_DE_TAI.md) — Hồ sơ đăng ký đề tài và mục tiêu hệ thống
-- [database_erd.md](docs/database_erd.md) — Thiết kế cơ sở dữ liệu và sơ đồ ERD
-- [BAO_CAO_THIET_KE_API.md](docs/api_design/BAO_CAO_THIET_KE_API.md) — Đặc tả hợp đồng RESTful API
-- [workflow.md](docs/workflow.md) — Quy trình kỹ thuật và luồng xử lý hệ thống
 
 ---
 
