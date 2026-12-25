@@ -1,25 +1,27 @@
 /**
  * @file components/plan/DishSwapModal.jsx
- * @description Hộp thoại "Tùy chỉnh đổi món ăn" / "Chọn món thêm vào bữa ăn" thiết kế đồng bộ với
- * `MealCustomizeModal` (DailyMeal).
+ * @description Hộp thoại dùng chung cho 3 luồng chọn món trên trang Lên thực đơn (đồng bộ `MealCustomizeModal`):
+ *  - `mode="replace"`: Tùy chỉnh đổi 1 món trong bữa.
+ *  - `mode="add"`: Chọn 1 món thêm vào 1 bữa cụ thể.
+ *  - `mode="manual"`: Tự lên thực đơn cả ngày với 3 tab Bữa sáng · Bữa trưa · Bữa tối —
+ *    người dùng lần lượt tích chọn món cho từng bữa, bữa nào không chọn sẽ tự động để trống.
  *
- * Bố cục tinh gọn với 1 ô tìm kiếm duy nhất (tìm theo tên món HOẶC nguyên liệu):
- *  - Thanh ngữ cảnh hiển thị món ăn hiện tại đang cần thay thế (chế độ Đổi món).
- *  - Ô tìm kiếm nhanh theo tên món hoặc nguyên liệu (VD: gõ "bò" -> hiện ngay toàn bộ món có "bò").
- *  - Khối tích chọn lọc nguyên liệu đặt ngay bên dưới ô tìm kiếm (chỉ gợi ý nguyên liệu có thật trong dữ liệu).
- *  - Bộ lọc Thời gian nấu tối đa + An toàn dị ứng gia đình.
- *  - Lưới gợi ý món 2 cột chọn trực tiếp + chân hộp thoại chuẩn (Đặt lại về mặc định · Hủy · Lưu).
+ * Tất cả dữ liệu đều lấy 100% từ PostgreSQL (`/api/v1/recipes`, `/api/v1/ingredients`),
+ * tự động ẩn gợi ý nguyên liệu không có món thật và lọc tức thì khi gõ từ khóa.
  */
 import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Clock,
   Flame,
+  Moon,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Sun,
+  Sunrise,
   X,
 } from 'lucide-react'
 import dishFallback from '@/assets/dish-fallback.svg'
@@ -27,12 +29,19 @@ import { ingredientsApi, recipesApi, recommendationsApi } from '@/services'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches } from '@/utils/allergies'
 
-/** Các tùy chọn thời gian nấu tối đa cho món thay thế. */
+/** Các tùy chọn thời gian nấu tối đa cho món thay thế / thêm mới. */
 const SWAP_TIME_OPTIONS = [
   { value: 0, label: 'Tất cả' },
   { value: 20, label: '≤ 20 phút' },
   { value: 30, label: '≤ 30 phút' },
   { value: 45, label: '≤ 45 phút' },
+]
+
+/** 3 tab bữa ăn trong chế độ Tự lên thực đơn (`mode="manual"`). */
+const MANUAL_MEAL_TABS = [
+  { key: 'breakfast', label: 'Bữa sáng', Icon: Sunrise, tone: 'breakfast' },
+  { key: 'lunch', label: 'Bữa trưa', Icon: Sun, tone: 'lunch' },
+  { key: 'dinner', label: 'Bữa tối', Icon: Moon, tone: 'dinner' },
 ]
 
 /** Danh mục nguyên liệu chi tiết phổ biến để đối chiếu cùng nguyên liệu thực từ DB. */
@@ -143,7 +152,6 @@ function dishMatchesSearchQuery(dish, query) {
   if (dishContainsIngredient(dish, kw)) return true
   const cleanName = stripDishEmoji(dish.name || '').toLowerCase()
   const desc = String(dish.desc || '').toLowerCase()
-  // Với từ khóa ngắn 1 từ (VD "bò", "cá"), ưu tiên khớp nguyên từ để tránh nhầm "cá" -> "cánh gà"
   if (!kw.includes(' ') && kw.length <= 3) {
     return containsWholePhrase(cleanName, kw) || containsWholePhrase(desc, kw)
   }
@@ -158,13 +166,13 @@ function formatIngredientLabel(raw) {
 }
 
 /**
- * Hộp thoại Tùy chỉnh đổi món ăn / Chọn món thêm vào bữa ăn.
+ * Hộp thoại Tùy chỉnh đổi món / Thêm món / Tự lên thực đơn 3 bữa.
  *
  * @param {object} props
  * @param {boolean} props.open - Trạng thái hiển thị hộp thoại.
- * @param {'replace'|'add'} [props.mode='replace'] - Chế độ đổi món hiện tại hay thêm món mới.
+ * @param {'replace'|'add'|'manual'} [props.mode='replace'] - Chế độ đổi món, thêm món hay tự lên thực đơn 3 bữa.
  * @param {string} [props.dayLabel] - Tên thứ đang chọn (VD: `Thứ Sáu`).
- * @param {'breakfast'|'lunch'|'dinner'} [props.mealKey='lunch'] - Khóa bữa ăn.
+ * @param {'breakfast'|'lunch'|'dinner'} [props.mealKey='lunch'] - Khóa bữa ăn (cho chế độ `replace` / `add`).
  * @param {string} [props.mealLabel] - Nhãn bữa ăn hiển thị (VD: `Bữa sáng`, `Bữa trưa`).
  * @param {object|null} [props.currentDish] - Món hiện tại đang được đổi (nếu có).
  * @param {Array<number|string>} [props.excludeIds] - Danh sách ID món đã xuất hiện trong ngày.
@@ -173,7 +181,8 @@ function formatIngredientLabel(raw) {
  * @param {number[]} [props.familyProfileIds] - Danh sách `profile_id` gọi Recommendation API.
  * @param {boolean} [props.isAuthenticated] - Trạng thái đăng nhập.
  * @param {() => void} props.onClose - Callback đóng hộp thoại.
- * @param {(dish: object) => void} props.onSelectDish - Callback xác nhận món thay thế / thêm mới.
+ * @param {(dish: object) => void} [props.onSelectDish] - Callback xác nhận 1 món (`replace` / `add`).
+ * @param {(mealsMap: { breakfast: object[], lunch: object[], dinner: object[] }) => void} [props.onSaveManualPlan] - Callback lưu thực đơn 3 bữa (`manual`).
  */
 export default function DishSwapModal({
   open,
@@ -189,28 +198,42 @@ export default function DishSwapModal({
   isAuthenticated = false,
   onClose,
   onSelectDish,
+  onSaveManualPlan,
 }) {
+  const isManual = mode === 'manual'
+  const isReplace = mode === 'replace'
+
   const [searchText, setSearchText] = useState('')
   const [maxCookTime, setMaxCookTime] = useState(0)
   const [onlySafeFamily, setOnlySafeFamily] = useState(true)
+
+  // Chế độ Tự lên thực đơn (`mode="manual"`): tab bữa đang chọn + danh sách món đã tích cho từng bữa Sáng/Trưa/Tối
+  const [manualMealTab, setManualMealTab] = useState('breakfast')
+  const [manualSelections, setManualSelections] = useState({
+    breakfast: [],
+    lunch: [],
+    dinner: [],
+  })
 
   // Danh sách nguyên liệu đã tích chọn + gợi ý nguyên liệu từ `/api/v1/ingredients`
   const [selectedIngredients, setSelectedIngredients] = useState([])
   const [remoteIngSuggestions, setRemoteIngSuggestions] = useState([])
   const [loadingIngs, setLoadingIngs] = useState(false)
 
-  // Danh sách món truy vấn trực tiếp từ `/api/v1/recipes` + món người dùng đang chọn
+  // Danh sách món truy vấn trực tiếp từ `/api/v1/recipes` + món người dùng đang chọn (chế độ 1 món)
   const [remoteDishes, setRemoteDishes] = useState([])
   const [loadingDishes, setLoadingDishes] = useState(false)
   const [selectedDish, setSelectedDish] = useState(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // Đặt lại bộ lọc mỗi khi mở modal cho một vị trí món mới
+  // Đặt lại bộ lọc và lựa chọn mỗi khi mở modal
   useEffect(() => {
     if (!open) return
     setSearchText('')
     setMaxCookTime(0)
     setOnlySafeFamily(true)
+    setManualMealTab('breakfast')
+    setManualSelections({ breakfast: [], lunch: [], dinner: [] })
     setSelectedIngredients([])
     setRemoteIngSuggestions([])
     setSelectedDish(null)
@@ -229,7 +252,7 @@ export default function DishSwapModal({
     return () => document.removeEventListener('keydown', handleEsc)
   }, [open, submitting, onClose])
 
-  // Truy vấn danh sách nguyên liệu từ `/api/v1/ingredients` theo ô tìm kiếm chính (sẽ lọc lại chỉ giữ nguyên liệu CÓ MÓN thật)
+  // Truy vấn danh sách nguyên liệu từ `/api/v1/ingredients` theo ô tìm kiếm chính
   useEffect(() => {
     const kw = searchText.trim()
     if (!open || kw.length < 1) {
@@ -317,12 +340,12 @@ export default function DishSwapModal({
     })
 
     return Array.from(map.values()).filter(dish => {
-      if (mode === 'replace' && currentDish?.id && dish.id === currentDish.id) return false
+      if (isReplace && currentDish?.id && dish.id === currentDish.id) return false
       if (maxCookTime > 0 && (Number(dish.time) || 30) > maxCookTime) return false
       if (onlySafeFamily && getDishAllergyMatches(dish, members).length > 0) return false
       return true
     })
-  }, [remoteDishes, candidatesPool, mode, currentDish?.id, maxCookTime, onlySafeFamily, members])
+  }, [remoteDishes, candidatesPool, isReplace, currentDish?.id, maxCookTime, onlySafeFamily, members])
 
   // Tập món thỏa mãn TẤT CẢ nguyên liệu người dùng đã tích chọn
   const dishesMatchingSelected = useMemo(() => {
@@ -332,7 +355,7 @@ export default function DishSwapModal({
     )
   }, [baseEligibleDishes, selectedIngredients])
 
-  // Danh sách món hiển thị cuối cùng: kết hợp từ khóa tìm kiếm + các nguyên liệu đã tích chọn
+  // Danh sách món hiển thị cuối cùng
   const filteredDishes = useMemo(() => {
     const kw = searchText.trim()
     const list = kw
@@ -350,7 +373,7 @@ export default function DishSwapModal({
       .slice(0, limitCount)
   }, [dishesMatchingSelected, searchText, selectedIngredients.length, excludeIds])
 
-  // Chỉ giữ lại các gợi ý nguyên liệu THỰC SỰ CÓ MÓN trong dữ liệu (loại bỏ hoàn toàn các mục 0 món)
+  // Chỉ giữ lại các gợi ý nguyên liệu THỰC SỰ CÓ MÓN trong dữ liệu
   const visibleIngredientOptions = useMemo(() => {
     const kw = searchText.trim().toLowerCase()
 
@@ -408,6 +431,11 @@ export default function DishSwapModal({
 
   if (!open) return null
 
+  const activeManualList = manualSelections[manualMealTab] || []
+  const activeManualMeta = MANUAL_MEAL_TABS.find(t => t.key === manualMealTab) || MANUAL_MEAL_TABS[0]
+  const totalManualCount =
+    manualSelections.breakfast.length + manualSelections.lunch.length + manualSelections.dinner.length
+
   function toggleIngredient(name) {
     const clean = String(name || '').trim()
     if (!clean) return
@@ -420,17 +448,46 @@ export default function DishSwapModal({
     setSelectedDish(null)
   }
 
+  /** Thêm hoặc gỡ một món khỏi bữa ăn đang mở trong chế độ Tự lên thực đơn 3 bữa. */
+  function toggleManualDish(dish) {
+    if (!dish?.id) return
+    setManualSelections(prev => {
+      const current = prev[manualMealTab] || []
+      const exists = current.some(d => d.id === dish.id)
+      return {
+        ...prev,
+        [manualMealTab]: exists ? current.filter(d => d.id !== dish.id) : [...current, dish],
+      }
+    })
+  }
+
+  function removeManualDish(targetMealKey, dishId) {
+    setManualSelections(prev => ({
+      ...prev,
+      [targetMealKey]: (prev[targetMealKey] || []).filter(d => d.id !== dishId),
+    }))
+  }
+
   function handleResetFilters() {
     setSearchText('')
     setMaxCookTime(0)
     setOnlySafeFamily(true)
     setSelectedIngredients([])
     setSelectedDish(null)
+    if (isManual) {
+      setManualSelections({ breakfast: [], lunch: [], dinner: [] })
+    }
   }
 
-  /** Lưu món người dùng đã tích chọn, hoặc tự chọn món phù hợp nhất theo bộ lọc hiện tại nếu chưa bấm chọn đích danh. */
+  /** Lưu kết quả tùy theo chế độ đang mở (`manual` 3 bữa hoặc `replace`/`add` 1 món). */
   async function handleSaveSwap() {
     if (submitting) return
+
+    if (isManual) {
+      if (totalManualCount === 0) return
+      onSaveManualPlan?.(manualSelections)
+      return
+    }
 
     if (selectedDish?.id) {
       onSelectDish?.(selectedDish)
@@ -470,8 +527,6 @@ export default function DishSwapModal({
     }
   }
 
-  const isReplace = mode === 'replace'
-
   return (
     <div
       className="mcm-backdrop"
@@ -496,16 +551,22 @@ export default function DishSwapModal({
                 <SlidersHorizontal size={19} strokeWidth={2.2} className="mcm-title-ico" aria-hidden="true" />
               )}
               <h2 id="dsm-dialog-title">
-                {isReplace ? 'Tùy chỉnh đổi món ăn' : 'Chọn món thêm vào bữa ăn'}
+                {isManual
+                  ? 'Tự lên thực đơn'
+                  : isReplace
+                    ? 'Tùy chỉnh đổi món ăn'
+                    : 'Chọn món thêm vào bữa ăn'}
               </h2>
               <span className="dsm-slot-pill">
-                {dayLabel} · {mealLabel}
+                {isManual ? dayLabel : `${dayLabel} · ${mealLabel}`}
               </span>
             </div>
             <p className="mcm-subtitle">
-              {isReplace
-                ? 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh rồi chọn món thay thế và nhấn Lưu.'
-                : 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh để thêm món phù hợp vào bữa ăn.'}
+              {isManual
+                ? 'Chọn lần lượt các món cho Bữa sáng, Bữa trưa và Bữa tối. Bữa nào không chọn sẽ để trống.'
+                : isReplace
+                  ? 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh rồi chọn món thay thế và nhấn Lưu.'
+                  : 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh để thêm món phù hợp vào bữa ăn.'}
             </p>
           </div>
           <button
@@ -513,14 +574,67 @@ export default function DishSwapModal({
             className="mcm-close"
             onClick={onClose}
             disabled={submitting}
-            aria-label="Đóng hộp thoại đổi món"
+            aria-label="Đóng hộp thoại chọn món"
           >
             <X size={19} strokeWidth={2} />
           </button>
         </header>
 
-        {/* Nội dung tìm kiếm, tích chọn lọc nguyên liệu, thời gian & danh sách món gợi ý */}
+        {/* Nội dung tìm kiếm, tab 3 bữa (nếu manual), tích chọn lọc nguyên liệu & danh sách món */}
         <div className="mcm-body dsm-body">
+          {/* Chế độ Tự lên thực đơn: 3 tab Bữa sáng · Bữa trưa · Bữa tối để chọn tuần tự */}
+          {isManual && (
+            <section className="mcm-section dsm-manual-section">
+              <div className="dsm-manual-tabs" role="tablist" aria-label="Chọn bữa để thêm món">
+                {MANUAL_MEAL_TABS.map(tab => {
+                  const TabIcon = tab.Icon
+                  const pickedCount = (manualSelections[tab.key] || []).length
+                  const active = manualMealTab === tab.key
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`dsm-manual-tab dsm-manual-tab--${tab.tone}${active ? ' is-active' : ''}`}
+                      onClick={() => setManualMealTab(tab.key)}
+                    >
+                      <span className="dsm-manual-tab-ico" aria-hidden="true">
+                        <TabIcon size={15} strokeWidth={2.2} />
+                      </span>
+                      <span className="dsm-manual-tab-copy">
+                        <strong>{tab.label}</strong>
+                        <small>{pickedCount > 0 ? `${pickedCount} món` : 'Để trống'}</small>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {activeManualList.length > 0 && (
+                <div className="dsm-manual-picked-strip" aria-label={`Các món đã chọn cho ${activeManualMeta.label}`}>
+                  <span className="dsm-manual-picked-label">
+                    Đã chọn cho {activeManualMeta.label}:
+                  </span>
+                  <div className="dsm-manual-picked-chips">
+                    {activeManualList.map(dish => (
+                      <button
+                        key={dish.id}
+                        type="button"
+                        className="dsm-manual-picked-chip"
+                        onClick={() => removeManualDish(manualMealTab, dish.id)}
+                        title={`Bỏ ${stripDishEmoji(dish.name)}`}
+                      >
+                        <span>{stripDishEmoji(dish.name)}</span>
+                        <X size={12} strokeWidth={2.4} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Ngữ cảnh món đang thay thế */}
           {isReplace && currentDish && (
             <div className="dsm-current-strip">
@@ -568,7 +682,6 @@ export default function DishSwapModal({
               )}
             </div>
 
-            {/* Các nguyên liệu đã tích chọn */}
             {selectedIngredients.length > 0 && (
               <div className="dsm-selected-ings" aria-label="Nguyên liệu đang lọc">
                 {selectedIngredients.map(ing => (
@@ -587,7 +700,6 @@ export default function DishSwapModal({
               </div>
             )}
 
-            {/* Khối tích chọn lọc nguyên liệu đặt ngay phía dưới ô tìm kiếm (tự ẩn mọi mục không có trong dữ liệu) */}
             {(visibleIngredientOptions.length > 0 || loadingIngs) && (
               <div className="dsm-ing-suggest-wrap">
                 <div className="dsm-ing-suggest-head">
@@ -671,18 +783,24 @@ export default function DishSwapModal({
           {/* 3. Lưới món ăn phù hợp từ dữ liệu thực tế */}
           <section className="mcm-section dsm-results-section">
             <div className="dsm-results-head">
-              <h3 className="mcm-label">Gợi ý món phù hợp</h3>
+              <h3 className="mcm-label">
+                {isManual ? `Chọn món cho ${activeManualMeta.label}` : 'Gợi ý món phù hợp'}
+              </h3>
               <span className="dsm-results-hint">
                 {loadingDishes
                   ? 'Đang tìm món trong kho dữ liệu...'
-                  : 'Chọn 1 món bên dưới hoặc bấm Lưu để đổi theo bộ lọc'}
+                  : isManual
+                    ? 'Bấm chọn nhiều món rồi chuyển sang tab bữa khác, xong nhấn Lưu'
+                    : 'Chọn 1 món bên dưới hoặc bấm Lưu để đổi theo bộ lọc'}
               </span>
             </div>
 
             {filteredDishes.length > 0 ? (
               <div className="dsm-dish-grid">
                 {filteredDishes.map(dish => {
-                  const isPicked = selectedDish?.id === dish.id
+                  const isPicked = isManual
+                    ? activeManualList.some(d => d.id === dish.id)
+                    : selectedDish?.id === dish.id
                   const allergyHits = getDishAllergyMatches(dish, members)
                   const cleanName = stripDishEmoji(dish.name)
                   return (
@@ -690,8 +808,13 @@ export default function DishSwapModal({
                       key={dish.id}
                       type="button"
                       className={`dsm-dish-card${isPicked ? ' is-selected' : ''}`}
-                      onClick={() => setSelectedDish(prev => (prev?.id === dish.id ? null : dish))}
-                      onDoubleClick={() => onSelectDish?.(dish)}
+                      onClick={() => {
+                        if (isManual) toggleManualDish(dish)
+                        else setSelectedDish(prev => (prev?.id === dish.id ? null : dish))
+                      }}
+                      onDoubleClick={() => {
+                        if (!isManual) onSelectDish?.(dish)
+                      }}
                     >
                       <img
                         src={sanitizeFoodImageUrl(dish.img, dish.id)}
@@ -769,14 +892,25 @@ export default function DishSwapModal({
               type="button"
               className="mcm-btn-submit"
               onClick={handleSaveSwap}
-              disabled={submitting || (!selectedDish && filteredDishes.length === 0 && !isAuthenticated)}
+              disabled={
+                submitting ||
+                (isManual
+                  ? totalManualCount === 0
+                  : !selectedDish && filteredDishes.length === 0 && !isAuthenticated)
+              }
             >
-              {selectedDish ? (
+              {isManual || selectedDish ? (
                 <Check size={15} strokeWidth={2.4} aria-hidden="true" />
               ) : (
                 <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
               )}
-              <span>{submitting ? 'Đang lưu…' : 'Lưu'}</span>
+              <span>
+                {submitting
+                  ? 'Đang lưu…'
+                  : isManual && totalManualCount > 0
+                    ? `Lưu (${totalManualCount} món)`
+                    : 'Lưu'}
+              </span>
             </button>
           </div>
         </footer>
