@@ -20805,6 +20805,178 @@ html.is-compact .panel {
   line-height: 1.5;
 }
 
+/* ---- ShoppingPage: Quản lý nhiều sổ đi chợ & Tủ lạnh kèm hạn sử dụng ---- */
+.sj-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(47, 58, 49, 0.16);
+  font-size: 12.5px;
+}
+
+.sj-list-switcher {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sj-sync-label {
+  font-weight: 600;
+  color: #4b5d51;
+}
+
+.sj-list-select {
+  height: 32px;
+  min-width: 190px;
+  max-width: 280px;
+  padding: 0 10px;
+  border: 1px solid #d2ddd4;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sj-sync-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d2ddd4;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #264030;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sj-sync-mini-btn:hover {
+  background: #eef6f0;
+  border-color: #2e7d52;
+}
+
+.sj-sync-mini-btn.is-danger:hover {
+  background: #fef2f2;
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.sj-sync-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sj-auto-fridge-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #364a3d;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sj-auto-fridge-toggle input {
+  accent-color: #2e7d52;
+  width: 14px;
+  height: 14px;
+}
+
+.sj-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sj-sync-pill.is-synced {
+  background: #e7f6ec;
+  color: #166534;
+}
+
+.sj-sync-pill.is-syncing {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.sj-sync-pill.is-local {
+  background: #f1f5f2;
+  color: #5b6d60;
+}
+
+.sj-newlist-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sj-newlist-form input {
+  flex: 1 1 240px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d2ddd4;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+}
+
+.sj-fridge-form--extended {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) 72px 92px 142px auto;
+  gap: 8px;
+}
+
+.sj-fridge-qty,
+.sj-fridge-unit,
+.sj-fridge-date {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #d5dfd7;
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sj-fridge-chip.is-expired,
+.sj-side-chip.is-expired {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.sj-fridge-chip.is-soon,
+.sj-side-chip.is-soon {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.sj-fridge-exp {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
 @media (max-width: 900px) {
   .sj-fridge-form--extended {
     grid-template-columns: 1fr 1fr;

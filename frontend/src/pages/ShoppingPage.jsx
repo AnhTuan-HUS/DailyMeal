@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Pencil,
   Plus,
   Refrigerator,
   Search,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import marketFreshPhoto from '@/assets/shopping-market-hero.jpg'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { GROCERY_GROUPS, classifyIngredient, groupByStall } from '@/utils/groceryStalls'
 import { useHeroParallax } from '@/utils/useHeroMotion'
@@ -131,6 +133,7 @@ function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
 
 export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { isAuthenticated } = useAuth()
   const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
   const {
     ingredients,
@@ -140,7 +143,17 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     updateIngredient,
     removeIngredient,
     clearChecked,
+    shoppingLists,
+    activeShoppingListId,
+    shoppingSyncStatus,
+    autoAddPurchasedToFridge,
+    setAutoAddPurchasedToFridge,
+    selectShoppingList,
+    createShoppingList,
+    renameShoppingList,
+    deleteShoppingList,
     fridgeItems,
+    fridgeRecords,
     addFridgeItem,
     removeFridgeItem,
     weekPlan,
@@ -155,6 +168,14 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const [activeGroupTab, setActiveGroupTab] = useState('all')
   const [selectedDishId, setSelectedDishId] = useState(null)
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
+
+  // Quản lý nhiều sổ đi chợ
+  const [newListOpen, setNewListOpen] = useState(false)
+  const [newListName, setNewListName] = useState('')
+  const [renamingList, setRenamingList] = useState(false)
+  const [renameListName, setRenameListName] = useState('')
+  const [confirmDeleteList, setConfirmDeleteList] = useState(false)
+  const [listBusy, setListBusy] = useState(false)
 
   // Form thêm nguyên liệu nhanh
   const [itemName, setItemName] = useState('')
@@ -176,8 +197,11 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState(null)
   const [confirmClearDone, setConfirmClearDone] = useState(false)
 
-  // Tủ lạnh
+  // Tủ lạnh kèm số lượng, đơn vị & hạn sử dụng
   const [fridgeInput, setFridgeInput] = useState('')
+  const [fridgeQty, setFridgeQty] = useState('1')
+  const [fridgeUnit, setFridgeUnit] = useState('phần')
+  const [fridgeExpiry, setFridgeExpiry] = useState('')
 
   const nameInputRef = useRef(null)
   const suggestWrapRef = useRef(null)
@@ -281,6 +305,51 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     })
     return matched
   }, [fridgeItems, ingredients])
+
+  // Gắn metadata số lượng & hạn sử dụng từ fridgeRecords cho từng item trong Tủ lạnh
+  const fridgeDisplayList = useMemo(() => {
+    const byName = new Map()
+    ;(fridgeRecords || []).forEach(rec => {
+      if (rec?.ingredient_name) {
+        byName.set(rec.ingredient_name.trim().toLowerCase(), rec)
+      }
+    })
+    return fridgeItems.map(name => {
+      const rec = byName.get(String(name || '').trim().toLowerCase()) || null
+      const days = rec?.days_until_expiry
+      const isExpired = Boolean(rec?.is_expired || (days !== null && days !== undefined && days < 0))
+      const isSoon = !isExpired && days !== null && days !== undefined && days <= 3
+      let expiryText = ''
+      if (rec) {
+        if (isExpired) {
+          expiryText = 'Hết hạn'
+        } else if (days === 0) {
+          expiryText = 'Hết hạn hôm nay'
+        } else if (days !== null && days !== undefined && days <= 7) {
+          expiryText = `Còn ${days} ngày`
+        } else if (rec.expiry_date) {
+          expiryText = String(rec.expiry_date).slice(0, 10)
+        }
+      }
+      return {
+        name,
+        rec,
+        isExpired,
+        isSoon,
+        expiryText,
+      }
+    })
+  }, [fridgeItems, fridgeRecords])
+
+  const expiringCount = useMemo(
+    () => fridgeDisplayList.filter(item => item.isExpired || item.isSoon).length,
+    [fridgeDisplayList]
+  )
+
+  const activeListObj = useMemo(
+    () => (shoppingLists || []).find(l => l.shopping_list_id === activeShoppingListId) || null,
+    [shoppingLists, activeShoppingListId]
+  )
 
   // Gợi ý Autocomplete từ API `/api/v1/ingredients`
   useEffect(() => {
@@ -452,7 +521,12 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
       toast('Nhập tên nguyên liệu nhà bạn đang có sẵn nhé')
       return
     }
-    addFridgeItem(raw)
+    const parsedQty = Number(fridgeQty)
+    addFridgeItem(raw, {
+      quantity: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+      unit: fridgeUnit || 'phần',
+      expiry_date: fridgeExpiry || null,
+    })
     const foundIdx = ingredients.findIndex(item => item[0].toLowerCase().includes(val))
     if (foundIdx !== -1) {
       checkIngredient(foundIdx, true)
@@ -461,6 +535,59 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
       toast(`Đã ghi nhận "${raw}" có sẵn trong tủ lạnh`)
     }
     setFridgeInput('')
+    setFridgeQty('1')
+    setFridgeUnit('phần')
+    setFridgeExpiry('')
+  }
+
+  async function handleCreateList(e) {
+    e.preventDefault()
+    const title = newListName.trim()
+    if (!title) {
+      toast('Nhập tên sổ đi chợ mới')
+      return
+    }
+    setListBusy(true)
+    try {
+      await createShoppingList(title)
+      setNewListName('')
+      setNewListOpen(false)
+      toast(`Đã tạo sổ "${title}"`)
+    } catch (err) {
+      toast(err?.message || 'Không thể tạo sổ đi chợ lúc này')
+    } finally {
+      setListBusy(false)
+    }
+  }
+
+  async function handleRenameList(e) {
+    e.preventDefault()
+    const title = renameListName.trim()
+    if (!title || !activeShoppingListId) return
+    setListBusy(true)
+    try {
+      await renameShoppingList(activeShoppingListId, title)
+      setRenamingList(false)
+      toast(`Đã đổi tên thành "${title}"`)
+    } catch (err) {
+      toast(err?.message || 'Không thể đổi tên sổ')
+    } finally {
+      setListBusy(false)
+    }
+  }
+
+  async function handleDeleteList() {
+    if (!activeShoppingListId) return
+    setListBusy(true)
+    try {
+      await deleteShoppingList(activeShoppingListId)
+      setConfirmDeleteList(false)
+      toast('Đã xóa sổ đi chợ')
+    } catch (err) {
+      toast(err?.message || 'Không thể xóa sổ đi chợ')
+    } finally {
+      setListBusy(false)
+    }
   }
 
   return (
@@ -566,6 +693,171 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
               </button>
             </div>
           </div>
+
+          {/* Thanh quản lý nhiều sổ đi chợ & đồng bộ Tủ lạnh */}
+          <div className="sj-sync-bar">
+            <div className="sj-list-switcher">
+              {isAuthenticated && shoppingLists && shoppingLists.length > 0 ? (
+                <>
+                  <span className="sj-sync-label">Sổ đang mở:</span>
+                  <select
+                    className="sj-list-select"
+                    value={activeShoppingListId || ''}
+                    onChange={e => {
+                      setConfirmDeleteList(false)
+                      setRenamingList(false)
+                      selectShoppingList(Number(e.target.value))
+                    }}
+                    aria-label="Chọn sổ đi chợ"
+                    disabled={listBusy}
+                  >
+                    {shoppingLists.map(list => (
+                      <option key={list.shopping_list_id} value={list.shopping_list_id}>
+                        {list.list_name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="sj-sync-mini-btn"
+                    onClick={() => {
+                      setNewListOpen(v => !v)
+                      setRenamingList(false)
+                      setConfirmDeleteList(false)
+                    }}
+                    disabled={listBusy}
+                  >
+                    <Plus size={13} strokeWidth={2.2} />
+                    <span>Sổ mới</span>
+                  </button>
+                  {activeListObj && (
+                    <button
+                      type="button"
+                      className="sj-sync-mini-btn"
+                      onClick={() => {
+                        setRenameListName(activeListObj.list_name || '')
+                        setRenamingList(v => !v)
+                        setNewListOpen(false)
+                        setConfirmDeleteList(false)
+                      }}
+                      title="Đổi tên sổ"
+                      disabled={listBusy}
+                    >
+                      <Pencil size={12} strokeWidth={2} />
+                      <span>Đổi tên</span>
+                    </button>
+                  )}
+                  {shoppingLists.length > 1 && activeListObj && !confirmDeleteList && (
+                    <button
+                      type="button"
+                      className="sj-sync-mini-btn is-danger"
+                      onClick={() => setConfirmDeleteList(true)}
+                      title="Xóa sổ này"
+                      disabled={listBusy}
+                    >
+                      <Trash2 size={12} strokeWidth={2} />
+                    </button>
+                  )}
+                  {confirmDeleteList && (
+                    <>
+                      <button
+                        type="button"
+                        className="sj-sync-mini-btn is-danger"
+                        onClick={handleDeleteList}
+                        disabled={listBusy}
+                      >
+                        Xóa sổ
+                      </button>
+                      <button
+                        type="button"
+                        className="sj-sync-mini-btn"
+                        onClick={() => setConfirmDeleteList(false)}
+                      >
+                        Hủy
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="sj-sync-label">Sổ đi chợ gia đình</span>
+              )}
+            </div>
+
+            <div className="sj-sync-right">
+              <label className="sj-auto-fridge-toggle">
+                <input
+                  type="checkbox"
+                  checked={autoAddPurchasedToFridge}
+                  onChange={e => setAutoAddPurchasedToFridge(e.target.checked)}
+                />
+                <span>Tự lưu đồ đã mua vào tủ lạnh</span>
+              </label>
+
+              <span
+                className={`sj-sync-pill is-${shoppingSyncStatus || 'local'}`}
+                title={
+                  shoppingSyncStatus === 'synced'
+                    ? 'Danh sách đi chợ đã đồng bộ với tài khoản'
+                    : shoppingSyncStatus === 'syncing'
+                      ? 'Đang lưu thay đổi lên máy chủ'
+                      : 'Đang lưu trên thiết bị'
+                }
+              >
+                {shoppingSyncStatus === 'synced'
+                  ? 'Đã đồng bộ'
+                  : shoppingSyncStatus === 'syncing'
+                    ? 'Đang lưu…'
+                    : 'Lưu cục bộ'}
+              </span>
+            </div>
+          </div>
+
+          {newListOpen && (
+            <form className="sj-newlist-form" onSubmit={handleCreateList}>
+              <input
+                type="text"
+                value={newListName}
+                onChange={e => setNewListName(e.target.value)}
+                placeholder="Tên sổ đi chợ mới (VD: Tiệc cuối tuần, Chợ sáng Thứ 7)..."
+                autoFocus
+              />
+              <button type="submit" className="sj-btn-outline" disabled={listBusy}>
+                Tạo sổ
+              </button>
+              <button
+                type="button"
+                className="sj-btn-ghost"
+                onClick={() => {
+                  setNewListOpen(false)
+                  setNewListName('')
+                }}
+              >
+                Hủy
+              </button>
+            </form>
+          )}
+
+          {renamingList && (
+            <form className="sj-newlist-form" onSubmit={handleRenameList}>
+              <input
+                type="text"
+                value={renameListName}
+                onChange={e => setRenameListName(e.target.value)}
+                placeholder="Nhập tên mới cho sổ đi chợ..."
+                autoFocus
+              />
+              <button type="submit" className="sj-btn-outline" disabled={listBusy}>
+                Lưu tên
+              </button>
+              <button
+                type="button"
+                className="sj-btn-ghost"
+                onClick={() => setRenamingList(false)}
+              >
+                Hủy
+              </button>
+            </form>
+          )}
         </div>
 
         {/* Ngăn Tủ lạnh (Mở khi cần) */}
@@ -574,7 +866,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
             <div className="sj-drawer-head">
               <div>
                 <strong>Tủ lạnh có sẵn</strong>
-                <p>Nhập nguyên liệu sẵn có ở nhà để tự động đánh dấu đã chuẩn bị.</p>
+                <p>Nhập nguyên liệu sẵn có ở nhà (kèm hạn sử dụng nếu có) để tự động đối chiếu khi đi chợ.</p>
               </div>
               <button
                 type="button"
@@ -586,7 +878,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
               </button>
             </div>
 
-            <form className="sj-fridge-form" onSubmit={handleFridgeSubmit}>
+            <form className="sj-fridge-form sj-fridge-form--extended" onSubmit={handleFridgeSubmit}>
               <input
                 type="text"
                 value={fridgeInput}
@@ -594,20 +886,59 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                 placeholder="Ví dụ: tỏi, hành lá, trứng gà..."
                 aria-label="Nguyên liệu có sẵn trong tủ lạnh"
               />
+              <input
+                type="number"
+                min="0.1"
+                step="0.5"
+                className="sj-fridge-qty"
+                value={fridgeQty}
+                onChange={e => setFridgeQty(e.target.value)}
+                placeholder="SL"
+                aria-label="Số lượng"
+              />
+              <select
+                className="sj-fridge-unit"
+                value={fridgeUnit}
+                onChange={e => setFridgeUnit(e.target.value)}
+                aria-label="Đơn vị"
+              >
+                {UNIT_OPTIONS.map(u => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                className="sj-fridge-date"
+                value={fridgeExpiry}
+                onChange={e => setFridgeExpiry(e.target.value)}
+                aria-label="Hạn sử dụng (không bắt buộc)"
+                title="Hạn sử dụng (không bắt buộc)"
+              />
               <button type="submit" className="sj-btn-outline">
                 Đánh dấu có sẵn
               </button>
             </form>
 
-            {fridgeItems.length > 0 && (
+            {fridgeDisplayList.length > 0 && (
               <div className="sj-fridge-chips">
-                {fridgeItems.map(item => (
-                  <span key={item} className="sj-fridge-chip">
-                    <span>{item}</span>
+                {fridgeDisplayList.map(item => (
+                  <span
+                    key={item.name}
+                    className={`sj-fridge-chip${item.isExpired ? ' is-expired' : item.isSoon ? ' is-soon' : ''}`}
+                  >
+                    <span>
+                      {item.name}
+                      {item.rec && item.rec.quantity > 0
+                        ? ` (${item.rec.quantity} ${item.rec.unit})`
+                        : ''}
+                    </span>
+                    {item.expiryText && <em className="sj-fridge-exp">{item.expiryText}</em>}
                     <button
                       type="button"
-                      aria-label={`Bỏ ${item} khỏi tủ lạnh`}
-                      onClick={() => removeFridgeItem(item)}
+                      aria-label={`Bỏ ${item.name} khỏi tủ lạnh`}
+                      onClick={() => removeFridgeItem(item.name)}
                     >
                       <X size={12} />
                     </button>
@@ -1107,10 +1438,14 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                 <div className="sj-side-block">
                   <div className="sj-side-head">
                     <h3>Kiểm tra tủ lạnh</h3>
-                    <span>{fridgeItems.length} sẵn có</span>
+                    <span>
+                      {expiringCount > 0
+                        ? `${fridgeItems.length} món • ${expiringCount} sắp hết hạn`
+                        : `${fridgeItems.length} sẵn có`}
+                    </span>
                   </div>
 
-                  {fridgeItems.length > 0 ? (
+                  {fridgeDisplayList.length > 0 ? (
                     <>
                       <p className="sj-side-note">
                         {fridgeMatches.length > 0
@@ -1118,11 +1453,17 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                           : 'Các nguyên liệu có sẵn sẽ được đối chiếu khi thêm thực đơn.'}
                       </p>
                       <div className="sj-side-chips">
-                        {fridgeItems.slice(0, 6).map(fi => (
-                          <span key={fi} className="sj-side-chip">{fi}</span>
+                        {fridgeDisplayList.slice(0, 6).map(fi => (
+                          <span
+                            key={fi.name}
+                            className={`sj-side-chip${fi.isExpired ? ' is-expired' : fi.isSoon ? ' is-soon' : ''}`}
+                          >
+                            {fi.name}
+                            {fi.expiryText ? ` · ${fi.expiryText}` : ''}
+                          </span>
                         ))}
-                        {fridgeItems.length > 6 && (
-                          <span className="sj-side-chip">+{fridgeItems.length - 6}</span>
+                        {fridgeDisplayList.length > 6 && (
+                          <span className="sj-side-chip">+{fridgeDisplayList.length - 6}</span>
                         )}
                       </div>
                     </>
