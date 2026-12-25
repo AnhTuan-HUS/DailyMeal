@@ -1,15 +1,18 @@
 """
 ETL & Database Seeder Script for DailyMeal
 Populates PostgreSQL database from:
-- data/ingredients/ingredients.csv
+- data/ingredients/ingredients.md
+- data/ingredients/ingredient_prices.md
+- data/ingredients/unit_conversions.md
 - data/recipes/processed/catalog.json and individual recipe JSONs
 
-Can generate standalone SQL seed file (database/seeds/seed_data.sql) or connect to DB.
+Can generate standalone SQL seed file (database/seeds/seed_data.sql)
+and price migration file (database/migrations/006_seed_ingredient_prices.sql).
 """
 
 import os
 import sys
-import csv
+import hashlib
 import json
 import re
 import argparse
@@ -26,11 +29,13 @@ if sys.platform.startswith("win"):
 # Paths
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = BASE_DIR / "data"
-INGREDIENTS_CSV = DATA_DIR / "ingredients" / "ingredients.csv"
-UNIT_CONVERSIONS_CSV = DATA_DIR / "ingredients" / "unit_conversions.csv"
+INGREDIENTS_MD = DATA_DIR / "ingredients" / "ingredients.md"
+INGREDIENT_PRICES_MD = DATA_DIR / "ingredients" / "ingredient_prices.md"
+UNIT_CONVERSIONS_MD = DATA_DIR / "ingredients" / "unit_conversions.md"
 RECIPES_CATALOG = DATA_DIR / "recipes" / "processed" / "catalog.json"
 RECIPES_DIR = DATA_DIR / "recipes" / "processed"
 OUTPUT_SQL = BASE_DIR / "database" / "seeds" / "seed_data.sql"
+PRICE_MIGRATION_SQL = BASE_DIR / "database" / "migrations" / "006_seed_ingredient_prices.sql"
 
 # Dish Types Definition
 DISH_TYPES = [
@@ -81,6 +86,62 @@ def sql_escape(val):
         return "TRUE" if val else "FALSE"
     s = str(val).replace("'", "''")
     return f"'{s}'"
+
+
+def parse_md_table(path: Path):
+    """Đọc bảng Markdown chuẩn (dòng bắt đầu bằng '|') thành (headers, rows)."""
+    lines = [
+        line.strip()
+        for line in path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip().startswith("|")
+    ]
+    if len(lines) < 3:
+        return [], []
+    headers = [c.strip() for c in lines[0].strip("|").split("|")]
+    rows = []
+    for line in lines[2:]:
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) == len(headers):
+            rows.append(dict(zip(headers, cells)))
+    return headers, rows
+
+
+def normalize_price_source(raw_source: str):
+    if not raw_source:
+        return None
+    if "cooponline.vn" in raw_source:
+        return "cooponline.vn"
+    if "Google Search" in raw_source:
+        return "google_search_market_avg"
+    if "thitruongnongsan" in raw_source or "Bộ NN" in raw_source or "Nông sản" in raw_source:
+        return "thitruongnongsan.gov.vn"
+    return raw_source.strip()[:100]
+
+
+def load_ingredient_prices():
+    """Đọc map {code_str: (price_per_100g, price_source, price_updated_at)} từ ingredient_prices.md."""
+    if not INGREDIENT_PRICES_MD.exists():
+        return {}
+    _, rows = parse_md_table(INGREDIENT_PRICES_MD)
+    price_map = {}
+    for row in rows:
+        code = row.get("ID", "").strip()
+        if not code:
+            continue
+        raw_price = row.get("Giá (VNĐ/100g)", "0").strip().replace(".", "").replace(",", "")
+        try:
+            price_val = float(raw_price)
+        except ValueError:
+            price_val = 0.0
+        source = normalize_price_source(row.get("Nguồn", ""))
+        updated_at = row.get("Ngày cập nhật / Search", "").strip().strip("`") or None
+        price_map[code] = (price_val, source, updated_at)
+    return price_map
+
+
+def sha256_password(password: str) -> str:
+    """Băm mật khẩu khớp với backend/app/services/user_service.py."""
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
 def parse_cooking_time(time_str):
     if not time_str:
@@ -159,11 +220,13 @@ ON CONFLICT (role_id, permission_id) DO NOTHING;
 """)
 
     # Default Users: Admin and Test User
+    admin_hash = sha256_password("Admin@123")
+    user_hash = sha256_password("User@123")
     sql_lines.append("-- 4. USERS (Mật khẩu mặc định: 'Admin@123' và 'User@123')")
-    sql_lines.append("""
+    sql_lines.append(f"""
 INSERT INTO users (user_id, email, password_hash, user_name, role_id) VALUES
-(1, 'admin@dailymeal.vn', '$2b$12$eXAMPLeHaShADMIND41lyM34lSECUr1TY99999999999999999999999', 'Admin DailyMeal', 1),
-(2, 'user@dailymeal.vn', '$2b$12$eXAMPLeHaShUSERD41lyM34lSECUr1TY999999999999999999999999', 'Nguyễn Gia Đình', 3)
+(1, 'admin@dailymeal.vn', {sql_escape(admin_hash)}, 'Admin DailyMeal', 1),
+(2, 'user@dailymeal.vn', {sql_escape(user_hash)}, 'Nguyễn Gia Đình', 3)
 ON CONFLICT (user_id) DO NOTHING;
 """)
 
@@ -191,16 +254,14 @@ ON CONFLICT (profile_id) DO NOTHING;
         sql_lines.append(f"INSERT INTO cooking_method (cooking_method_id, method_code, method_name, description) VALUES ({cm_id}, {sql_escape(cm_code)}, {sql_escape(cm_name)}, {sql_escape(cm_desc)}) ON CONFLICT (cooking_method_id) DO NOTHING;")
 
     # 3. NUTRIENTS & INGREDIENTS
-    print("3. Đang đọc và sinh Nutrients & Ingredients từ CSV...")
-    with open(INGREDIENTS_CSV, mode="r", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        ingredient_rows = list(reader)
+    print("3. Đang đọc và sinh Nutrients, Ingredients & Prices từ Markdown...")
+    header, ingredient_rows = parse_md_table(INGREDIENTS_MD)
+    price_map = load_ingredient_prices()
 
-    header = list(ingredient_rows[0].keys())
-    nutrient_columns = header[7:]  # 10 chỉ tiêu dinh dưỡng cốt lõi
+    nutrient_columns = header[7:]  # 86 chỉ số dinh dưỡng
 
     # Nutrients insertion
-    sql_lines.append(f"\n-- 8. NUTRIENT ({len(nutrient_columns)} chỉ số cốt lõi từ Bảng Thành Phần Thực Phẩm Việt Nam)")
+    sql_lines.append(f"\n-- 8. NUTRIENT ({len(nutrient_columns)} chỉ số từ Bảng Thành Phần Thực Phẩm Việt Nam)")
     nutrient_id_map = {}
     for idx, col in enumerate(nutrient_columns, start=1):
         nutrient_id_map[col] = idx
@@ -212,8 +273,8 @@ ON CONFLICT (profile_id) DO NOTHING;
             n_name, n_unit = col, "g"
         sql_lines.append(f"INSERT INTO nutrient (nutrient_id, nutrient_name, unit, description) VALUES ({idx}, {sql_escape(col)}, {sql_escape(n_unit)}, {sql_escape(f'Hàm lượng {n_name} trên 100g')}) ON CONFLICT (nutrient_id) DO NOTHING;")
 
-    # Ingredients insertion
-    sql_lines.append(f"\n-- 9. INGREDIENT ({len(ingredient_rows)} nguyên liệu thực tế)")
+    # Ingredients insertion (kèm đơn giá tham chiếu từ ingredient_prices.md)
+    sql_lines.append(f"\n-- 9. INGREDIENT ({len(ingredient_rows)} nguyên liệu thực tế, {len(price_map)} nguyên liệu có đơn giá)")
     ingredient_code_map = {}
     for r in ingredient_rows:
         code_str = r['code'].strip()
@@ -226,16 +287,22 @@ ON CONFLICT (profile_id) DO NOTHING;
         
         try:
             waste_rate = float(r.get('waste_rate_percent', 0.0) or 0.0)
-        except:
+        except ValueError:
             waste_rate = 0.0
             
         desc = r.get('name_en', '').strip()
+        if desc == "-":
+            desc = None
+
+        price_val, price_source, price_updated_at = price_map.get(code_str, (0.0, None, None))
         
         sql_lines.append(
-            f"INSERT INTO ingredient (ingredient_id, code, ingredient_name, food_group, market_stall, waste_rate_percent, description, image_url) "
-            f"VALUES ({ing_id}, {sql_escape(code_str)}, {sql_escape(name_vi)}, {sql_escape(food_group)}, {sql_escape(stall)}, {waste_rate:.2f}, {sql_escape(desc)}, NULL) "
+            f"INSERT INTO ingredient (ingredient_id, code, ingredient_name, food_group, market_stall, waste_rate_percent, price_per_100g, price_source, price_updated_at, description, image_url) "
+            f"VALUES ({ing_id}, {sql_escape(code_str)}, {sql_escape(name_vi)}, {sql_escape(food_group)}, {sql_escape(stall)}, {waste_rate:.2f}, {price_val:.2f}, {sql_escape(price_source)}, {sql_escape(price_updated_at)}, {sql_escape(desc)}, NULL) "
             f"ON CONFLICT (ingredient_id) DO UPDATE SET "
-            f"ingredient_name = EXCLUDED.ingredient_name, food_group = EXCLUDED.food_group, market_stall = EXCLUDED.market_stall, waste_rate_percent = EXCLUDED.waste_rate_percent;"
+            f"ingredient_name = EXCLUDED.ingredient_name, food_group = EXCLUDED.food_group, market_stall = EXCLUDED.market_stall, "
+            f"waste_rate_percent = EXCLUDED.waste_rate_percent, price_per_100g = EXCLUDED.price_per_100g, "
+            f"price_source = EXCLUDED.price_source, price_updated_at = EXCLUDED.price_updated_at, description = EXCLUDED.description;"
         )
 
     # Ingredient Nutrients insertion
@@ -246,14 +313,14 @@ ON CONFLICT (profile_id) DO NOTHING;
         ing_id = int(r['code'].strip())
         for col in nutrient_columns:
             val_str = r.get(col, '').strip()
-            if not val_str:
+            if not val_str or val_str == "-":
                 continue
             try:
                 val = float(val_str)
                 if val > 0:
                     nut_id = nutrient_id_map[col]
                     batch_in.append(f"({ing_id}, {nut_id}, {val:.4f})")
-            except:
+            except ValueError:
                 continue
 
     # Write in batches of 500 for optimal Postgres insert speed
@@ -263,22 +330,23 @@ ON CONFLICT (profile_id) DO NOTHING;
         sql_lines.append(f"INSERT INTO ingredient_nutrient (ingredient_id, nutrient_id, nutrient_amount) VALUES\n" + ",\n".join(chunk) + "\nON CONFLICT (ingredient_id, nutrient_id) DO UPDATE SET nutrient_amount = EXCLUDED.nutrient_amount;")
 
     # Ingredient Unit Conversions insertion
-    if UNIT_CONVERSIONS_CSV.exists():
+    if UNIT_CONVERSIONS_MD.exists():
         print("4b. Đang sinh dữ liệu quy đổi đơn vị sang gram (INGREDIENT_UNIT_CONVERSION)...")
         sql_lines.append("\n-- 10b. INGREDIENT_UNIT_CONVERSION")
         batch_iuc = []
-        with open(UNIT_CONVERSIONS_CSV, mode="r", encoding="utf-8-sig") as f:
-            for row in csv.DictReader(f):
-                try:
-                    iid = int(row["ingredient_id"])
-                    if iid not in ingredient_code_map.values():
-                        continue
-                    unit_val = row["unit"].strip()
-                    grams_val = float(row["grams_per_unit"])
-                    if unit_val and grams_val > 0:
-                        batch_iuc.append(f"({iid}, {sql_escape(unit_val)}, {grams_val:.2f})")
-                except (KeyError, ValueError):
+        valid_ing_ids = set(ingredient_code_map.values())
+        _, uc_rows = parse_md_table(UNIT_CONVERSIONS_MD)
+        for row in uc_rows:
+            try:
+                iid = int(row["ID"].strip())
+                if iid not in valid_ing_ids:
                     continue
+                unit_val = row["Đơn vị"].strip()
+                grams_val = float(row["Gram / 1 đơn vị"].strip())
+                if unit_val and grams_val > 0:
+                    batch_iuc.append(f"({iid}, {sql_escape(unit_val)}, {grams_val:.2f})")
+            except (KeyError, ValueError):
+                continue
         for i in range(0, len(batch_iuc), chunk_size):
             chunk = batch_iuc[i:i + chunk_size]
             sql_lines.append(
@@ -436,6 +504,7 @@ SELECT setval(pg_get_serial_sequence('cooking_method', 'cooking_method_id'), COA
 SELECT setval(pg_get_serial_sequence('nutrient', 'nutrient_id'), COALESCE(MAX(nutrient_id), 1)) FROM nutrient;
 SELECT setval(pg_get_serial_sequence('ingredient', 'ingredient_id'), COALESCE(MAX(ingredient_id), 1)) FROM ingredient;
 SELECT setval(pg_get_serial_sequence('recipe', 'recipe_id'), COALESCE(MAX(recipe_id), 1)) FROM recipe;
+SELECT setval(pg_get_serial_sequence('recipe_step', 'step_id'), COALESCE(MAX(step_id), 1)) FROM recipe_step;
 """)
 
     sql_lines.append("\nCOMMIT;")
@@ -449,8 +518,34 @@ SELECT setval(pg_get_serial_sequence('recipe', 'recipe_id'), COALESCE(MAX(recipe
     print(f"Kích thước: {OUTPUT_SQL.stat().st_size / (1024*1024):.2f} MB")
     print(f"Số dòng SQL: {len(sql_lines)}")
 
+
+def build_price_migration_sql():
+    """Đồng bộ file database/migrations/006_seed_ingredient_prices.sql từ ingredient_prices.md."""
+    price_map = load_ingredient_prices()
+    lines = [
+        f"-- Cập nhật đơn giá tham chiếu (VNĐ/100g), nguồn giá và ngày thu thập cho {len(price_map)} nguyên liệu",
+        "-- Sinh tự động từ data/ingredients/ingredient_prices.md bằng seed_all_data.py",
+        "BEGIN;",
+        "",
+    ]
+    for code in sorted(price_map.keys(), key=lambda c: int(c)):
+        price_val, source, updated_at = price_map[code]
+        lines.append(
+            f"UPDATE ingredient SET price_per_100g = {price_val:.2f}, "
+            f"price_source = {sql_escape(source)}, price_updated_at = {sql_escape(updated_at)} "
+            f"WHERE code = {sql_escape(code)};"
+        )
+    lines.append("")
+    lines.append("COMMIT;")
+    PRICE_MIGRATION_SQL.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Đã cập nhật file migration giá: {PRICE_MIGRATION_SQL} ({len(price_map)} nguyên liệu)")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="DailyMeal Database Seeder")
     parser.add_argument("--generate-sql", action="store_true", default=True, help="Sinh file SQL seed")
+    parser.add_argument("--update-price-migration", action="store_true", help="Đồng bộ lại 006_seed_ingredient_prices.sql")
     args = parser.parse_args()
     build_seeds_sql()
+    if args.update_price_migration:
+        build_price_migration_sql()
