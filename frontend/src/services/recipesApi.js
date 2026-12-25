@@ -341,4 +341,9 @@ export const recipesApi = {
     const id = assertValidRecipeId(recipeId)
     return http(`/recipes/${id}`, { method: 'DELETE' })
   },
+
+  /** Dựng lại và ghi đè chỉ mục gợi ý công thức trên Redis (`POST /api/v1/recipes/cache/refresh`). */
+  refreshCache() {
+    return http('/recipes/cache/refresh', { method: 'POST' })
+  },
 }
