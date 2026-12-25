@@ -24,7 +24,6 @@ import {
   Sun,
   Sunrise,
   Trash2,
-  Zap,
 } from 'lucide-react'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
@@ -40,6 +39,7 @@ import dishFallback from '@/assets/dish-fallback.svg'
 import NutritionIncompleteModal from '@/components/family/NutritionIncompleteModal'
 import MealCustomizeModal from '@/components/plan/MealCustomizeModal'
 import DishSwapModal from '@/components/plan/DishSwapModal'
+import EmptyMealStateCard from '@/components/plan/EmptyMealStateCard'
 
 const MEAL_SECTIONS = [
   {
@@ -225,81 +225,6 @@ function isIngredientInFridge(name, fridgeItems) {
   })
 }
 
-/** Minh họa SVG bếp gia đình thanh lịch cho trạng thái chưa có thực đơn (đồng bộ bảng màu DailyMeal). */
-function EmptyMealIllustration() {
-  return (
-    <svg
-      className="mp2-empty-illus"
-      viewBox="0 0 240 132"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <ellipse cx="120" cy="78" rx="94" ry="44" fill="#F1F6EE" />
-      <ellipse cx="120" cy="112" rx="76" ry="8" fill="#E3ECE0" />
-
-      <rect x="128" y="20" width="70" height="5" rx="2.5" fill="#B5C4B7" />
-      <circle cx="138" cy="22.5" r="2.2" fill="#5D7463" />
-      <circle cx="163" cy="22.5" r="2.2" fill="#5D7463" />
-      <circle cx="188" cy="22.5" r="2.2" fill="#5D7463" />
-      <rect x="136.8" y="24" width="2.6" height="24" rx="1.3" fill="#B67C4E" />
-      <path d="M132 48 C132 54 144 54 144 48 Z" fill="#C9D5CB" stroke="#4D6354" strokeWidth="1.6" />
-      <rect x="161.8" y="24" width="2.6" height="19" rx="1.3" fill="#B67C4E" />
-      <rect x="157" y="42" width="12" height="14" rx="2.2" fill="#DCE5DD" stroke="#4D6354" strokeWidth="1.6" />
-      <line x1="160.5" y1="45" x2="160.5" y2="53" stroke="#6B7F71" strokeWidth="1.2" />
-      <line x1="165.5" y1="45" x2="165.5" y2="53" stroke="#6B7F71" strokeWidth="1.2" />
-      <rect x="186.8" y="24" width="2.6" height="22" rx="1.3" fill="#B67C4E" />
-      <ellipse cx="188" cy="50" rx="6.5" ry="6.5" fill="#DCE5DD" stroke="#4D6354" strokeWidth="1.6" />
-      <circle cx="186" cy="49" r="1" fill="#4D6354" />
-      <circle cx="190" cy="49" r="1" fill="#4D6354" />
-      <circle cx="188" cy="52" r="1" fill="#4D6354" />
-
-      <g transform="rotate(-14 68 58)">
-        <rect x="64" y="34" width="5" height="32" rx="2.5" fill="#D59A62" stroke="#6D4B2B" strokeWidth="1.5" />
-        <ellipse cx="66.5" cy="34" rx="6.5" ry="9" fill="#E3AF79" stroke="#6D4B2B" strokeWidth="1.5" />
-      </g>
-      <g transform="rotate(6 82 54)">
-        <rect x="79.5" y="36" width="3.5" height="28" rx="1.7" fill="#C48952" stroke="#6D4B2B" strokeWidth="1.4" />
-        <ellipse cx="81.2" cy="31" rx="6.5" ry="9" fill="#F2F6F1" stroke="#4D6354" strokeWidth="1.5" />
-        <path d="M77 28 C79 34 83.5 34 85.5 28" stroke="#4D6354" strokeWidth="1.2" />
-      </g>
-      <g transform="rotate(18 93 60)">
-        <rect x="90" y="38" width="5" height="28" rx="2.2" fill="#D59A62" stroke="#6D4B2B" strokeWidth="1.5" />
-        <rect x="86.5" y="31" width="12" height="12" rx="2.5" fill="#E3AF79" stroke="#6D4B2B" strokeWidth="1.5" />
-      </g>
-      <rect x="68" y="61" width="26" height="34" rx="5" fill="#F5D78E" stroke="#6D5730" strokeWidth="1.7" />
-      <path d="M68 69 H94" stroke="#E0BC68" strokeWidth="2" />
-
-      <path d="M111 66 C109 60 114 56 112 50" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M123 64 C121 57 126 53 124 47" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M135 66 C133 60 138 56 136 50" stroke="#9BB0A0" strokeWidth="1.8" strokeLinecap="round" />
-
-      <path d="M92 84 C92 104 105 112 123 112 C141 112 154 104 154 84 Z" fill="#FFFFFF" stroke="#2D4A38" strokeWidth="1.9" />
-      <ellipse cx="123" cy="84" rx="31" ry="8.5" fill="#F4C97A" stroke="#2D4A38" strokeWidth="1.9" />
-      <circle cx="114" cy="84" r="3" fill="#468B57" />
-      <circle cx="128" cy="82" r="2.6" fill="#D95F36" />
-      <circle cx="134" cy="86" r="2.4" fill="#468B57" />
-      <line x1="130" y1="84" x2="152" y2="69" stroke="#C58145" strokeWidth="4.2" strokeLinecap="round" />
-      <line x1="130" y1="84" x2="152" y2="69" stroke="#6D4B2B" strokeWidth="1.2" strokeLinecap="round" />
-
-      <circle cx="57" cy="96" r="12" fill="#DE5438" stroke="#6A291C" strokeWidth="1.7" />
-      <path d="M53 85 C56 82 60 82 62 85 L57 88 Z" fill="#3B824F" />
-      <circle cx="72" cy="103" r="9" fill="#FBF5E4" stroke="#8C7B5B" strokeWidth="1.6" />
-      <path d="M72 94 C71 99 71 106 72 111" stroke="#D5C6A5" strokeWidth="1.3" />
-
-      <circle cx="171" cy="86" r="8.5" fill="#3F8E54" stroke="#234F30" strokeWidth="1.6" />
-      <circle cx="182" cy="84" r="9" fill="#4CA362" stroke="#234F30" strokeWidth="1.6" />
-      <circle cx="177" cy="93" r="8" fill="#327A45" stroke="#234F30" strokeWidth="1.6" />
-      <path d="M174 98 L180 98 L178 109 L174 109 Z" fill="#8CC48B" stroke="#234F30" strokeWidth="1.5" />
-
-      <path d="M148 109 L186 99 C190 98 192 103 188 106 L151 114 C147 115 145 110 148 109 Z" fill="#EE8336" stroke="#7A3F15" strokeWidth="1.6" />
-      <path d="M188 101 C193 96 196 97 194 102 C198 101 199 105 194 106" stroke="#3B824F" strokeWidth="1.8" strokeLinecap="round" />
-
-      <path d="M90 112 C95 106 102 107 104 112 C99 116 93 116 90 112 Z" fill="#46965A" stroke="#234F30" strokeWidth="1.3" />
-    </svg>
-  )
-}
-
 /** Chấm điểm ứng viên theo đúng các tiêu chí có thật trong CSDL (thời gian nấu + nguyên liệu ưu tiên). */
 function scoreCandidateByRealPrefs(dish, prefs) {
   let score = Math.random() * 5
@@ -366,6 +291,45 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     [members]
   )
   const personCount = Math.max(1, Math.min(20, members?.length || 1))
+
+  useEffect(() => {
+    // Khi người dùng bấm nút từ Trang chủ: gợi ý nhanh, tự lên thực đơn, chỉnh sửa hôm nay hoặc nhảy thẳng tới 1 bữa cụ thể
+    try {
+      const pending = sessionStorage.getItem('dm_plan_open_action')
+      if (!pending) return
+      if (
+        pending === 'suggest-today' ||
+        pending === 'manual-today' ||
+        pending === 'focus-today' ||
+        pending.startsWith('focus-meal:')
+      ) {
+        sessionStorage.removeItem('dm_plan_open_action')
+        setViewMode('day')
+        setWeekOffset(0)
+        setActiveDay(todayIdx)
+        if (pending === 'suggest-today') {
+          setCustomizeModal({ mode: 'day', dayIdx: todayIdx })
+        } else if (pending === 'manual-today') {
+          setPickerTarget({ dayIdx: todayIdx, mealKey: 'breakfast', dishIndex: 0, mode: 'manual', role: null })
+        } else if (pending === 'focus-today' || pending.startsWith('focus-meal:')) {
+          const targetId =
+            pending === 'focus-today'
+              ? 'plan-day-stage'
+              : `plan-meal-${pending.slice('focus-meal:'.length)}`
+          setTimeout(() => {
+            const el = document.getElementById(targetId)
+            if (!el) return
+            const stickyHeader = document.querySelector('.topbar-sticky')
+            const offset = (stickyHeader?.offsetHeight || 136) + 12
+            const targetY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset)
+            window.scrollTo({ top: targetY, behavior: 'smooth' })
+          }, 120)
+        }
+      }
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
+  }, [todayIdx])
 
   useEffect(() => {
     if (!weekMenuOpen) return undefined
@@ -867,13 +831,34 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     } else {
       addDishToWeekMeal(dayIdx, mealKey, dish.id, role, weekKey)
     }
-    const slotLabel = MEAL_SECTIONS.find(m => m.key === mealKey)?.label || 'bữa ăn'
-    toast(
-      mode === 'replace'
-        ? `Đã đổi sang "${stripDishEmoji(dish.name)}" cho ${slotLabel} ${WEEKDAYS[dayIdx]}`
-        : `Đã thêm "${stripDishEmoji(dish.name)}" vào ${slotLabel} ${WEEKDAYS[dayIdx]}`
-    )
     setPickerTarget(null)
+  }
+
+  /** Lưu kết quả Tự lên thực đơn 3 bữa (Sáng · Trưa · Tối) — bữa nào không chọn sẽ tự để trống (`null`). */
+  function handleSaveManualPlan(mealsMap) {
+    if (!pickerTarget || !mealsMap) return
+    const { dayIdx } = pickerTarget
+    MEAL_SECTIONS.forEach(ms => {
+      const pickedList = Array.isArray(mealsMap[ms.key]) ? mealsMap[ms.key] : []
+      if (pickedList.length === 0) {
+        setWeekMeal(dayIdx, ms.key, null, weekKey)
+        return
+      }
+      pickedList.forEach(d => registerDishInCache(d))
+      const entries = pickedList.map((d, idx) => ({
+        id: d.id,
+        role: ms.key === 'breakfast' ? 'breakfast' : idx === 0 ? 'main' : idx === 1 ? 'soup' : 'side',
+      }))
+      setWeekMeal(dayIdx, ms.key, entries, weekKey)
+    })
+    setPickerTarget(null)
+    setTimeout(() => {
+      const el = document.getElementById('plan-day-stage')
+      if (!el) return
+      const stickyHeader = document.querySelector('.topbar-sticky')
+      const offset = (stickyHeader?.offsetHeight || 136) + 12
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset), behavior: 'smooth' })
+    }, 90)
   }
 
   /** Hợp nhất toàn bộ kho món cục bộ để truyền cho hộp thoại Tùy chỉnh đổi món ăn. */
@@ -1113,34 +1098,13 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
             )}
 
             {currentDayStats.dishCount === 0 ? (
-              /* Trạng thái chờ trống kiểu Hình 3 khi chưa có thực đơn cho ngày đang xem */
-              <div className="mp2-empty-hero">
-                <EmptyMealIllustration />
-                <h3 className="mp2-empty-hero-title">
-                  Bạn chưa có thực đơn nào cho {isViewingToday ? 'hôm nay' : WEEKDAYS[activeDay]}
-                </h3>
-                <p className="mp2-empty-hero-desc">
-                  Nhận ngay gợi ý mâm cơm chuẩn Việt, đầy đủ dinh dưỡng chỉ trong vài giây.
-                </p>
-                <div className="mp2-empty-hero-actions">
-                  <button
-                    type="button"
-                    className="mp2-empty-cta-primary"
-                    onClick={() => handleSuggestDay(activeDay)}
-                  >
-                    <Zap size={16} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
-                    <span>Gợi ý nhanh cho {isViewingToday ? 'hôm nay' : WEEKDAYS[activeDay]}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="mp2-empty-cta-secondary"
-                    onClick={() => openPicker(activeDay, 'lunch', { mode: 'add', role: 'main' })}
-                  >
-                    <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Tự lên thực đơn</span>
-                  </button>
-                </div>
-              </div>
+              /* Trạng thái chờ trống thiết kế mới đồng bộ với Trang chủ DailyMeal */
+              <EmptyMealStateCard
+                dayLabel={isViewingToday ? 'hôm nay' : WEEKDAYS[activeDay]}
+                eyebrow={isViewingToday ? 'THỰC ĐƠN HÔM NAY' : `THỰC ĐƠN ${WEEKDAYS[activeDay].toUpperCase()}`}
+                onQuickSuggest={() => handleSuggestDay(activeDay)}
+                onManualPlan={() => openPicker(activeDay, 'breakfast', { mode: 'manual' })}
+              />
             ) : (
               /* 3 KHUNG BỮA ĂN TÁCH BẠCH RÕ RÀNG: BỮA SÁNG (1 món) · BỮA TRƯA (mâm 2–3 món) · BỮA TỐI (mâm 2–3 món) */
               <div className="mp2-meal-sections">
@@ -1160,6 +1124,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                   return (
                     <section
                       key={ms.key}
+                      id={`plan-meal-${ms.key}`}
                       className={`mp2-meal-block mp2-meal-block--${ms.tone}`}
                       aria-label={ms.label}
                     >
@@ -1463,7 +1428,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         </div>
       </section>
 
-      {/* Hộp thoại Tùy chỉnh đổi món / thêm món thiết kế đồng bộ với Modal Tùy chỉnh mâm cơm */}
+      {/* Hộp thoại Tùy chỉnh đổi món / thêm món / tự lên thực đơn 3 bữa */}
       <DishSwapModal
         open={Boolean(pickerTarget)}
         mode={pickerTarget?.mode || 'replace'}
@@ -1479,6 +1444,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         isAuthenticated={isAuthenticated}
         onClose={() => setPickerTarget(null)}
         onSelectDish={handlePickDish}
+        onSaveManualPlan={handleSaveManualPlan}
       />
 
       {/* Modal Tùy chỉnh mâm cơm / thực đơn tuần gợi ý (chỉ giữ tiêu chí có thật trong DB) */}
