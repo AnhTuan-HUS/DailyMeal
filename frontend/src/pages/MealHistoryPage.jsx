@@ -6,20 +6,25 @@
  * (Mâm cơm đã chốt, Món ăn yêu thích nhất), phân trang và 2 thao tác nhanh:
  * "Nấu lại mâm này" & "Xem công thức chi tiết".
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
+  BarChart3,
   Calendar,
   CalendarCheck2,
   ChevronDown,
   Eye,
+  Flame,
   Heart,
   RefreshCw,
   Search,
   UtensilsCrossed,
+  Wallet,
   X,
 } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { reportsApi } from '@/services'
 import { stripDishEmoji } from '@/services/recipesApi'
 
 const PAGE_SIZE = 5
@@ -211,7 +216,8 @@ function findMatchingCatalogDish(name, catalogDishes, fallbackIdx) {
  * @returns {JSX.Element}
  */
 export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
-  const { catalogDishes = [], history = [], setWeekMeal } = useApp()
+  const { catalogDishes = [], history = [], members = [], setWeekMeal } = useApp()
+  const { isAuthenticated } = useAuth()
   const toast = useToast()
 
   const now = useMemo(() => new Date(), [])
@@ -222,43 +228,82 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
 
+  // Báo cáo thống kê dinh dưỡng & chi phí thực tế từ Backend (`GET /api/v1/reports/nutrition`)
+  const [reportDays, setReportDays] = useState(30)
+  const [nutritionReport, setNutritionReport] = useState(null)
+  const [reportLoading, setReportLoading] = useState(false)
+  const personCount = Math.max(1, Math.min(20, members?.length || 1))
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setNutritionReport(null)
+      return undefined
+    }
+    let active = true
+    setReportLoading(true)
+    reportsApi
+      .getNutritionReport({ days: reportDays, person_count: personCount })
+      .then(data => {
+        if (active) setNutritionReport(data)
+      })
+      .catch(() => {
+        if (active) setNutritionReport(null)
+      })
+      .finally(() => {
+        if (active) setReportLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, reportDays, personCount])
+
   // Kết hợp nhật ký đã đánh dấu `cooked` trong AppContext với danh sách mâm cơm hoàn chỉnh từ kho món thực tế
   const mealRecords = useMemo(() => {
     const records = []
     const usedDays = new Set()
 
-    // 1. Ưu tiên đưa các bữa người dùng đã đánh dấu "Đã nấu" từ nhật ký gia đình lên đầu
+    // 1. Ưu tiên đưa các bữa người dùng đã chốt / đánh dấu "Đã nấu" lên đầu
     history
       .filter(entry => entry.status === 'cooked')
       .forEach((entry, idx) => {
-        const daysAgo = Number(entry.daysAgo) || idx + 1
+        const daysAgo = entry.daysAgo !== undefined ? Number(entry.daysAgo) : idx + 1
         usedDays.add(daysAgo)
-        const d = new Date(now)
-        d.setDate(now.getDate() - daysAgo)
-        const mainDish = catalogDishes.find(item => item.id === entry.dishId) || catalogDishes[idx % Math.max(1, catalogDishes.length)]
-        const sideDishA = catalogDishes[(idx + 2) % Math.max(1, catalogDishes.length)]
-        const sideDishB = catalogDishes[(idx + 5) % Math.max(1, catalogDishes.length)]
-        const dishes = [mainDish, sideDishA, sideDishB]
-          .filter(Boolean)
-          .filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i)
-          .map(item => ({
-            id: item.id,
+        const d = entry.cookedAt ? new Date(entry.cookedAt) : new Date(now)
+        if (!entry.cookedAt) d.setDate(now.getDate() - daysAgo)
+
+        let dishes = []
+        if (Array.isArray(entry.dishes) && entry.dishes.length > 0) {
+          dishes = entry.dishes.map(item => ({
+            id: item.id ?? null,
             name: stripDishEmoji(item.name),
-            kcal: Number(item.kcal) || 390,
+            kcal: Number(item.kcal) || 380,
           }))
+        } else {
+          const mainDish = catalogDishes.find(item => item.id === entry.dishId) || catalogDishes[idx % Math.max(1, catalogDishes.length)]
+          const sideDishA = catalogDishes[(idx + 2) % Math.max(1, catalogDishes.length)]
+          const sideDishB = catalogDishes[(idx + 5) % Math.max(1, catalogDishes.length)]
+          dishes = [mainDish, sideDishA, sideDishB]
+            .filter(Boolean)
+            .filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i)
+            .map(item => ({
+              id: item.id,
+              name: stripDishEmoji(item.name),
+              kcal: Number(item.kcal) || 390,
+            }))
+        }
 
         if (dishes.length === 0) return
-        const totalKcal = dishes.reduce((sum, item) => sum + item.kcal, 0)
+        const totalKcal = Number(entry.totalKcal) || dishes.reduce((sum, item) => sum + item.kcal, 0)
         const isWeekend = d.getDay() === 0 || d.getDay() === 6
         records.push({
-          id: `cooked-${daysAgo}-${entry.dishId}`,
+          id: entry.id || `cooked-${daysAgo}-${entry.dishId}-${idx}`,
           dateObj: d,
           dateLabel: formatVietnameseDate(d),
           monthKey: getMonthKey(d),
           daysAgo,
-          mealKey: isWeekend ? 'lunch' : 'dinner',
-          cookedTime: isWeekend ? '12:15' : '18:45',
-          tag: isWeekend ? 'Cuối tuần' : 'Thành công',
+          mealKey: entry.mealKey || (isWeekend ? 'lunch' : 'dinner'),
+          cookedTime: entry.cookedTime || (isWeekend ? '12:15' : '18:45'),
+          tag: entry.tag || (isWeekend ? 'Cuối tuần' : 'Thành công'),
           tagTone: isWeekend ? 'weekend' : 'success',
           totalKcal,
           dishes,
@@ -473,8 +518,14 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
             <CalendarCheck2 size={15} strokeWidth={2} aria-hidden="true" />
             <span>Mâm cơm đã chốt</span>
           </div>
-          <strong className="mh-kpi-value">{kpiStats.totalMeals} mâm cơm</strong>
-          <span className="mh-kpi-sub">{kpiStats.periodNote}</span>
+          <strong className="mh-kpi-value">
+            {nutritionReport?.total_meals > 0 ? nutritionReport.total_meals : kpiStats.totalMeals} mâm cơm
+          </strong>
+          <span className="mh-kpi-sub">
+            {nutritionReport?.total_meals > 0
+              ? `Ghi nhận thực tế trong ${reportDays} ngày qua (${nutritionReport.total_recipes} lượt món)`
+              : kpiStats.periodNote}
+          </span>
         </article>
 
         <article className="mh-kpi-card">
@@ -486,6 +537,96 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
           <span className="mh-kpi-sub">Được cả nhà lặp lại nhiều nhất</span>
         </article>
       </div>
+
+      {/* Khối báo cáo dinh dưỡng & chi phí thực tế từ Backend (`GET /api/v1/reports/nutrition`) */}
+      {isAuthenticated && (nutritionReport || reportLoading) && (
+        <section className="mh-report-card" aria-label="Thống kê dinh dưỡng và chi phí từ lịch sử">
+          <div className="mh-report-head">
+            <div className="mh-report-title-wrap">
+              <BarChart3 size={17} strokeWidth={2} aria-hidden="true" />
+              <div>
+                <h2>Thống kê dinh dưỡng &amp; chi phí thực tế</h2>
+                <p>
+                  Tổng hợp từ lịch sử bữa ăn trên hệ thống cho {personCount} khẩu phần
+                </p>
+              </div>
+            </div>
+            <div className="mh-report-range" role="group" aria-label="Khoảng thời gian thống kê">
+              {[7, 30, 90].map(d => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`mh-range-pill${reportDays === d ? ' is-active' : ''}`}
+                  onClick={() => setReportDays(d)}
+                >
+                  {d} ngày
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {reportLoading ? (
+            <p className="mh-report-empty">Đang tổng hợp báo cáo dinh dưỡng từ máy chủ…</p>
+          ) : nutritionReport && nutritionReport.total_meals > 0 ? (
+            <div className="mh-report-body">
+              <div className="mh-report-metrics">
+                <div className="mh-metric-item">
+                  <span>
+                    <Wallet size={13} strokeWidth={2} aria-hidden="true" /> Chi phí TB / ngày
+                  </span>
+                  <strong>
+                    {Math.round(nutritionReport.average_daily_cost || 0).toLocaleString('vi-VN')}đ
+                  </strong>
+                  <small>
+                    Tổng {Math.round(nutritionReport.total_estimated_cost || 0).toLocaleString('vi-VN')}đ
+                  </small>
+                </div>
+                <div className="mh-metric-item">
+                  <span>
+                    <Flame size={13} strokeWidth={2} aria-hidden="true" /> Năng lượng TB / ngày
+                  </span>
+                  <strong>
+                    {Math.round(nutritionReport.average_daily_nutrition?.calories || 0).toLocaleString('vi-VN')} kcal
+                  </strong>
+                  <small>
+                    Đạm {Math.round(nutritionReport.average_daily_nutrition?.protein || 0)}g · Carb{' '}
+                    {Math.round(nutritionReport.average_daily_nutrition?.carbs || 0)}g · Béo{' '}
+                    {Math.round(nutritionReport.average_daily_nutrition?.fat || 0)}g
+                  </small>
+                </div>
+              </div>
+
+              {Array.isArray(nutritionReport.protein_distribution) &&
+                nutritionReport.protein_distribution.length > 0 && (
+                  <div className="mh-protein-dist">
+                    <span className="mh-protein-heading">Phân bổ nhóm đạm chính</span>
+                    <div className="mh-protein-bars">
+                      {nutritionReport.protein_distribution.slice(0, 5).map(item => (
+                        <div key={item.protein_group} className="mh-protein-row">
+                          <span className="mh-protein-name">{item.protein_group}</span>
+                          <div className="mh-protein-track">
+                            <div
+                              className="mh-protein-fill"
+                              style={{ width: `${Math.min(100, Math.round(item.percentage || 0))}%` }}
+                            />
+                          </div>
+                          <span className="mh-protein-pct">
+                            {Math.round(item.percentage || 0)}% ({item.dish_count})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </div>
+          ) : (
+            <p className="mh-report-empty">
+              Chưa có bữa ăn nào được chốt trên hệ thống trong {reportDays} ngày gần đây. Hãy bấm{' '}
+              <strong>Chốt mâm cơm</strong> ở trang Lên thực đơn để bắt đầu ghi nhận dinh dưỡng thực tế.
+            </p>
+          )}
+        </section>
+      )}
 
       {/* Danh sách các mâm cơm đã nấu (không có đánh giá sao) */}
       {pageItems.length === 0 ? (

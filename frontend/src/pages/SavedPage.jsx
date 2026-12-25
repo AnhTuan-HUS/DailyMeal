@@ -22,6 +22,7 @@ import { useToast } from '@/context/ToastContext'
 import { getFoodFallbackPhoto, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import { getWeekDates } from '@/utils/date'
+import { getPrimarySlotDishId } from '@/utils/mealPlan'
 
 const FILTER_TABS = [
   { id: 'all', label: 'Tất cả' },
@@ -470,7 +471,7 @@ export default function SavedPage({ onShowRecipe, onNavigate }) {
               <span className="mrc-modal-label">Chọn bữa ăn ({WEEKDAYS[selectedDayIdx]})</span>
               <div className="mrc-meal-pills">
                 {MEAL_SLOTS.map(slot => {
-                  const currentId = weekPlan?.[selectedDayIdx]?.[slot.key]
+                  const currentId = getPrimarySlotDishId(weekPlan?.[selectedDayIdx]?.[slot.key])
                   const existingDish = currentId ? dishById.get(currentId) : null
                   return (
                     <button

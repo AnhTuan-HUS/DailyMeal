@@ -98,6 +98,10 @@ export function AuthProvider({ children }) {
     const u = await authApi.register(data)
     setUser(u)
     setAuthModalState(null)
+    // Thông báo cho AppContext làm trống kế hoạch thực đơn cũ khi vừa đăng ký tài khoản mới
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('dm:new-account-registered'))
+    }
     if (getAuthModeFromLocation()) {
       window.history.replaceState({}, '', '/')
     }

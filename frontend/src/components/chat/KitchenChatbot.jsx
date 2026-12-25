@@ -6,12 +6,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, ImagePlus, RotateCcw, Send, Sprout, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { chatApi, isValidChatSessionId } from '@/services'
 import { recipesApi, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { getSlotDishIds } from '@/utils/mealPlan'
 import MascotAvatar from './MascotAvatar'
 
 const CHAT_HISTORY_KEY = 'dm_kitchen_chat_history_v1'
+const CHAT_SESSION_KEY = 'dm_kitchen_chat_session_id_v1'
 const WELCOME_DISMISSED_KEY = 'dm_kitchen_chat_welcome_dismissed_v1'
 const CHAT_POS_KEY = 'dm_kitchen_chat_pos_v2'
 const MASCOT_SIZE = 76
@@ -123,7 +127,17 @@ function loadWelcomeDismissed() {
   }
 }
 
+function loadSavedSessionId() {
+  try {
+    const raw = localStorage.getItem(CHAT_SESSION_KEY)
+    return isValidChatSessionId(raw) ? raw : ''
+  } catch {
+    return ''
+  }
+}
+
 export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNavigate }) {
+  const { isAuthenticated } = useAuth()
   const {
     catalogDishes,
     dishCache,
@@ -140,6 +154,8 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   const [open, setOpen] = useState(false)
   const [welcomeDismissed, setWelcomeDismissed] = useState(loadWelcomeDismissed)
   const [messages, setMessages] = useState(loadSavedMessages)
+  const [chatSessionId, setChatSessionId] = useState(loadSavedSessionId)
+  const [aiOnline, setAiOnline] = useState(false)
   const [draft, setDraft] = useState('')
   const [attachedImage, setAttachedImage] = useState(null)
   const [dragOverFile, setDragOverFile] = useState(false)
@@ -159,8 +175,63 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   const fileInputRef = useRef(null)
   const promptsRef = useRef(null)
   const msgSeqRef = useRef(1)
+  const abortStreamRef = useRef(null)
+  const sessionLoadedRef = useRef(false)
   const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, origX: 0, origY: 0 })
   const hasDraggedRef = useRef(false)
+
+  const familyProfileIds = useMemo(
+    () =>
+      (members || [])
+        .map(m => Number(m?.profileId ?? m?.profile_id))
+        .filter(id => Number.isInteger(id) && id > 0),
+    [members]
+  )
+
+  useEffect(() => {
+    try {
+      if (chatSessionId) localStorage.setItem(CHAT_SESSION_KEY, chatSessionId)
+      else localStorage.removeItem(CHAT_SESSION_KEY)
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [chatSessionId])
+
+  // Tải lại lịch sử phiên hội thoại từ Redis (`GET /api/v1/chat/sessions/{session_id}`) khi đã đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated || !chatSessionId || sessionLoadedRef.current) return undefined
+    let active = true
+    sessionLoadedRef.current = true
+    chatApi
+      .getSessionHistory(chatSessionId)
+      .then(data => {
+        if (!active) return
+        const serverMsgs = Array.isArray(data?.messages) ? data.messages : []
+        if (serverMsgs.length > 0) {
+          const mapped = serverMsgs.map((m, idx) => ({
+            id: `srv-${chatSessionId}-${idx}`,
+            sender: m.role === 'user' ? 'user' : 'bot',
+            text: String(m.content || ''),
+            dishes: [],
+            action: null,
+          }))
+          setMessages([...getInitialWelcome(), ...mapped])
+          setAiOnline(true)
+        }
+      })
+      .catch(() => {
+        // Phiên cũ trên Redis hết hạn hoặc chưa tạo — giữ lịch sử hiện có
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, chatSessionId])
+
+  useEffect(() => {
+    return () => {
+      abortStreamRef.current?.abort()
+    }
+  }, [])
 
   const syncPromptScroll = useCallback(() => {
     const el = promptsRef.current
@@ -243,8 +314,32 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     }
   }
 
+  /** Xóa phiên chat trên Redis (`DELETE /api/v1/chat/sessions/{session_id}`) và khởi tạo lại cuộc trò chuyện mới. */
   function handleResetChat() {
+    abortStreamRef.current?.abort()
+    const oldSession = chatSessionId
+    setChatSessionId('')
+    sessionLoadedRef.current = false
     setMessages(getInitialWelcome())
+    setThinking(false)
+    if (isAuthenticated && oldSession) {
+      chatApi.deleteSession(oldSession).catch(() => {})
+    }
+  }
+
+  /** Quét nhanh nội dung phản hồi AI để gắn tối đa 3 thẻ món có thật trong kho công thức giúp người dùng bấm mở ngay. */
+  function extractMentionedDishes(replyText) {
+    const lowerReply = String(replyText || '').toLowerCase()
+    if (!lowerReply || catalogDishes.length === 0) return []
+    const matched = []
+    for (const d of catalogDishes) {
+      if (matched.length >= 3) break
+      const clean = stripDishEmoji(d.name).toLowerCase()
+      if (clean.length >= 4 && lowerReply.includes(clean)) {
+        matched.push(formatDishCard(d))
+      }
+    }
+    return matched
   }
 
   function formatDishCard(d) {
@@ -267,7 +362,10 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       const todayIdx = dow === 0 ? 6 : dow - 1
       const todayPlan = Array.isArray(weekPlan) ? weekPlan[todayIdx] : null
       const plannedDishes = todayPlan
-        ? ['breakfast', 'lunch', 'dinner'].map(slot => findDishById(todayPlan[slot])).filter(Boolean)
+        ? ['breakfast', 'lunch', 'dinner']
+            .flatMap(slot => getSlotDishIds(todayPlan[slot]))
+            .map(id => findDishById(id))
+            .filter(Boolean)
         : []
 
       if (plannedDishes.length > 0) {
@@ -507,16 +605,115 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
     try {
       const activePool = safeCatalog.length > 0 ? safeCatalog : catalogDishes
-      let reply
       if (pendingImg && !clean) {
-        reply = {
-          text: 'Mình đã nhận được hình ảnh của bạn! Hiện Trợ lý Bếp chưa kết nối AI nhận diện ảnh tự động — bạn gõ giúp mình tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để mình gợi ý công thức chuẩn nhé.',
-          dishes: activePool.slice(0, 2).map(formatDishCard),
-          action: { page: 'recipes', label: 'Tìm trong kho công thức' },
-        }
-      } else {
-        reply = await buildAssistantReply(clean)
+        const botSeq = msgSeqRef.current++
+        setMessages(prev => [
+          ...prev,
+          {
+            id: `b-${sessionSeed}-${botSeq}`,
+            sender: 'bot',
+            text: 'Mình đã nhận được hình ảnh của bạn! Bạn gõ thêm tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để Trợ lý AI gợi ý công thức chuẩn nhé.',
+            dishes: activePool.slice(0, 2).map(formatDishCard),
+            action: { page: 'recipes', label: 'Tìm trong kho công thức' },
+          },
+        ])
+        return
       }
+
+      // Ưu tiên gọi API Chatbot AI thực tế (SSE stream `/api/v1/chat/messages/stream` -> fallback `/api/v1/chat/messages`) khi đã đăng nhập
+      if (isAuthenticated) {
+        const botSeq = msgSeqRef.current++
+        const botId = `b-${sessionSeed}-${botSeq}`
+        setMessages(prev => [
+          ...prev,
+          { id: botId, sender: 'bot', text: '', dishes: [], action: null, streaming: true },
+        ])
+
+        const controller = new AbortController()
+        abortStreamRef.current = controller
+        let gotAnyStreamDelta = false
+
+        try {
+          const result = await chatApi.streamMessage({
+            message: clean,
+            session_id: chatSessionId || undefined,
+            profile_ids: familyProfileIds,
+            signal: controller.signal,
+            onMeta: meta => {
+              if (meta?.session_id) setChatSessionId(meta.session_id)
+            },
+            onDelta: (_chunk, accumulated) => {
+              gotAnyStreamDelta = true
+              setAiOnline(true)
+              setMessages(prev =>
+                prev.map(m => (m.id === botId ? { ...m, text: accumulated } : m))
+              )
+            },
+          })
+
+          if (result?.session_id) setChatSessionId(result.session_id)
+          const finalReply = result?.reply || ''
+          if (finalReply) {
+            setAiOnline(true)
+            const mentionedDishes = extractMentionedDishes(finalReply)
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === botId
+                  ? { ...m, text: finalReply, dishes: mentionedDishes, streaming: false }
+                  : m
+              )
+            )
+            return
+          }
+        } catch (streamErr) {
+          if (streamErr?.name === 'AbortError') return
+          // Nếu chưa nhận được stream nào, thử gọi endpoint JSON đồng bộ `/api/v1/chat/messages`
+          if (!gotAnyStreamDelta) {
+            try {
+              const syncRes = await chatApi.sendMessage({
+                message: clean,
+                session_id: chatSessionId || undefined,
+                profile_ids: familyProfileIds,
+              })
+              if (syncRes?.session_id) setChatSessionId(syncRes.session_id)
+              if (syncRes?.reply) {
+                setAiOnline(true)
+                const mentionedDishes = extractMentionedDishes(syncRes.reply)
+                setMessages(prev =>
+                  prev.map(m =>
+                    m.id === botId
+                      ? { ...m, text: syncRes.reply, dishes: mentionedDishes, streaming: false }
+                      : m
+                  )
+                )
+                return
+              }
+            } catch {
+              // Dịch vụ LLM/Redis chưa cấu hình key hoặc tạm gián đoạn -> dùng trợ lý tra cứu CSDL dự phòng
+            }
+          }
+        }
+
+        // Fallback mềm sang trợ lý tra cứu công thức cục bộ + PostgreSQL nếu AI backend chưa sẵn sàng
+        const fallbackReply = await buildAssistantReply(clean)
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === botId
+              ? {
+                  ...m,
+                  text: fallbackReply.text,
+                  dishes: fallbackReply.dishes || [],
+                  action: fallbackReply.action || null,
+                  streaming: false,
+                }
+              : m
+          )
+        )
+        return
+      }
+
+      // Chế độ khách chưa đăng nhập: dùng trợ lý tra cứu công thức trực tiếp
+      const reply = await buildAssistantReply(clean)
       const botSeq = msgSeqRef.current++
       setMessages(prev => [
         ...prev,
@@ -529,6 +726,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
         },
       ])
     } finally {
+      abortStreamRef.current = null
       setThinking(false)
     }
   }
@@ -668,7 +866,13 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
               </div>
               <div className="dmc-header-copy">
                 <strong>Trợ lý Bếp DailyMeal</strong>
-                <span>Sẵn sàng gợi ý thực đơn &amp; công thức</span>
+                <span>
+                  {isAuthenticated
+                    ? aiOnline
+                      ? 'Trợ lý AI trực tuyến · đồng bộ hồ sơ gia đình'
+                      : 'Sẵn sàng gợi ý AI & tra cứu kho công thức'
+                    : 'Sẵn sàng gợi ý thực đơn & công thức'}
+                </span>
               </div>
             </div>
 

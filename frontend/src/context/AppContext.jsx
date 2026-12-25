@@ -1,15 +1,21 @@
 /**
  * @file context/AppContext.jsx
  * @description Kho quản lý trạng thái nghiệp vụ trung tâm (Global Application State) của DailyMeal:
- * đồng bộ trực tiếp kho Công thức món ăn từ Backend API (`/api/v1/recipes`), Bộ sưu tập món đã lưu (`saved`),
- * Thực đơn 7 ngày (`weekPlan`), Danh sách đi chợ (`ingredients`, `checked`), Hồ sơ gia đình và Trung tâm thông báo.
+ * đồng bộ trực tiếp với Backend FastAPI gồm Công thức (`/api/v1/recipes`), Món yêu thích (`/api/v1/favorites`),
+ * Thực phẩm tủ lạnh (`/api/v1/available-ingredients`), Sổ đi chợ (`/api/v1/shopping-lists`),
+ * Hồ sơ ăn uống gia đình (`/api/v1/eating-profiles`), Thực đơn 7 ngày và Trung tâm thông báo.
  */
-import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
-import { initialIngredients, familyMembers, initialMealProfile, initialHistory, dishes as fallbackDishes } from '@/data/dishes'
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { initialIngredients, initialMealProfile, initialHistory, dishes as fallbackDishes } from '@/data/dishes'
 import {
   recipesApi,
   eatingProfilesApi,
   ingredientsApi,
+  favoritesApi,
+  availableIngredientsApi,
+  shoppingListsApi,
+  parseQtyString,
+  formatQtyDisplay,
   RESTRICTION_TYPES,
   SEX_VALUES,
   ACTIVITY_LEVEL_VALUES,
@@ -22,6 +28,7 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import { getWeekKey } from '@/utils/date'
+import { getSlotDishIds, normalizeMealSlot } from '@/utils/mealPlan'
 
 const AppContext = createContext(null)
 
@@ -33,6 +40,8 @@ const WEEK_PLANS_BY_KEY_STORAGE = 'dm_week_plans_by_key_v1'
 const FRIDGE_STORAGE_KEY = 'dm_fridge_items_v1'
 const GROCERY_ITEMS_STORAGE_KEY = 'dm_grocery_items_v1'
 const GROCERY_CHECKED_STORAGE_KEY = 'dm_grocery_checked_v1'
+const ACTIVE_SHOPPING_LIST_KEY = 'dm_active_shopping_list_id_v1'
+const AUTO_ADD_FRIDGE_KEY = 'dm_auto_add_to_fridge_v1'
 const FAMILY_MEMBERS_STORAGE_KEY = 'dm_family_members_v1'
 const FAMILY_PROFILE_STORAGE_KEY = 'dm_family_meal_profile_v1'
 const FAMILY_HISTORY_STORAGE_KEY = 'dm_family_history_v1'
@@ -86,17 +95,23 @@ function normalizeMemberRecord(raw, index = 0) {
 
   const spiceNum = Number(raw?.spiceLevel ?? raw?.spice_level)
   const resolvedProfileId = raw?.profileId ?? raw?.profile_id ?? null
+  const rawHeight = raw?.heightCm !== undefined && raw?.heightCm !== null && raw?.heightCm !== '' ? Number(raw.heightCm) : null
+  const rawWeight = raw?.weightKg !== undefined && raw?.weightKg !== null && raw?.weightKg !== '' ? Number(raw.weightKg) : null
 
   return {
     id: raw?.id ?? resolvedProfileId ?? (Date.now() + index),
     profileId: resolvedProfileId,
     profile_id: resolvedProfileId,
     role: raw?.role || 'khac',
+    relationLabel: typeof raw?.relationLabel === 'string' ? raw.relationLabel.trim() : '',
     name: String(raw?.name || raw?.profile_name || 'Thành viên').trim() || 'Thành viên',
     birth_year: birthYear,
     age: computedAge,
     sex,
     activity_level: activityLevel,
+    heightCm: Number.isFinite(rawHeight) && rawHeight > 0 ? Math.round(rawHeight) : null,
+    weightKg: Number.isFinite(rawWeight) && rawWeight > 0 ? Math.round(rawWeight * 10) / 10 : null,
+    goal: typeof raw?.goal === 'string' ? raw.goal.trim() : '',
     isChild,
     isElderly,
     is_child: isChild,
@@ -117,14 +132,15 @@ function loadInitialMembers() {
     const raw = localStorage.getItem(FAMILY_MEMBERS_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed.map((m, idx) => normalizeMemberRecord(m, idx))
       }
     }
   } catch {
     // Bỏ qua lỗi JSON
   }
-  return familyMembers.map((m, idx) => normalizeMemberRecord(m, idx))
+  // Khi chưa thiết lập gì, danh sách thành viên bắt đầu trống (0 thành viên)
+  return []
 }
 
 function loadInitialMealProfile() {
@@ -194,6 +210,7 @@ function mapEatingProfileToMember(profile, localMatches = []) {
     id: existing?.id ?? profile.profile_id,
     profileId: profile.profile_id,
     role: existing?.role || profile.role || (profile.is_child ? 'con-trai' : profile.is_elderly ? 'ong' : 'khac'),
+    relationLabel: existing?.relationLabel || '',
     name: profile.profile_name,
     birth_year: Number.isInteger(profile.birth_year) ? profile.birth_year : (existing?.birth_year ?? null),
     age: typeof profile.age === 'number' && Number.isFinite(profile.age) ? profile.age : (existing?.age ?? null),
@@ -201,6 +218,9 @@ function mapEatingProfileToMember(profile, localMatches = []) {
     activity_level: ACTIVITY_LEVEL_VALUES.includes(profile.activity_level)
       ? profile.activity_level
       : (existing?.activity_level ?? DEFAULT_ACTIVITY_LEVEL),
+    heightCm: existing?.heightCm ?? null,
+    weightKg: existing?.weightKg ?? null,
+    goal: existing?.goal || '',
     isChild: Boolean(profile.is_child),
     isElderly: Boolean(profile.is_elderly),
     spiceLevel: profile.spice_level ?? 2,
@@ -474,7 +494,8 @@ function loadInitialWeekPlanIds() {
   } catch {
     // Bỏ qua lỗi JSON
   }
-  return buildWeekPlanIds(fallbackDishes)
+  // Tài khoản mới / chưa lên kế hoạch sẽ bắt đầu với thực đơn trống để hiển thị trạng thái chờ gợi ý
+  return createEmptyWeekPlan()
 }
 
 export function AppProvider({ children }) {
@@ -500,6 +521,28 @@ export function AppProvider({ children }) {
   const [weekPlan, setWeekPlan] = useState(loadInitialWeekPlanIds)
   const [weekPlansByKey, setWeekPlansByKey] = useState(loadInitialWeekPlansByKey)
   const [fridgeItems, setFridgeItems] = useState(loadInitialFridgeItems)
+  const [fridgeRecords, setFridgeRecords] = useState([])
+  const [fridgeSyncStatus, setFridgeSyncStatus] = useState(() => (isAuthenticated ? 'syncing' : 'local'))
+  const [favoritesSyncStatus, setFavoritesSyncStatus] = useState(() => (isAuthenticated ? 'syncing' : 'local'))
+  const [shoppingLists, setShoppingLists] = useState([])
+  const [activeShoppingListId, setActiveShoppingListId] = useState(() => {
+    try {
+      const raw = Number(localStorage.getItem(ACTIVE_SHOPPING_LIST_KEY))
+      return Number.isInteger(raw) && raw > 0 ? raw : null
+    } catch {
+      return null
+    }
+  })
+  const [activeShoppingList, setActiveShoppingList] = useState(null)
+  const [shoppingSyncStatus, setShoppingSyncStatus] = useState(() => (isAuthenticated ? 'syncing' : 'local'))
+  const [autoAddPurchasedToFridge, setAutoAddPurchasedToFridge] = useState(() => {
+    try {
+      const raw = localStorage.getItem(AUTO_ADD_FRIDGE_KEY)
+      return raw === null ? true : raw === '1'
+    } catch {
+      return true
+    }
+  })
   const [ingredients, setIngredients] = useState(loadInitialGroceryItems)
   const [checked, setChecked] = useState(loadInitialGroceryChecked)
   const [members, setMembers] = useState(loadInitialMembers)
@@ -509,6 +552,102 @@ export function AppProvider({ children }) {
   const [familyMeta, setFamilyMeta] = useState(loadInitialFamilyMeta)
   const [familySyncStatus, setFamilySyncStatus] = useState(() => (isAuthenticated ? 'syncing' : 'local'))
   const [notifications, setNotifications] = useState(loadInitialNotifications)
+
+  // Ref lưu đệm ID nguyên liệu & trạng thái hiện hành để đồng bộ bất đồng bộ không bị lệch closure
+  const ingredientIdCacheRef = useRef(new Map())
+  const activeShoppingListIdRef = useRef(activeShoppingListId)
+  const ingredientsRef = useRef(ingredients)
+  const checkedRef = useRef(checked)
+  const fridgeRecordsRef = useRef(fridgeRecords)
+  const expiryNotifiedRef = useRef(false)
+
+  useEffect(() => {
+    activeShoppingListIdRef.current = activeShoppingListId
+    try {
+      if (activeShoppingListId) localStorage.setItem(ACTIVE_SHOPPING_LIST_KEY, String(activeShoppingListId))
+      else localStorage.removeItem(ACTIVE_SHOPPING_LIST_KEY)
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [activeShoppingListId])
+
+  useEffect(() => {
+    ingredientsRef.current = ingredients
+  }, [ingredients])
+
+  useEffect(() => {
+    checkedRef.current = checked
+  }, [checked])
+
+  useEffect(() => {
+    fridgeRecordsRef.current = fridgeRecords
+  }, [fridgeRecords])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTO_ADD_FRIDGE_KEY, autoAddPurchasedToFridge ? '1' : '0')
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }, [autoAddPurchasedToFridge])
+
+  // Khi người dùng mới đăng ký tài khoản, xóa kế hoạch mẫu & danh sách thành viên cũ để bắt đầu trống hoàn toàn
+  useEffect(() => {
+    function handleNewAccountRegistered() {
+      setWeekPlan(createEmptyWeekPlan())
+      setWeekPlansByKey({})
+      setMembers([])
+      try {
+        localStorage.removeItem(WEEK_PLAN_STORAGE_KEY)
+        localStorage.removeItem(WEEK_PLANS_BY_KEY_STORAGE)
+        localStorage.removeItem(FAMILY_MEMBERS_STORAGE_KEY)
+      } catch {
+        // Bỏ qua lỗi bộ nhớ
+      }
+    }
+    window.addEventListener('dm:new-account-registered', handleNewAccountRegistered)
+    return () => window.removeEventListener('dm:new-account-registered', handleNewAccountRegistered)
+  }, [])
+
+  /**
+   * Tra cứu `ingredient_id` thật trong bảng `ingredient` theo tên nguyên liệu (kèm cache nội bộ).
+   * Dùng chung khi thêm vào Tủ lạnh (`/api/v1/available-ingredients`) và Đi chợ (`/api/v1/shopping-lists`).
+   */
+  const resolveIngredientId = useCallback(async (rawName, knownId = null) => {
+    const numKnown = Number(knownId)
+    if (Number.isInteger(numKnown) && numKnown > 0) return numKnown
+
+    const clean = String(rawName || '').trim()
+    if (!clean) return null
+    const key = clean.toLowerCase()
+    if (ingredientIdCacheRef.current.has(key)) {
+      return ingredientIdCacheRef.current.get(key)
+    }
+
+    // Ưu tiên tìm trong tủ lạnh đã đồng bộ trước khi gọi API
+    const fromFridge = fridgeRecordsRef.current.find(
+      r => String(r?.ingredient_name || '').trim().toLowerCase() === key && r?.ingredient_id
+    )
+    if (fromFridge?.ingredient_id) {
+      ingredientIdCacheRef.current.set(key, Number(fromFridge.ingredient_id))
+      return Number(fromFridge.ingredient_id)
+    }
+
+    try {
+      const { items } = await ingredientsApi.list({ q: clean, limit: 8 })
+      if (!Array.isArray(items) || items.length === 0) return null
+      const exact = items.find(it => String(it?.ingredient_name || '').trim().toLowerCase() === key)
+      const picked = exact || items[0]
+      const resolved = Number(picked?.ingredient_id)
+      if (Number.isInteger(resolved) && resolved > 0) {
+        ingredientIdCacheRef.current.set(key, resolved)
+        return resolved
+      }
+    } catch {
+      // Bỏ qua lỗi mạng khi tra cứu ID nguyên liệu
+    }
+    return null
+  }, [])
 
   const applyCatalogResult = useCallback(({ items, meta }) => {
     if (!Array.isArray(items) || items.length === 0) return
@@ -522,15 +661,11 @@ export function AppProvider({ children }) {
       return next
     })
     setWeekPlan(prev => {
-      const idSet = new Set(items.map(d => d.id))
-      const allValid =
-        Array.isArray(prev) &&
-        prev.length === 7 &&
-        prev.every(day =>
-          day &&
-          MEAL_KEYS.every(k => day[k] == null || idSet.has(day[k]))
-        )
-      return allValid ? prev : buildWeekPlanIds(items)
+      if (!Array.isArray(prev) || prev.length !== 7) return createEmptyWeekPlan()
+      return prev.map(day => {
+        if (!day) return { breakfast: null, lunch: null, dinner: null }
+        return day
+      })
     })
   }, [])
 
@@ -568,12 +703,21 @@ export function AppProvider({ children }) {
     }
   }, [applyCatalogResult])
 
-  // Tự động tải chi tiết từ `GET /api/v1/recipes/{id}` cho các món đã lưu chưa có trong bộ nhớ đệm
+  // Tự động tải chi tiết từ `GET /api/v1/recipes/{id}` cho các món đã lưu hoặc nằm trong thực đơn tuần chưa có trong bộ nhớ đệm
   useEffect(() => {
-    const missingIds = Array.from(saved).filter(id => !dishCache[id])
+    const neededIds = new Set(saved)
+    if (Array.isArray(weekPlan)) {
+      weekPlan.forEach(day => {
+        if (!day) return
+        MEAL_KEYS.forEach(k => {
+          getSlotDishIds(day[k]).forEach(id => neededIds.add(id))
+        })
+      })
+    }
+    const missingIds = Array.from(neededIds).filter(id => !dishCache[id])
     if (missingIds.length === 0) return
     let active = true
-    Promise.allSettled(missingIds.map(id => recipesApi.get(id))).then(results => {
+    Promise.allSettled(missingIds.slice(0, 30).map(id => recipesApi.get(id))).then(results => {
       if (!active) return
       const fetched = results
         .filter(r => r.status === 'fulfilled' && r.value?.id)
@@ -591,7 +735,7 @@ export function AppProvider({ children }) {
     return () => {
       active = false
     }
-  }, [saved, dishCache])
+  }, [saved, weekPlan, dishCache])
 
   useEffect(() => {
     try {
@@ -697,9 +841,7 @@ export function AppProvider({ children }) {
       .list()
       .then(profiles => {
         if (!active) return
-        if (profiles.length > 0) {
-          setMembers(prev => profiles.map(p => mapEatingProfileToMember(p, prev)))
-        }
+        setMembers(prev => profiles.map(p => mapEatingProfileToMember(p, prev)))
         setFamilySyncStatus('synced')
       })
       .catch(() => {
@@ -711,7 +853,268 @@ export function AppProvider({ children }) {
     }
   }, [isAuthenticated])
 
+  /** Nạp lại danh sách món ăn yêu thích từ Backend `/api/v1/favorites`. */
+  const reloadFavorites = useCallback(async () => {
+    if (!isAuthenticated) {
+      setFavoritesSyncStatus('local')
+      return
+    }
+    setFavoritesSyncStatus('syncing')
+    try {
+      const { items } = await favoritesApi.list({ page: 1, limit: 100 })
+      const nextSaved = new Set()
+      const nextTs = {}
+      const cached = {}
+      items.forEach(item => {
+        nextSaved.add(item.recipe_id)
+        nextTs[item.recipe_id] = item.savedAt
+        if (item.recipe?.id) cached[item.recipe.id] = item.recipe
+      })
+      setSaved(nextSaved)
+      setSavedTimestamps(nextTs)
+      if (Object.keys(cached).length > 0) {
+        setDishCache(prev => ({ ...prev, ...cached }))
+      }
+      setFavoritesSyncStatus('synced')
+    } catch {
+      setFavoritesSyncStatus('local')
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setFavoritesSyncStatus('local')
+      return
+    }
+    reloadFavorites()
+  }, [isAuthenticated, reloadFavorites])
+
+  /** Nạp lại danh sách thực phẩm sẵn có trong tủ lạnh từ Backend `/api/v1/available-ingredients`. */
+  const reloadFridge = useCallback(async () => {
+    if (!isAuthenticated) {
+      setFridgeSyncStatus('local')
+      return []
+    }
+    setFridgeSyncStatus('syncing')
+    try {
+      const records = await availableIngredientsApi.list()
+      setFridgeRecords(records)
+      setFridgeItems(records.map(r => r.ingredient_name).filter(Boolean))
+      records.forEach(r => {
+        if (r.ingredient_name && r.ingredient_id) {
+          ingredientIdCacheRef.current.set(r.ingredient_name.toLowerCase(), r.ingredient_id)
+        }
+      })
+      setFridgeSyncStatus('synced')
+
+      // Tạo thông báo nhắc hạn sử dụng 1 lần trong phiên nếu có thực phẩm sắp hết hạn / đã quá hạn
+      if (!expiryNotifiedRef.current) {
+        const urgent = records.filter(
+          r => r.is_expired || (r.days_until_expiry !== null && r.days_until_expiry <= 2)
+        )
+        if (urgent.length > 0) {
+          expiryNotifiedRef.current = true
+          const preview = urgent
+            .slice(0, 3)
+            .map(r => r.ingredient_name)
+            .join(', ')
+          setNotifications(prev => [
+            {
+              id: Date.now() + 7,
+              category: 'fridge',
+              title: `Tủ lạnh có ${urgent.length} thực phẩm cần dùng sớm`,
+              message: `${preview}${urgent.length > 3 ? ` và ${urgent.length - 3} loại khác` : ''} sắp hoặc đã đến hạn sử dụng.`,
+              time: 'Vừa đồng bộ',
+              read: false,
+              targetPage: 'shopping',
+              actionLabel: 'Mở tủ lạnh',
+            },
+            ...prev.filter(n => n.id !== 103),
+          ])
+        }
+      }
+      return records
+    } catch {
+      setFridgeSyncStatus('local')
+      return []
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setFridgeSyncStatus('local')
+      return
+    }
+    reloadFridge()
+  }, [isAuthenticated, reloadFridge])
+
+  /** Đồng bộ dữ liệu chi tiết một `ShoppingListDetailOut` từ Backend vào trạng thái `ingredients` & `checked`. */
+  const hydrateShoppingDetail = useCallback(detail => {
+    if (!detail) return
+    setActiveShoppingList(detail)
+    setActiveShoppingListId(detail.shopping_list_id)
+    const serverItems = Array.isArray(detail.items) ? detail.items : []
+    const nextTuples = []
+    const nextChecked = new Set()
+    serverItems.forEach((it, idx) => {
+      const name = String(it.ingredient_name || '').trim()
+      if (!name) return
+      const qtyStr = formatQtyDisplay(it.quantity, it.unit)
+      const stall = it.market_stall || 'Khác'
+      nextTuples.push([name, qtyStr, stall, Number(it.ingredient_id)])
+      if (it.is_purchased) nextChecked.add(idx)
+      if (it.ingredient_id) {
+        ingredientIdCacheRef.current.set(name.toLowerCase(), Number(it.ingredient_id))
+      }
+    })
+    setIngredients(nextTuples)
+    setChecked(nextChecked)
+  }, [])
+
+  /** Nạp lại danh sách các đợt đi chợ từ Backend `/api/v1/shopping-lists` và chi tiết đợt đang chọn. */
+  const reloadShoppingLists = useCallback(
+    async (preferredListId = null) => {
+      if (!isAuthenticated) {
+        setShoppingSyncStatus('local')
+        return null
+      }
+      setShoppingSyncStatus('syncing')
+      try {
+        const { items: lists } = await shoppingListsApi.list({ page: 1, limit: 30 })
+        setShoppingLists(lists)
+        if (lists.length === 0) {
+          setActiveShoppingList(null)
+          setActiveShoppingListId(null)
+          setIngredients([])
+          setChecked(new Set())
+          setShoppingSyncStatus('synced')
+          return null
+        }
+        const targetId =
+          (preferredListId && lists.some(l => l.shopping_list_id === preferredListId) && preferredListId) ||
+          (activeShoppingListIdRef.current &&
+            lists.some(l => l.shopping_list_id === activeShoppingListIdRef.current) &&
+            activeShoppingListIdRef.current) ||
+          lists[0].shopping_list_id
+
+        const detail = await shoppingListsApi.get(targetId)
+        hydrateShoppingDetail(detail)
+        setShoppingSyncStatus('synced')
+        return detail
+      } catch {
+        setShoppingSyncStatus('local')
+        return null
+      }
+    },
+    [isAuthenticated, hydrateShoppingDetail]
+  )
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setShoppingSyncStatus('local')
+      return
+    }
+    reloadShoppingLists()
+  }, [isAuthenticated, reloadShoppingLists])
+
+  /** Đảm bảo người dùng đã có ít nhất một danh sách đi chợ đang hoạt động trên Backend trước khi thêm mặt hàng. */
+  const ensureActiveShoppingListId = useCallback(async () => {
+    if (!isAuthenticated) return null
+    if (activeShoppingListIdRef.current) return activeShoppingListIdRef.current
+    try {
+      const { items: lists } = await shoppingListsApi.list({ page: 1, limit: 10 })
+      if (lists.length > 0) {
+        const firstId = lists[0].shopping_list_id
+        setShoppingLists(lists)
+        setActiveShoppingListId(firstId)
+        activeShoppingListIdRef.current = firstId
+        return firstId
+      }
+      const created = await shoppingListsApi.create({ list_name: 'Sổ đi chợ gia đình' })
+      if (created?.shopping_list_id) {
+        setShoppingLists([created])
+        setActiveShoppingListId(created.shopping_list_id)
+        activeShoppingListIdRef.current = created.shopping_list_id
+        return created.shopping_list_id
+      }
+    } catch {
+      setShoppingSyncStatus('local')
+    }
+    return null
+  }, [isAuthenticated])
+
+  const selectShoppingList = useCallback(
+    async listId => {
+      if (!isAuthenticated || !listId) return null
+      setShoppingSyncStatus('syncing')
+      try {
+        const detail = await shoppingListsApi.get(listId)
+        hydrateShoppingDetail(detail)
+        setShoppingSyncStatus('synced')
+        return detail
+      } catch (err) {
+        setShoppingSyncStatus('local')
+        throw err
+      }
+    },
+    [isAuthenticated, hydrateShoppingDetail]
+  )
+
+  const createShoppingList = useCallback(
+    async listName => {
+      if (!isAuthenticated) return null
+      setShoppingSyncStatus('syncing')
+      try {
+        const created = await shoppingListsApi.create({ list_name: listName || 'Sổ đi chợ mới' })
+        await reloadShoppingLists(created?.shopping_list_id)
+        return created
+      } catch (err) {
+        setShoppingSyncStatus('local')
+        throw err
+      }
+    },
+    [isAuthenticated, reloadShoppingLists]
+  )
+
+  const renameShoppingList = useCallback(
+    async (listId, listName) => {
+      if (!isAuthenticated || !listId) return null
+      setShoppingSyncStatus('syncing')
+      try {
+        const updated = await shoppingListsApi.update(listId, { list_name: listName })
+        await reloadShoppingLists(listId)
+        return updated
+      } catch (err) {
+        setShoppingSyncStatus('local')
+        throw err
+      }
+    },
+    [isAuthenticated, reloadShoppingLists]
+  )
+
+  const deleteShoppingList = useCallback(
+    async listId => {
+      if (!isAuthenticated || !listId) return
+      setShoppingSyncStatus('syncing')
+      try {
+        await shoppingListsApi.remove(listId)
+        if (activeShoppingListIdRef.current === listId) {
+          activeShoppingListIdRef.current = null
+          setActiveShoppingListId(null)
+        }
+        await reloadShoppingLists()
+      } catch (err) {
+        setShoppingSyncStatus('local')
+        throw err
+      }
+    },
+    [isAuthenticated, reloadShoppingLists]
+  )
+
   const effectiveFamilySyncStatus = isAuthenticated ? familySyncStatus : 'local'
+  const effectiveFridgeSyncStatus = isAuthenticated ? fridgeSyncStatus : 'local'
+  const effectiveShoppingSyncStatus = isAuthenticated ? shoppingSyncStatus : 'local'
+  const effectiveFavoritesSyncStatus = isAuthenticated ? favoritesSyncStatus : 'local'
 
   // Danh sách hồ sơ cũ còn thiếu năm sinh hoặc giới tính (dùng cho badge và modal nhắc cập nhật Issue #56)
   const incompleteMembers = useMemo(
@@ -762,7 +1165,7 @@ export function AppProvider({ children }) {
   }, [])
 
   /**
-   * Lưu hoặc bỏ lưu một công thức yêu thích, đồng thời lưu đối tượng món vào bộ đệm `dishCache`.
+   * Lưu hoặc bỏ lưu một công thức yêu thích (đồng bộ trực tiếp `POST/DELETE /api/v1/favorites/{id}` khi đã đăng nhập).
    */
   const toggleSave = useCallback((id, dishObj) => {
     const numId = Number(id)
@@ -795,7 +1198,26 @@ export function AppProvider({ children }) {
         })
       }
     }
-  }, [saved, dishCache, catalogDishes, pushNotification])
+
+    if (isAuthenticated) {
+      const req = isRemoving ? favoritesApi.remove(numId) : favoritesApi.add(numId)
+      req
+        .then(res => {
+          setFavoritesSyncStatus('synced')
+          if (!isRemoving && res?.recipe?.id) {
+            setDishCache(prev => ({ ...prev, [res.recipe.id]: res.recipe }))
+          }
+        })
+        .catch(err => {
+          // 409 (đã lưu sẵn) hoặc 404 (đã xóa trước đó) vẫn khớp trạng thái hiện tại
+          if (err?.status === 409 || err?.status === 404) {
+            setFavoritesSyncStatus('synced')
+          } else {
+            setFavoritesSyncStatus('local')
+          }
+        })
+    }
+  }, [saved, dishCache, catalogDishes, pushNotification, isAuthenticated])
 
   /** Danh sách đầy đủ các đối tượng món ăn đã lưu của người dùng kèm thứ tự thời gian lưu. */
   const savedDishes = useMemo(() => {
@@ -838,24 +1260,27 @@ export function AppProvider({ children }) {
     [currentWeekKey]
   )
 
-  /** Đổi ngẫu nhiên 1 bữa trong kế hoạch thực đơn tuần (tránh lặp trong tuần và tránh dị ứng gia đình). */
+  /** Đổi ngẫu nhiên 1 món trong bữa (hỗ trợ cả bữa 1 món lẫn đổi đích danh 1 vị trí trong mâm nhiều món). */
   const swapWeekMeal = useCallback(
-    (dayIdx, mealKey, weekKey = currentWeekKey) => {
+    (dayIdx, mealKey, weekKey = currentWeekKey, dishIndex = 0) => {
       mutateWeekByKey(weekKey, prev => {
         const next = prev.map(d => ({ ...d }))
-        const currentId = next[dayIdx]?.[mealKey]
+        const currentEntries = normalizeMealSlot(next[dayIdx]?.[mealKey], mealKey)
+        const currentId = currentEntries[dishIndex]?.id ?? currentEntries[0]?.id ?? null
         const usedInWeek = new Set()
         next.forEach(day => {
           MEAL_KEYS.forEach(k => {
-            if (day?.[k]) usedInWeek.add(day[k])
+            getSlotDishIds(day?.[k]).forEach(id => usedInWeek.add(id))
           })
         })
-        const dayFamilies = new Set(
-          MEAL_KEYS.filter(k => k !== mealKey)
-            .map(k => catalogDishes.find(d => d.id === next[dayIdx]?.[k]))
-            .filter(Boolean)
-            .map(dishFamilyKey)
-        )
+        const dayFamilies = new Set()
+        MEAL_KEYS.forEach(k => {
+          getSlotDishIds(next[dayIdx]?.[k]).forEach(id => {
+            if (id === currentId) return
+            const found = dishCache[id] || catalogDishes.find(d => d.id === id)
+            if (found) dayFamilies.add(dishFamilyKey(found))
+          })
+        })
 
         const others = catalogDishes.filter(d => d.id !== currentId)
         const safeOthers = others.filter(d => getDishAllergyMatches(d, members).length === 0)
@@ -874,22 +1299,38 @@ export function AppProvider({ children }) {
                 : others
 
         if (pool.length > 0) {
-          next[dayIdx][mealKey] = pool[Math.floor(Math.random() * pool.length)].id
+          const pickedId = pool[Math.floor(Math.random() * pool.length)].id
+          if (currentEntries.length > 1) {
+            next[dayIdx][mealKey] = currentEntries.map((entry, idx) =>
+              idx === dishIndex ? { ...entry, id: pickedId } : entry
+            )
+          } else {
+            next[dayIdx][mealKey] = pickedId
+          }
         }
         return next
       })
     },
-    [catalogDishes, currentWeekKey, members, mutateWeekByKey]
+    [catalogDishes, dishCache, currentWeekKey, members, mutateWeekByKey]
   )
 
-  /** Đặt đích danh một món ăn vào bữa đã chọn trong kế hoạch tuần. */
+  /** Đặt trọn bộ 1 món hoặc nhiều món (`Array<{ id, role }>`) vào một bữa ăn cụ thể trong kế hoạch tuần. */
   const setWeekMeal = useCallback(
-    (dayIdx, mealKey, dishId, weekKey = currentWeekKey) => {
-      if (!dishId) return
+    (dayIdx, mealKey, dishOrItems, weekKey = currentWeekKey) => {
+      if (dishOrItems === undefined) return
       mutateWeekByKey(weekKey, prev => {
         const next = prev.map(d => ({ ...d }))
-        if (next[dayIdx]) {
-          next[dayIdx][mealKey] = dishId
+        if (!next[dayIdx]) return next
+        if (dishOrItems === null) {
+          next[dayIdx][mealKey] = null
+        } else if (Array.isArray(dishOrItems)) {
+          const cleanList = normalizeMealSlot(dishOrItems, mealKey)
+          next[dayIdx][mealKey] = cleanList.length > 0 ? cleanList : null
+        } else {
+          const numId = Number(dishOrItems)
+          if (Number.isFinite(numId) && numId > 0) {
+            next[dayIdx][mealKey] = numId
+          }
         }
         return next
       })
@@ -897,14 +1338,62 @@ export function AppProvider({ children }) {
     [currentWeekKey, mutateWeekByKey]
   )
 
-  /** Xóa món khỏi 1 bữa ăn (đặt về trạng thái trống `null`). */
-  const removeWeekMeal = useCallback(
-    (dayIdx, mealKey, weekKey = currentWeekKey) => {
+  /** Thêm một món vào bữa ăn (hỗ trợ nhiều món cho cả Bữa sáng, Bữa trưa và Bữa tối). */
+  const addDishToWeekMeal = useCallback(
+    (dayIdx, mealKey, dishId, role = null, weekKey = currentWeekKey) => {
+      const numId = Number(dishId)
+      if (!Number.isFinite(numId) || numId <= 0) return
       mutateWeekByKey(weekKey, prev => {
         const next = prev.map(d => ({ ...d }))
-        if (next[dayIdx]) {
-          next[dayIdx][mealKey] = null
+        if (!next[dayIdx]) return next
+        const existing = normalizeMealSlot(next[dayIdx][mealKey], mealKey)
+        if (existing.some(e => e.id === numId)) return next
+        const inferredRole =
+          mealKey === 'breakfast'
+            ? 'breakfast'
+            : role || (existing.length === 0 ? 'main' : existing.length === 1 ? 'soup' : 'side')
+        next[dayIdx][mealKey] = [...existing, { id: numId, role: inferredRole }]
+        return next
+      })
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Thay thế một món cụ thể theo chỉ số `dishIndex` trong bữa ăn nhiều món. */
+  const replaceDishInWeekMeal = useCallback(
+    (dayIdx, mealKey, dishIndex, newDishId, weekKey = currentWeekKey) => {
+      const numId = Number(newDishId)
+      if (!Number.isFinite(numId) || numId <= 0) return
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        if (!next[dayIdx]) return next
+        const existing = normalizeMealSlot(next[dayIdx][mealKey], mealKey)
+        if (existing.length === 0) {
+          next[dayIdx][mealKey] = [{ id: numId, role: mealKey === 'breakfast' ? 'breakfast' : 'main' }]
+          return next
         }
+        next[dayIdx][mealKey] = existing.map((entry, idx) =>
+          idx === dishIndex ? { ...entry, id: numId } : entry
+        )
+        return next
+      })
+    },
+    [currentWeekKey, mutateWeekByKey]
+  )
+
+  /** Xóa toàn bộ bữa ăn (nếu `dishIndex` bỏ trống) hoặc xóa riêng 1 món theo `dishIndex` trong mâm. */
+  const removeWeekMeal = useCallback(
+    (dayIdx, mealKey, weekKey = currentWeekKey, dishIndex = null) => {
+      mutateWeekByKey(weekKey, prev => {
+        const next = prev.map(d => ({ ...d }))
+        if (!next[dayIdx]) return next
+        if (dishIndex === null || dishIndex === undefined) {
+          next[dayIdx][mealKey] = null
+          return next
+        }
+        const existing = normalizeMealSlot(next[dayIdx][mealKey], mealKey)
+        const remaining = existing.filter((_, idx) => idx !== dishIndex)
+        next[dayIdx][mealKey] = remaining.length > 0 ? remaining : null
         return next
       })
     },
@@ -980,56 +1469,220 @@ export function AppProvider({ children }) {
     [catalogDishes, currentWeekKey, members, mutateWeekByKey]
   )
 
-  const toggleFridgeItem = useCallback(rawName => {
-    const clean = String(rawName || '').trim()
-    if (!clean) return false
-    const key = clean.toLowerCase()
-    let added = false
-    setFridgeItems(prev => {
-      const exists = prev.some(item => item.toLowerCase() === key)
-      if (exists) {
-        return prev.filter(item => item.toLowerCase() !== key)
+  /** Thêm hoặc cập nhật một thực phẩm trong tủ lạnh (đồng bộ `POST/PUT /api/v1/available-ingredients`). */
+  const addFridgeItem = useCallback(
+    (rawName, options = {}) => {
+      const clean = String(rawName || '').trim()
+      if (!clean) return
+      const key = clean.toLowerCase()
+      setFridgeItems(prev => (prev.some(item => item.toLowerCase() === key) ? prev : [...prev, clean]))
+
+      if (isAuthenticated) {
+        setFridgeSyncStatus('syncing')
+        resolveIngredientId(clean, options.ingredient_id)
+          .then(async ingId => {
+            if (!ingId) {
+              setFridgeSyncStatus('local')
+              return
+            }
+            const qty = options.quantity !== undefined ? Number(options.quantity) : 1
+            const unit = String(options.unit || 'phần').trim() || 'phần'
+            const existing = fridgeRecordsRef.current.find(r => r.ingredient_id === ingId)
+            const savedRecord = existing
+              ? await availableIngredientsApi.update(ingId, {
+                  quantity: qty,
+                  unit,
+                  ...('expiry_date' in options ? { expiry_date: options.expiry_date } : {}),
+                })
+              : await availableIngredientsApi.create({
+                  ingredient_id: ingId,
+                  quantity: qty,
+                  unit,
+                  expiry_date: options.expiry_date ?? null,
+                })
+            if (savedRecord) {
+              setFridgeRecords(prev => {
+                const exists = prev.some(r => r.ingredient_id === savedRecord.ingredient_id)
+                return exists
+                  ? prev.map(r => (r.ingredient_id === savedRecord.ingredient_id ? savedRecord : r))
+                  : [savedRecord, ...prev]
+              })
+              setFridgeItems(prev => {
+                const nameKey = savedRecord.ingredient_name.toLowerCase()
+                const filtered = prev.filter(x => x.toLowerCase() !== key && x.toLowerCase() !== nameKey)
+                return [savedRecord.ingredient_name, ...filtered]
+              })
+            }
+            setFridgeSyncStatus('synced')
+          })
+          .catch(() => {
+            setFridgeSyncStatus('local')
+          })
       }
-      added = true
-      return [...prev, clean]
-    })
-    return added
-  }, [])
+    },
+    [isAuthenticated, resolveIngredientId]
+  )
 
-  const addFridgeItem = useCallback(rawName => {
-    const clean = String(rawName || '').trim()
-    if (!clean) return
-    const key = clean.toLowerCase()
-    setFridgeItems(prev => (prev.some(item => item.toLowerCase() === key) ? prev : [...prev, clean]))
-  }, [])
+  /** Cập nhật số lượng, đơn vị hoặc hạn sử dụng thực phẩm trong tủ lạnh (`PUT /api/v1/available-ingredients/{id}`). */
+  const updateFridgeItem = useCallback(
+    async (ingredientId, patch = {}) => {
+      const id = Number(ingredientId)
+      if (!Number.isInteger(id) || id <= 0) return null
+      if (!isAuthenticated) return null
+      setFridgeSyncStatus('syncing')
+      try {
+        const updated = await availableIngredientsApi.update(id, patch)
+        if (updated) {
+          setFridgeRecords(prev => prev.map(r => (r.ingredient_id === id ? updated : r)))
+        }
+        setFridgeSyncStatus('synced')
+        return updated
+      } catch (err) {
+        setFridgeSyncStatus('local')
+        throw err
+      }
+    },
+    [isAuthenticated]
+  )
 
-  const removeFridgeItem = useCallback(rawName => {
-    const key = String(rawName || '').trim().toLowerCase()
-    setFridgeItems(prev => prev.filter(item => item.toLowerCase() !== key))
-  }, [])
+  /** Xóa thực phẩm khỏi tủ lạnh theo tên hoặc `ingredient_id` (`DELETE /api/v1/available-ingredients/{id}`). */
+  const removeFridgeItem = useCallback(
+    rawNameOrId => {
+      const asNum = Number(rawNameOrId)
+      const byId = Number.isInteger(asNum) && asNum > 0
+      const targetRecord = byId
+        ? fridgeRecordsRef.current.find(r => r.ingredient_id === asNum)
+        : fridgeRecordsRef.current.find(
+            r => String(r.ingredient_name || '').trim().toLowerCase() === String(rawNameOrId || '').trim().toLowerCase()
+          )
 
-  const checkIngredient = useCallback((idx, val) => {
-    setChecked(prev => {
-      const next = new Set(prev)
-      if (val) next.add(idx)
-      else next.delete(idx)
-      return next
-    })
-  }, [])
+      const key = String(targetRecord?.ingredient_name || rawNameOrId || '').trim().toLowerCase()
+      setFridgeItems(prev => prev.filter(item => item.toLowerCase() !== key))
+      if (targetRecord?.ingredient_id) {
+        setFridgeRecords(prev => prev.filter(r => r.ingredient_id !== targetRecord.ingredient_id))
+      }
 
-  const addIngredient = useCallback((name, qty = '1 phần', marketStall) => {
-    setIngredients(prev => [...prev, marketStall ? [name, qty, marketStall] : [name, qty]])
-    pushNotification({
-      category: 'shopping',
-      title: 'Đã thêm nguyên liệu vào giỏ đi chợ',
-      message: `Đã bổ sung "${name}" (${qty}) vào danh sách cần mua.`,
-      targetPage: 'shopping',
-      actionLabel: 'Xem giỏ đi chợ',
-    })
-  }, [pushNotification])
+      if (isAuthenticated && (targetRecord?.ingredient_id || byId)) {
+        const delId = targetRecord?.ingredient_id || asNum
+        availableIngredientsApi
+          .remove(delId)
+          .then(() => setFridgeSyncStatus('synced'))
+          .catch(() => setFridgeSyncStatus('local'))
+      }
+    },
+    [isAuthenticated]
+  )
+
+  /** Bật/tắt nhanh trạng thái có sẵn trong tủ lạnh (đồng bộ trực tiếp với `/api/v1/available-ingredients`). */
+  const toggleFridgeItem = useCallback(
+    (rawName, options = {}) => {
+      const clean = String(rawName || '').trim()
+      if (!clean) return false
+      const key = clean.toLowerCase()
+      const exists = fridgeItems.some(item => item.toLowerCase() === key)
+      if (exists) {
+        removeFridgeItem(clean)
+        return false
+      }
+      addFridgeItem(clean, options)
+      return true
+    },
+    [fridgeItems, addFridgeItem, removeFridgeItem]
+  )
 
   /**
-   * Thêm hàng loạt nguyên liệu của món ăn / thực đơn vào giỏ Đi chợ (tự động lọc trùng & loại trừ đồ sẵn trong tủ lạnh).
+   * Đánh dấu đã mua / chưa mua một nguyên liệu trong giỏ đi chợ.
+   * Khi đã đăng nhập: gọi `PATCH /api/v1/shopping-lists/{id}/items/{ingredient_id}/purchase`
+   * và tự động làm mới Tủ lạnh nếu bật `autoAddToFridge`.
+   */
+  const checkIngredient = useCallback(
+    (idx, val, options = {}) => {
+      const isPurchased = Boolean(val)
+      setChecked(prev => {
+        const next = new Set(prev)
+        if (isPurchased) next.add(idx)
+        else next.delete(idx)
+        return next
+      })
+
+      if (isAuthenticated) {
+        const targetTuple = ingredientsRef.current[idx]
+        const ingId = Number(targetTuple?.[3])
+        const listId = activeShoppingListIdRef.current
+        const autoAdd =
+          options.autoAddToFridge !== undefined ? Boolean(options.autoAddToFridge) : autoAddPurchasedToFridge
+        if (listId && Number.isInteger(ingId) && ingId > 0) {
+          shoppingListsApi
+            .setPurchaseStatus(listId, ingId, {
+              is_purchased: isPurchased,
+              auto_add_to_fridge: isPurchased && autoAdd,
+            })
+            .then(() => {
+              setShoppingSyncStatus('synced')
+              if (isPurchased && autoAdd) {
+                reloadFridge()
+              }
+            })
+            .catch(() => setShoppingSyncStatus('local'))
+        }
+      }
+    },
+    [isAuthenticated, autoAddPurchasedToFridge, reloadFridge]
+  )
+
+  /** Thêm một nguyên liệu cần mua vào sổ đi chợ (đồng bộ `POST /api/v1/shopping-lists/{id}/items`). */
+  const addIngredient = useCallback(
+    (name, qty = '1 phần', marketStall, ingredientId = null) => {
+      const cleanName = String(name || '').trim()
+      if (!cleanName) return
+      const tuple = ingredientId
+        ? [cleanName, qty, marketStall || 'Khác', Number(ingredientId)]
+        : marketStall
+          ? [cleanName, qty, marketStall]
+          : [cleanName, qty]
+      setIngredients(prev => [...prev, tuple])
+      pushNotification({
+        category: 'shopping',
+        title: 'Đã thêm nguyên liệu vào giỏ đi chợ',
+        message: `Đã bổ sung "${cleanName}" (${qty}) vào danh sách cần mua.`,
+        targetPage: 'shopping',
+        actionLabel: 'Xem giỏ đi chợ',
+      })
+
+      if (isAuthenticated) {
+        setShoppingSyncStatus('syncing')
+        Promise.all([ensureActiveShoppingListId(), resolveIngredientId(cleanName, ingredientId)])
+          .then(async ([listId, resolvedIngId]) => {
+            if (!listId || !resolvedIngId) {
+              setShoppingSyncStatus('local')
+              return
+            }
+            const { quantity, unit } = parseQtyString(qty)
+            try {
+              await shoppingListsApi.addItem(listId, {
+                ingredient_id: resolvedIngId,
+                quantity,
+                unit,
+              })
+            } catch (err) {
+              // Nếu mặt hàng đã có trong danh sách (409), tự động cập nhật số lượng mới
+              if (err?.status === 409) {
+                await shoppingListsApi.updateItem(listId, resolvedIngId, { quantity, unit })
+              } else {
+                throw err
+              }
+            }
+            await reloadShoppingLists(listId)
+          })
+          .catch(() => setShoppingSyncStatus('local'))
+      }
+    },
+    [isAuthenticated, pushNotification, ensureActiveShoppingListId, resolveIngredientId, reloadShoppingLists]
+  )
+
+  /**
+   * Thêm hàng loạt nguyên liệu của món ăn / thực đơn vào giỏ Đi chợ (tự động lọc trùng, loại trừ đồ tủ lạnh
+   * và đồng bộ trực tiếp lên Backend `/api/v1/shopping-lists/{id}/items`).
    */
   const addBulkIngredients = useCallback(
     rawList => {
@@ -1039,6 +1692,7 @@ export function AppProvider({ children }) {
       const fridgeKeys = new Set(fridgeItems.map(f => f.toLowerCase().trim()))
       const existingNames = new Set(ingredients.map(it => String(it[0] || '').toLowerCase().trim()))
       const appended = []
+      const syncPayloads = []
       let skippedFromFridge = 0
 
       rawList.forEach(entry => {
@@ -1046,6 +1700,7 @@ export function AppProvider({ children }) {
         let name = ''
         let qty = '1 phần'
         let stall = undefined
+        let ingId = null
         if (typeof entry === 'string') {
           const m = entry.trim().match(/^([\d.,]+\s*\S+)\s+(.+)$/)
           if (m) {
@@ -1062,6 +1717,7 @@ export function AppProvider({ children }) {
             : ''
           qty = [qStr, entry.unit].filter(Boolean).join(' ') || '1 phần'
           stall = entry.market_stall
+          if (entry.ingredient_id) ingId = Number(entry.ingredient_id)
         }
         const key = name.toLowerCase()
         if (!name) return
@@ -1075,43 +1731,126 @@ export function AppProvider({ children }) {
         }
         if (!existingNames.has(key)) {
           existingNames.add(key)
-          appended.push(stall ? [name, qty, stall] : [name, qty])
+          appended.push(ingId ? [name, qty, stall || 'Khác', ingId] : stall ? [name, qty, stall] : [name, qty])
+          syncPayloads.push({ name, qty, ingId })
         }
       })
 
       if (appended.length > 0) {
         setIngredients(prev => [...prev, ...appended])
       }
+
+      if (isAuthenticated && syncPayloads.length > 0) {
+        setShoppingSyncStatus('syncing')
+        ensureActiveShoppingListId()
+          .then(async listId => {
+            if (!listId) return
+            await Promise.allSettled(
+              syncPayloads.map(async item => {
+                const resolvedId = await resolveIngredientId(item.name, item.ingId)
+                if (!resolvedId) return
+                const { quantity, unit } = parseQtyString(item.qty)
+                try {
+                  await shoppingListsApi.addItem(listId, {
+                    ingredient_id: resolvedId,
+                    quantity,
+                    unit,
+                  })
+                } catch (err) {
+                  if (err?.status === 409) {
+                    await shoppingListsApi.updateItem(listId, resolvedId, { quantity, unit })
+                  }
+                }
+              })
+            )
+            await reloadShoppingLists(listId)
+          })
+          .catch(() => setShoppingSyncStatus('local'))
+      }
+
       return { addedCount: appended.length, skippedFromFridge }
     },
-    [fridgeItems, ingredients]
+    [fridgeItems, ingredients, isAuthenticated, ensureActiveShoppingListId, resolveIngredientId, reloadShoppingLists]
   )
 
-  const updateIngredient = useCallback((idx, patch = {}) => {
-    setIngredients(prev =>
-      prev.map((item, i) => {
-        if (i !== idx) return item
-        const nextName = patch.name !== undefined ? String(patch.name).trim() || item[0] : item[0]
-        const nextQty = patch.qty !== undefined ? String(patch.qty).trim() || '1 phần' : item[1]
-        const nextGroup = patch.marketStall !== undefined ? patch.marketStall : item[2]
-        return nextGroup ? [nextName, nextQty, nextGroup] : [nextName, nextQty]
+  /** Chỉnh sửa số lượng / nhóm mặt hàng trong giỏ đi chợ (`PUT /api/v1/shopping-lists/{id}/items/{ingredient_id}`). */
+  const updateIngredient = useCallback(
+    (idx, patch = {}) => {
+      const targetTuple = ingredientsRef.current[idx]
+      const nextQtyText = patch.qty !== undefined ? String(patch.qty).trim() || '1 phần' : targetTuple?.[1]
+      setIngredients(prev =>
+        prev.map((item, i) => {
+          if (i !== idx) return item
+          const nextName = patch.name !== undefined ? String(patch.name).trim() || item[0] : item[0]
+          const nextQty = patch.qty !== undefined ? String(patch.qty).trim() || '1 phần' : item[1]
+          const nextGroup = patch.marketStall !== undefined ? patch.marketStall : item[2]
+          const ingId = item[3]
+          if (ingId) return [nextName, nextQty, nextGroup || 'Khác', ingId]
+          return nextGroup ? [nextName, nextQty, nextGroup] : [nextName, nextQty]
+        })
+      )
+
+      if (isAuthenticated) {
+        const listId = activeShoppingListIdRef.current
+        const ingId = Number(targetTuple?.[3])
+        if (listId && Number.isInteger(ingId) && ingId > 0) {
+          const { quantity, unit } = parseQtyString(nextQtyText)
+          shoppingListsApi
+            .updateItem(listId, ingId, { quantity, unit })
+            .then(() => setShoppingSyncStatus('synced'))
+            .catch(() => setShoppingSyncStatus('local'))
+        }
+      }
+    },
+    [isAuthenticated]
+  )
+
+  /** Xóa nguyên liệu khỏi danh sách đi chợ (`DELETE /api/v1/shopping-lists/{id}/items/{ingredient_id}`). */
+  const removeIngredient = useCallback(
+    idx => {
+      const targetTuple = ingredientsRef.current[idx]
+      setIngredients(prev => prev.filter((_, i) => i !== idx))
+      setChecked(prev => {
+        const next = new Set()
+        prev.forEach(i => {
+          if (i < idx) next.add(i)
+          else if (i > idx) next.add(i - 1)
+        })
+        return next
       })
-    )
-  }, [])
 
-  const removeIngredient = useCallback(idx => {
-    setIngredients(prev => prev.filter((_, i) => i !== idx))
-    setChecked(prev => {
-      const next = new Set()
-      prev.forEach(i => { if (i < idx) next.add(i); else if (i > idx) next.add(i - 1) })
-      return next
-    })
-  }, [])
+      if (isAuthenticated) {
+        const listId = activeShoppingListIdRef.current
+        const ingId = Number(targetTuple?.[3])
+        if (listId && Number.isInteger(ingId) && ingId > 0) {
+          shoppingListsApi
+            .removeItem(listId, ingId)
+            .then(() => setShoppingSyncStatus('synced'))
+            .catch(() => setShoppingSyncStatus('local'))
+        }
+      }
+    },
+    [isAuthenticated]
+  )
 
+  /** Dọn sạch toàn bộ các mặt hàng đã đánh dấu mua trong sổ đi chợ (đồng bộ xóa trên Backend). */
   const clearChecked = useCallback(() => {
+    const toRemoveIds = []
+    ingredientsRef.current.forEach((item, idx) => {
+      if (checkedRef.current.has(idx) && Number.isInteger(Number(item?.[3]))) {
+        toRemoveIds.push(Number(item[3]))
+      }
+    })
     setIngredients(prev => prev.filter((_, i) => !checked.has(i)))
     setChecked(new Set())
-  }, [checked])
+
+    if (isAuthenticated && activeShoppingListIdRef.current && toRemoveIds.length > 0) {
+      const listId = activeShoppingListIdRef.current
+      Promise.allSettled(toRemoveIds.map(ingId => shoppingListsApi.removeItem(listId, ingId)))
+        .then(() => reloadShoppingLists(listId))
+        .catch(() => setShoppingSyncStatus('local'))
+    }
+  }, [checked, isAuthenticated, reloadShoppingLists])
 
   const addMember = useCallback(
     data => {
@@ -1315,6 +2054,29 @@ export function AppProvider({ children }) {
     )
   }, [])
 
+  /** Ghi nhận ngay một mâm cơm vừa chốt (từ `/api/v1/recommendations/meal-sets/details`) vào lịch sử hiển thị. */
+  const recordConfirmedMeal = useCallback(entry => {
+    if (!entry) return
+    const now = new Date()
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    setHistory(prev => [
+      {
+        id: `confirmed-${Date.now()}`,
+        daysAgo: 0,
+        status: 'cooked',
+        cookedAt: now.toISOString(),
+        cookedTime: timeStr,
+        mealKey: entry.mealKey || 'dinner',
+        dishId: entry.dishes?.[0]?.id ?? null,
+        dishes: entry.dishes || [],
+        totalKcal: Number(entry.totalKcal) || 1200,
+        estimatedPrice: Number(entry.estimatedPrice) || 0,
+        tag: entry.tag || 'Đã chốt',
+      },
+      ...prev,
+    ])
+  }, [])
+
   return (
     <AppContext.Provider
       value={{
@@ -1329,20 +2091,39 @@ export function AppProvider({ children }) {
         saved,
         savedDishes,
         toggleSave,
+        reloadFavorites,
+        favoritesSyncStatus: effectiveFavoritesSyncStatus,
         weekPlan,
         currentWeekKey,
         getPlanForWeek,
         swapWeekMeal,
         setWeekMeal,
+        addDishToWeekMeal,
+        replaceDishInWeekMeal,
         removeWeekMeal,
         clearDayMeals,
         clearWeekMeals,
         suggestDayMeals,
         regenerateWeekPlan,
         fridgeItems,
+        fridgeRecords,
+        fridgeSyncStatus: effectiveFridgeSyncStatus,
+        reloadFridge,
         toggleFridgeItem,
         addFridgeItem,
+        updateFridgeItem,
         removeFridgeItem,
+        shoppingLists,
+        activeShoppingListId,
+        activeShoppingList,
+        shoppingSyncStatus: effectiveShoppingSyncStatus,
+        autoAddPurchasedToFridge,
+        setAutoAddPurchasedToFridge,
+        reloadShoppingLists,
+        selectShoppingList,
+        createShoppingList,
+        renameShoppingList,
+        deleteShoppingList,
         ingredients,
         checked,
         checkIngredient,
@@ -1366,6 +2147,7 @@ export function AppProvider({ children }) {
         familySyncStatus: effectiveFamilySyncStatus,
         history,
         setHistoryStatus,
+        recordConfirmedMeal,
         notifications,
         pushNotification,
         markNotificationRead,
