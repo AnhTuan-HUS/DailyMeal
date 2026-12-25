@@ -21241,3 +21241,913 @@ html.is-compact .panel { padding: 14px 16px; }
   color: #155331;
   box-shadow: 0 2px 8px rgba(21, 83, 49, 0.08);
 }
+
+/* ============================================================
+   HỘP THOẠI THÊM / SỬA HỒ SƠ THÀNH VIÊN (MemberFormModal — RDA 2016)
+   Giữ nguyên kích thước box hiện tại (660px), bố cục Vai trò 4×2, khối RDA xanh dịu,
+   3 thẻ mức vận động và ô tag Thích ăn / Dị ứng giống thiết kế Hình 1 & 2.
+   ============================================================ */
+.fm-modal--rda {
+  width: min(100%, 660px);
+}
+.fm-modal-head--rda {
+  padding: 22px 26px 14px;
+  border-bottom: 0;
+}
+.fm-modal-title-serif {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  color: #16291d;
+  line-height: 1.25;
+}
+.fm-modal-close--round {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #ebf3ec;
+  color: #1e6b3f;
+}
+.fm-modal-close--round:hover {
+  background: #dceadf;
+  color: #154e2e;
+}
+.fm-modal-body--rda {
+  padding: 6px 26px 20px;
+  gap: 16px;
+}
+
+/* Lưới 8 thẻ Vai trò trong gia đình (4 cột × 2 hàng) */
+.fm-role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.fm-role-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border: 1.5px solid #e1e9e2;
+  border-radius: 13px;
+  background: #ffffff;
+  color: #26392d;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.fm-role-card:hover {
+  border-color: #9ec5ab;
+  background: #f8fcf9;
+}
+.fm-role-card.is-active {
+  border-color: #216f43;
+  background: #edf7f0;
+  color: #165432;
+}
+.fm-role-ico-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: #f1f6f2;
+  color: #3b5947;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.fm-role-card:hover .fm-role-ico-wrap {
+  background: #e3f1e7;
+  color: #1f6b40;
+}
+.fm-role-card.is-active .fm-role-ico-wrap {
+  background: #1f7344;
+  color: #ffffff;
+}
+.fm-role-text {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* Các thẻ gợi ý nhanh cho Mục tiêu dinh dưỡng */
+.fm-goal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 2px;
+}
+.fm-goal-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #d7e3da;
+  background: #f8fbf8;
+  color: #2f4437;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.fm-goal-pill:hover {
+  border-color: #93bda1;
+  background: #eff8f1;
+}
+.fm-goal-pill.is-active {
+  border-color: #1f7344;
+  background: #e7f5ec;
+  color: #155331;
+}
+
+/* Ô nhập cao ráo, bo tròn mềm */
+.fm-input-lg {
+  height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 12px !important;
+  font-size: 14.5px !important;
+}
+
+/* Khối Thông tin tính nhu cầu dinh dưỡng (Chuẩn Vietnam RDA 2016) */
+.fm-rda-card {
+  background: #f4faf5;
+  border: 1px solid #d9e9dd;
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.fm-rda-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fm-rda-head strong {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #165c35;
+}
+.fm-rda-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #e1f1e6;
+  color: #18643a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fm-rda-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 14px;
+  align-items: start;
+}
+.fm-label-ico {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+}
+.fm-label-ico svg {
+  color: #486453;
+  flex-shrink: 0;
+}
+.fm-field-help {
+  font-size: 12px;
+  color: #5b6e62;
+  line-height: 1.4;
+}
+
+/* 2 nút chọn Giới tính Nam / Nữ */
+.fm-sex-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fm-sex-btn {
+  height: 44px;
+  border: 1.5px solid #d9e4dc;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #16291d;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.fm-sex-btn:hover {
+  border-color: #97bfa5;
+}
+.fm-sex-btn.is-active {
+  border-color: #216f43;
+  background: #e8f5ec;
+  color: #165432;
+}
+
+/* 3 thẻ Mức độ vận động */
+.fm-act-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.fm-act-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 13px;
+  border: 1.5px solid #dde6df;
+  border-radius: 13px;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.fm-act-card:hover {
+  border-color: #9ac2a7;
+}
+.fm-act-card.is-active {
+  border-color: #216f43;
+  background: #e9f6ed;
+}
+.fm-act-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fm-act-top strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #16291d;
+}
+.fm-act-card.is-active .fm-act-top strong {
+  color: #165432;
+}
+.fm-act-radio {
+  width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  border: 1.5px solid #cbd7ce;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.fm-act-radio.is-active {
+  border-color: #216f43;
+  background: #216f43;
+  color: #ffffff;
+}
+.fm-act-card small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #55685c;
+}
+.fm-act-card.is-active small {
+  color: #2b5a3e;
+}
+
+/* Tinh chỉnh TagInput trong modal thành viên khớp Hình 2 */
+.fm-field--tag .tag-input-box {
+  min-height: 46px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1.5px solid #d9e4dc;
+  background: #ffffff;
+}
+.fm-field--tag .tag-input-box:focus-within {
+  border-color: #216f43;
+}
+.fm-field--tag .tag-input-box input {
+  font-size: 14px;
+}
+.fm-modal-foot--rda {
+  padding: 14px 26px 18px;
+  gap: 10px;
+}
+.fm-btn-save--rda {
+  padding: 0 22px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .fm-role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fm-rda-row,
+  .fm-act-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   THẺ TRẠNG THÁI CHƯA CÓ THỰC ĐƠN (EmptyMealStateCard)
+   Dùng chung cho Trang chủ & Trang Lên thực đơn theo bảng màu xanh rừng – kem ấm DailyMeal.
+   ============================================================ */
+.dm-empty-meal-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
+  align-items: center;
+  gap: 28px;
+  padding: 32px 38px;
+  border-radius: 22px;
+  border: 1px solid #d9e7dc;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fbf8 60%, #edf6ee 100%);
+  box-shadow: 0 6px 26px rgba(18, 42, 26, 0.045);
+}
+.dm-empty-meal-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.dm-empty-meal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #e6f4ea;
+  color: #1a6439;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+.dm-empty-meal-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 700;
+  color: #16291d;
+  line-height: 1.25;
+}
+.dm-empty-meal-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #54685b;
+  max-width: 520px;
+}
+.dm-empty-meal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.dm-empty-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #1f7344;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(31, 115, 68, 0.22);
+  transition: background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+.dm-empty-btn-primary:hover {
+  background: #175c35;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(23, 92, 53, 0.26);
+}
+.dm-empty-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid #cfe0d3;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1a3726;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.dm-empty-btn-secondary:hover {
+  border-color: #216f43;
+  background: #f3faf5;
+  color: #165432;
+}
+/* Khung ảnh mâm cơm thật thay thế minh họa SVG cũ, đồng bộ nhận diện ảnh ẩm thực DailyMeal */
+.dm-empty-photo-wrap {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: #e6efe8;
+  box-shadow: 0 10px 26px rgba(18, 42, 26, 0.12);
+}
+.dm-empty-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dm-empty-photo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 36, 23, 0.04) 42%, rgba(16, 36, 23, 0.62) 100%);
+}
+.dm-empty-photo-pills {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.dm-empty-photo-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #163020;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* ============================================================
+   TRANG CHỦ — KHU VỰC BỮA CƠM HÔM NAY (3 TAB BỮA SÁNG · TRƯA · TỐI)
+   Thiết kế chuyển tab riêng biệt so với trang Lên thực đơn, ưu tiên ảnh tạp chí lớn.
+   ============================================================ */
+.hm-today-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.hm-meal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.hm-meal-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 15px;
+  border: 1.5px solid #e0eae1;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+.hm-meal-tab:hover {
+  border-color: #a9cdb5;
+  background: #fafdfa;
+}
+.hm-meal-tab.is-active {
+  border-color: #1f7344;
+  background: #edf7f0;
+  box-shadow: 0 4px 16px rgba(31, 115, 68, 0.1);
+}
+.hm-meal-tab-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #f2f6f2;
+  color: #466050;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.hm-meal-tab--breakfast.is-active .hm-meal-tab-ico {
+  background: #fef3dc;
+  color: #c2710c;
+}
+.hm-meal-tab--lunch.is-active .hm-meal-tab-ico {
+  background: #1f7344;
+  color: #ffffff;
+}
+.hm-meal-tab--dinner.is-active .hm-meal-tab-ico {
+  background: #2f5143;
+  color: #ffffff;
+}
+.hm-meal-tab-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hm-meal-tab-copy strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #16291d;
+  line-height: 1.2;
+}
+.hm-meal-tab.is-active .hm-meal-tab-copy strong {
+  color: #144e2e;
+}
+.hm-meal-tab-copy small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #627568;
+}
+
+.hm-meal-panel {
+  min-height: 180px;
+}
+.hm-meal-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 36px 20px;
+  border-radius: 18px;
+  border: 1.5px dashed #d3e1d6;
+  background: #fafcfa;
+  text-align: center;
+}
+.hm-meal-empty p {
+  margin: 0;
+  font-size: 14.5px;
+  color: #54685b;
+}
+
+/* Lưới 3 cột cố định từ trái sang phải cho mọi bữa (1, 2, 3+ món cùng kích thước thẻ) */
+.hm-dish-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.hm-dish-gallery--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hm-dish-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e1ebe2;
+  border-radius: 18px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(18, 42, 26, 0.04);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.hm-dish-card:hover {
+  transform: translateY(-2px);
+  border-color: #b5d3be;
+  box-shadow: 0 10px 24px rgba(18, 42, 26, 0.08);
+}
+.hm-dish-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #e8efe9;
+}
+.hm-dish-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.4s ease;
+}
+.hm-dish-card:hover .hm-dish-media img {
+  transform: scale(1.04);
+}
+.hm-dish-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.hm-dish-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b6e61;
+}
+.hm-dish-metrics span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hm-dish-body h5 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #16291d;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Nút trái tim không nền vuông đồng bộ trang Khám phá (trắng full -> đỏ khi đã lưu) */
+.hm-heart-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.42));
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.hm-heart-btn:hover {
+  transform: scale(1.12);
+}
+.hm-heart-btn.is-saved {
+  color: #e53935;
+}
+
+.hm-today-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e4ece5;
+}
+
+@media (max-width: 900px) {
+  .dm-empty-meal-card {
+    grid-template-columns: 1fr;
+    padding: 24px 22px;
+  }
+  .hm-dish-gallery,
+  .hm-dish-gallery--cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .hm-meal-tabs,
+  .hm-dish-gallery,
+  .hm-dish-gallery--cols-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   CHẾ ĐỘ TỰ LÊN THỰC ĐƠN 3 BỮA TRONG HỘP THOẠI CHỌN MÓN (DishSwapModal)
+   ============================================================ */
+.dsm-manual-section {
+  gap: 10px;
+}
+.dsm-manual-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.dsm-manual-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid #dce6de;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.dsm-manual-tab:hover {
+  border-color: #9dc5aa;
+  background: #f9fcfa;
+}
+.dsm-manual-tab.is-active {
+  border-color: #1f7344;
+  background: #edf7f0;
+  box-shadow: 0 3px 10px rgba(31, 115, 68, 0.09);
+}
+.dsm-manual-tab-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #f2f6f2;
+  color: #486252;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.dsm-manual-tab--breakfast.is-active .dsm-manual-tab-ico {
+  background: #fef3dc;
+  color: #c2710c;
+}
+.dsm-manual-tab--lunch.is-active .dsm-manual-tab-ico {
+  background: #1f7344;
+  color: #ffffff;
+}
+.dsm-manual-tab--dinner.is-active .dsm-manual-tab-ico {
+  background: #2f5143;
+  color: #ffffff;
+}
+.dsm-manual-tab-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.dsm-manual-tab-copy strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #16291d;
+  line-height: 1.2;
+}
+.dsm-manual-tab.is-active .dsm-manual-tab-copy strong {
+  color: #14502f;
+}
+.dsm-manual-tab-copy small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #63776a;
+}
+
+.dsm-manual-picked-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4faf5;
+  border: 1px solid #d7e8dc;
+}
+.dsm-manual-picked-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1b6038;
+}
+.dsm-manual-picked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsm-manual-picked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #1f7344;
+  background: #1f7344;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dsm-manual-picked-chip:hover {
+  background: #175a34;
+}
+
+@media (max-width: 600px) {
+  .dsm-manual-tabs {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   TRANG CHỦ — KHU VỰC 02 HƯƠNG VỊ CHỌN LỌC (PILL LOẠI MÓN HÌNH 3 + LƯỚI 4 CỘT HÌNH 4)
+   ============================================================ */
+.hm-dtype-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.hm-dtype-pill {
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid #d5e1d8;
+  background: #ffffff;
+  color: #1f3326;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.hm-dtype-pill:hover {
+  border-color: #8ebb9d;
+  background: #f1f9f3;
+  color: #165432;
+}
+.hm-dtype-pill.is-active {
+  border-color: #1f7344;
+  background: #1f7344;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(31, 115, 68, 0.2);
+}
+
+/* Lưới 4 cột món ăn giống trang Khám phá (Hình 4) */
+.hm-explore-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.hm-explore-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+}
+.hm-explore-media {
+  position: relative;
+  aspect-ratio: 5 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e6eee8;
+}
+.hm-explore-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+.hm-explore-card:hover .hm-explore-media img {
+  transform: scale(1.04);
+}
+.hm-explore-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 2px;
+}
+.hm-explore-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5b6e61;
+}
+.hm-explore-body h4 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #16291d;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hm-explore-card:hover .hm-explore-body h4 {
+  color: #1f7344;
+}
+
+.hm-explore-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hm-explore-skel-img {
+  aspect-ratio: 5 / 3;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #e7eee8 25%, #f2f6f2 50%, #e7eee8 75%);
+  background-size: 200% 100%;
+}
+.hm-explore-skel-line {
+  height: 14px;
+  border-radius: 6px;
+  background: #e7eee8;
+}
+.hm-explore-skel-line.is-short {
+  width: 45%;
+  height: 12px;
+}
+
+@media (max-width: 1024px) {
+  .hm-explore-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .hm-explore-grid {
+    grid-template-columns: 1fr;
+  }
+}
