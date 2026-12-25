@@ -44,6 +44,7 @@ pnpm-debug.log*
 *.sql.gz
 *.dump
 database/backups/*.sql
+database/seeds/*.sql
 postgres_data/
 
 # OS & IDE
@@ -60,3 +61,14 @@ htmlcov/
 .pytest_cache/
 
 more/*
+
+notebooks/
+# data (chỉ giữ lại các file báo cáo .md)
+data/**
+!data/**/
+!data/**/*.md
+data/recipes/raw/
+data/recipes/processed/
+data/rag/
+
+.agents/

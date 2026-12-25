@@ -1,0 +1,200 @@
+/**
+ * @file app/App.jsx
+ * @description Thành phần khung vỏ gốc & Bộ định tuyến URL thực tế (URL History Router & Application Shell).
+ *
+ * Đồng bộ 2 chiều giữa địa chỉ URL trên trình duyệt (`/`, `/recipes`, `/plan`, `/shopping`, `/cook`,
+ * `/family`, `/saved`, `/account`, `/profile`, `/settings`, `/guide`, `/admin`) và màn hình hiển thị:
+ * - Hỗ trợ truy cập trực tiếp bằng đường dẫn (VD: gõ thẳng `/guide` hoặc `/settings`), tải lại trang (F5) giữ nguyên trang,
+ *   và hỗ trợ nút Quay lại / Tiến tới (`popstate`) của trình duyệt.
+ * - Tự động bảo vệ các đường dẫn cần đăng nhập (`PROTECTED`) hoặc quyền quản trị (`ADMIN_PERMS`).
+ */
+import { useEffect, useState, useCallback } from 'react'
+import { ToastProvider } from '@/context/ToastContext'
+import { AppProvider } from '@/context/AppContext'
+import { AuthProvider, useAuth } from '@/context/AuthContext'
+import AuthModal from '@/components/auth/AuthModal'
+import KitchenChatbot from '@/components/chat/KitchenChatbot'
+
+import Topbar from '@/components/layout/Topbar'
+
+import HomePage from '@/pages/HomePage'
+import LandingPage from '@/pages/LandingPage'
+import RecipesPage from '@/pages/RecipesPage'
+import PlanPage from '@/pages/PlanPage'
+import ShoppingPage from '@/pages/ShoppingPage'
+import CookPage from '@/pages/CookPage'
+import FamilyPage from '@/pages/FamilyPage'
+import SavedPage from '@/pages/SavedPage'
+import AccountPage from '@/pages/AccountPage'
+import ProfilePage from '@/pages/ProfilePage'
+import MealHistoryPage from '@/pages/MealHistoryPage'
+import SettingsPage from '@/pages/SettingsPage'
+import GuidePage from '@/pages/GuidePage'
+import AdminPage from '@/pages/AdminPage'
+
+/** Ánh xạ hai chiều giữa mã trang nội bộ và đường dẫn URL chuẩn trên thanh địa chỉ trình duyệt. */
+const PAGE_TO_PATH = {
+  home: '/',
+  recipes: '/recipes',
+  plan: '/plan',
+  shopping: '/shopping',
+  cook: '/cook',
+  family: '/family',
+  saved: '/saved',
+  account: '/account',
+  profile: '/profile',
+  'meal-history': '/meal-history',
+  settings: '/settings',
+  guide: '/guide',
+  admin: '/admin',
+}
+
+const PATH_TO_PAGE = Object.fromEntries(
+  Object.entries(PAGE_TO_PATH).map(([pageKey, urlPath]) => [urlPath, pageKey])
+)
+
+/**
+ * Đọc mã trang (`page`), từ khóa tìm kiếm (`q`) và ID món ăn (`recipe`) trực tiếp từ `window.location`.
+ */
+function parseLocationRoute() {
+  const cleanPath = (window.location.pathname.replace(/\/+$/, '') || '/').toLowerCase()
+  const params = new URLSearchParams(window.location.search)
+  const page = PATH_TO_PAGE[cleanPath] || 'home'
+  const query = params.get('q') || ''
+  const recipeParam = Number(params.get('recipe'))
+  const recipeId = Number.isFinite(recipeParam) && recipeParam > 0 ? recipeParam : null
+  return { page, query, recipeId }
+}
+
+/** Danh sách khóa trang bắt buộc người dùng phải đăng nhập trước khi truy cập. */
+const PROTECTED = ['profile', 'meal-history', 'settings', 'admin']
+
+/** Tập quyền tối thiểu để được phép mở trang Quản trị hệ thống (`admin`). */
+const ADMIN_PERMS = ['user:manage', 'role:manage', 'permission:manage']
+
+function Shell() {
+  const { isAuthenticated, authModal, openAuth, hasPermission } = useAuth()
+  const [route, setRoute] = useState(() => parseLocationRoute())
+
+  // Lắng nghe sự kiện nhấn nút Back / Forward trên trình duyệt
+  useEffect(() => {
+    function handlePopState() {
+      setRoute(parseLocationRoute())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  /**
+   * Điều hướng sang trang đích `targetPage` và đồng bộ ngay đường dẫn lên thanh URL bằng History API (`pushState`).
+   */
+  const navigate = useCallback((targetPage, query = '') => {
+    if (PROTECTED.includes(targetPage) && !isAuthenticated) {
+      openAuth('login')
+      return
+    }
+    const basePath = PAGE_TO_PATH[targetPage] || '/'
+    const qs = new URLSearchParams()
+    if (targetPage === 'recipes' && query) qs.set('q', query)
+    const nextUrl = qs.toString() ? `${basePath}?${qs.toString()}` : basePath
+
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl)
+    }
+    setRoute(prev => ({
+      page: PAGE_TO_PATH[targetPage] ? targetPage : 'home',
+      query: targetPage === 'recipes' ? query : prev.query,
+      recipeId: prev.recipeId,
+    }))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [isAuthenticated, openAuth])
+
+  /**
+   * Mở trực tiếp chế độ Vào bếp (`/cook?recipe=<id>`) với công thức món ăn tương ứng.
+   */
+  const showRecipe = useCallback(id => {
+    const nextUrl = id ? `/cook?recipe=${id}` : '/cook'
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl)
+    }
+    setRoute(prev => ({ ...prev, page: 'cook', recipeId: id }))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  // Nếu người dùng gõ trực tiếp URL trang cần bảo vệ khi chưa đăng nhập -> đưa URL về '/' và bật popup Đăng nhập
+  const blocked =
+    (PROTECTED.includes(route.page) && !isAuthenticated) ||
+    (route.page === 'admin' && !ADMIN_PERMS.some(hasPermission))
+
+  useEffect(() => {
+    if (PROTECTED.includes(route.page) && !isAuthenticated) {
+      openAuth('login')
+    } else if (blocked) {
+      window.history.replaceState({}, '', '/')
+    } else if (isAuthenticated) {
+      // Đồng bộ lại thanh URL khi đã đăng nhập (VD: xóa `/login` hoặc đồng bộ đúng route trang chính)
+      const expectedPath = PAGE_TO_PATH[route.page] || '/'
+      const currentClean = window.location.pathname.replace(/\/+$/, '') || '/'
+      if (currentClean !== expectedPath) {
+        window.history.replaceState({}, '', expectedPath)
+      }
+    }
+  }, [route.page, isAuthenticated, blocked, openAuth])
+
+  const current = blocked ? 'home' : route.page
+
+  // Khi khách chưa đăng nhập:
+  // - Nếu bấm Đăng nhập / Đăng ký -> chuyển hẳn sang màn hình xác thực toàn trang (không hiển thị Landing Page phía sau)
+  // - Nếu chưa mở xác thực -> hiển thị Landing Page giới thiệu
+  if (!isAuthenticated) {
+    if (authModal) {
+      return <AuthModal />
+    }
+    return <LandingPage />
+  }
+
+  return (
+    <>
+      <div className="app">
+        <Topbar
+          activePage={current}
+          onNavigate={navigate}
+          activeQuery={current === 'recipes' ? route.query : ''}
+        />
+
+        <main className="main">
+          {current === 'home' && <HomePage onNavigate={navigate} onShowRecipe={showRecipe} />}
+          {current === 'recipes' && (
+            <RecipesPage onShowRecipe={showRecipe} initialQuery={route.query} key={route.query} />
+          )}
+          {current === 'plan' && <PlanPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'shopping' && <ShoppingPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'cook' && <CookPage activeRecipeId={route.recipeId} onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'family' && <FamilyPage onShowRecipe={showRecipe} />}
+          {current === 'saved' && <SavedPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'account' && <AccountPage onNavigate={navigate} />}
+          {current === 'profile' && <ProfilePage onNavigate={navigate} />}
+          {current === 'meal-history' && <MealHistoryPage onShowRecipe={showRecipe} onNavigate={navigate} />}
+          {current === 'settings' && <SettingsPage onNavigate={navigate} />}
+          {current === 'guide' && <GuidePage />}
+          {current === 'admin' && <AdminPage onShowRecipe={showRecipe} />}
+        </main>
+      </div>
+
+      <KitchenChatbot activePage={current} onShowRecipe={showRecipe} onNavigate={navigate} />
+      <AuthModal />
+    </>
+  )
+}
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <AuthProvider>
+        <AppProvider>
+          <Shell />
+        </AppProvider>
+      </AuthProvider>
+    </ToastProvider>
+  )
+}
