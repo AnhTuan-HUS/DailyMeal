@@ -1,0 +1,115 @@
+name: Deploy to Azure VM
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-azure-vm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy DailyMeal (Azure VM)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required deploy secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+          APP_DIR: ${{ secrets.APP_DIR }}
+        run: |
+          missing=()
+          [ -z "$AZURE_VM_HOST" ] && missing+=("AZURE_VM_HOST")
+          [ -z "$AZURE_VM_USER" ] && missing+=("AZURE_VM_USER")
+          [ -z "$AZURE_VM_SSH_KEY" ] && missing+=("AZURE_VM_SSH_KEY")
+          [ -z "$APP_DIR" ] && missing+=("APP_DIR")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Deploy via SSH to Azure VM
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.APP_DIR }}
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          port: ${{ secrets.AZURE_VM_PORT || 22 }}
+          envs: APP_DIR
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            cd "$APP_DIR"
+            echo "==> Pulling latest main branch..."
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+
+            if [ -f .env ]; then
+              set -a
+              # shellcheck disable=SC1091
+              source .env
+              set +a
+            fi
+
+            PG_USER="${POSTGRES_USER:-dailymeal_user}"
+            PG_DB="${POSTGRES_DB:-dailymeal_db}"
+            REDIS_PASS="${REDIS_PASSWORD:-dailymeal_secret_redis_password}"
+            BACKEND_PORT_VAL="${BACKEND_PORT:-18000}"
+
+            echo "==> Ensuring database & redis containers are running..."
+            docker compose up -d db redis
+
+            echo "==> Waiting for PostgreSQL to be ready..."
+            for i in $(seq 1 30); do
+              if docker exec dailymeal-db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
+                break
+              fi
+              sleep 2
+            done
+
+            echo "==> Applying idempotent SQL migrations..."
+            for migration in $(ls -1 database/migrations/*.sql 2>/dev/null | sort); do
+              echo "  -> $migration"
+              docker exec -i dailymeal-db psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" < "$migration"
+            done
+
+            echo "==> Rebuilding and restarting backend & frontend..."
+            docker compose up -d --build backend frontend
+
+            echo "==> Invalidating Redis recommendation cache..."
+            if [ -n "$REDIS_PASS" ]; then
+              docker exec dailymeal-redis redis-cli -a "$REDIS_PASS" --no-auth-warning DEL recipes:rec_index:v1 >/dev/null
+            else
+              docker exec dailymeal-redis redis-cli DEL recipes:rec_index:v1 >/dev/null
+            fi
+
+            echo "==> Verifying backend healthcheck..."
+            healthy=0
+            for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${BACKEND_PORT_VAL}/health" >/dev/null 2>&1; then
+                healthy=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$healthy" -ne 1 ]; then
+              echo "::error::Backend healthcheck failed after deploy!"
+              docker compose logs --tail=50 backend
+              exit 1
+            fi
+
+            echo "==> Pruning dangling Docker images..."
+            docker image prune -f
+            echo "==> Deploy completed successfully!"
