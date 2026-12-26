@@ -290,7 +290,7 @@ class MealHistory(Base):
     )
 
     __table_args__ = (
-        Index("idx_meal_history_user_date", "user_id", "cooked_at"),
+        Index("idx_meal_history_user_date", "user_id", cooked_at.desc()),
     )
 
 
@@ -450,5 +450,5 @@ class FavoriteRecipe(Base):
     recipe = relationship("Recipe", back_populates="favorited_by")
 
     __table_args__ = (
-        Index("idx_favorite_recipe_user", "user_id", "created_at"),
+        Index("idx_favorite_recipe_user", "user_id", created_at.desc()),
     )

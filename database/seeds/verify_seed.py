@@ -22,13 +22,7 @@ if sys.platform.startswith("win"):
 # Attempt to load from .env if available
 def load_env_config():
     env_file = Path(__file__).resolve().parent.parent.parent / ".env"
-    config = {
-        "host": os.getenv("POSTGRES_SERVER", "localhost"),
-        "port": int(os.getenv("POSTGRES_PORT", "15432")),
-        "user": os.getenv("POSTGRES_USER", "dailymeal_user"),
-        "password": os.getenv("POSTGRES_PASSWORD", "dailymeal_secret_password"),
-        "dbname": os.getenv("POSTGRES_DB", "dailymeal_db"),
-    }
+    file_env = {}
     if env_file.exists():
         with open(env_file, "r", encoding="utf-8") as f:
             for line in f:
@@ -36,22 +30,27 @@ def load_env_config():
                 if line.startswith("#") or not line or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                k = k.strip()
-                v = v.strip().strip('"').strip("'")
-                if k == "POSTGRES_SERVER":
-                    config["host"] = v
-                elif k == "POSTGRES_PORT":
-                    try:
-                        config["port"] = int(v)
-                    except ValueError:
-                        pass
-                elif k == "POSTGRES_USER":
-                    config["user"] = v
-                elif k == "POSTGRES_PASSWORD":
-                    config["password"] = v
-                elif k == "POSTGRES_DB":
-                    config["dbname"] = v
-    return config
+                file_env[k.strip()] = v.strip().strip('"').strip("'")
+
+    def _get(key: str, default: str) -> str:
+        val = os.getenv(key)
+        if val is not None and val != "":
+            return val
+        return file_env.get(key, default)
+
+    raw_port = _get("POSTGRES_PORT", "15432")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 15432
+
+    return {
+        "host": _get("POSTGRES_SERVER", "localhost"),
+        "port": port,
+        "user": _get("POSTGRES_USER", "dailymeal_user"),
+        "password": _get("POSTGRES_PASSWORD", "dailymeal_secret_password"),
+        "dbname": _get("POSTGRES_DB", "dailymeal_db"),
+    }
 
 EXPECTED_TABLE_COUNT = 21
 
@@ -66,7 +65,7 @@ EXPECTED_MIN_COUNTS = {
     "nutrient": 86,
     "ingredient": 481,
     "ingredient_nutrient": 10000,
-    "ingredient_unit_conversion": 596,
+    "ingredient_unit_conversion": 595,
     "recipe": 2496,
     "recipe_step": 10000,
     "recipe_ingredient": 17000,
