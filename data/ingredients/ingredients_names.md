@@ -470,13 +470,13 @@
 | 465 | 9012 | Lòng đỏ trứng muối | Salted egg yolk |
 | 466 | 12027 | Mật mía | Molasses / Sugar cane syrup |
 | 467 | 13024 | Hạt nêm / Bột nêm | Seasoning powder |
-| 468 | 13025 | Bột canh / Muối tiêu gia vị | Spice salt mix |
+| 468 | 13025 | Bột ngọt (Mì chính) | Monosodium glutamate (MSG) |
 | 469 | 13026 | Giấm ăn | Vinegar |
 | 470 | 13027 | Dầu hào | Oyster sauce |
 | 471 | 13028 | Tương cà | Ketchup |
-| 472 | 13029 | Hành boa-rô | Leek |
-| 473 | 13030 | Hoa hồi / Vị thảo mộc | Star anise |
-| 474 | 13031 | Rau thơm tổng hợp | Mixed aromatic herbs |
+| 472 | 13029 | Gia vị tổng hợp | Mixed seasoning / spices |
+| 473 | 13030 | Hoa hồi (Đại hồi) | Star anise |
+| 474 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Mixed fresh herbs |
 | 475 | 13032 | Kỷ tử | Goji berries |
 | 476 | 13033 | Rượu nấu ăn / Rượu trắng | Cooking wine |
 | 477 | 13034 | Mù tạt | Mustard |
