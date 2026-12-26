@@ -1,10 +1,10 @@
 """
 Verification script for DailyMeal database seeding
 Connects to PostgreSQL and checks:
-1. Table existence (20 tables)
+1. Table existence (21 tables)
 2. Row counts across all tables
 3. Relational integrity (Orphan records check)
-4. Business logic constraints
+4. Data quality & business logic constraints (prices, unit conversions, recipes)
 """
 
 import sys
@@ -22,13 +22,7 @@ if sys.platform.startswith("win"):
 # Attempt to load from .env if available
 def load_env_config():
     env_file = Path(__file__).resolve().parent.parent.parent / ".env"
-    config = {
-        "host": "localhost",
-        "port": 15432,
-        "user": "205_teams",
-        "password": "111206210104",
-        "dbname": "dailymeal_db"
-    }
+    file_env = {}
     if env_file.exists():
         with open(env_file, "r", encoding="utf-8") as f:
             for line in f:
@@ -36,22 +30,29 @@ def load_env_config():
                 if line.startswith("#") or not line or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                k = k.strip()
-                v = v.strip().strip('"').strip("'")
-                if k == "POSTGRES_SERVER":
-                    config["host"] = v
-                elif k == "POSTGRES_PORT":
-                    try:
-                        config["port"] = int(v)
-                    except:
-                        pass
-                elif k == "POSTGRES_USER":
-                    config["user"] = v
-                elif k == "POSTGRES_PASSWORD":
-                    config["password"] = v
-                elif k == "POSTGRES_DB":
-                    config["dbname"] = v
-    return config
+                file_env[k.strip()] = v.strip().strip('"').strip("'")
+
+    def _get(key: str, default: str) -> str:
+        val = os.getenv(key)
+        if val is not None and val != "":
+            return val
+        return file_env.get(key, default)
+
+    raw_port = _get("POSTGRES_PORT", "15432")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 15432
+
+    return {
+        "host": _get("POSTGRES_SERVER", "localhost"),
+        "port": port,
+        "user": _get("POSTGRES_USER", "dailymeal_user"),
+        "password": _get("POSTGRES_PASSWORD", "dailymeal_secret_password"),
+        "dbname": _get("POSTGRES_DB", "dailymeal_db"),
+    }
+
+EXPECTED_TABLE_COUNT = 21
 
 EXPECTED_MIN_COUNTS = {
     "role": 3,
@@ -64,11 +65,12 @@ EXPECTED_MIN_COUNTS = {
     "nutrient": 86,
     "ingredient": 481,
     "ingredient_nutrient": 10000,
+    "ingredient_unit_conversion": 595,
     "recipe": 2496,
-    "recipe_step": 7000,
-    "recipe_ingredient": 15000,
+    "recipe_step": 10000,
+    "recipe_ingredient": 17000,
     "favorite_recipe": 1,
-    "available_ingredient": 1
+    "available_ingredient": 1,
 }
 
 def run_verification():
@@ -93,19 +95,19 @@ def run_verification():
         print("          Hãy đảm bảo Docker container CSDL 'dailymeal-db' đang chạy.")
         return
 
-    # 1. Kiểm tra số lượng bảng (20 bảng)
+    # 1. Kiểm tra số lượng bảng (21 bảng)
     cur.execute("""
         SELECT table_name 
         FROM information_schema.tables 
-        WHERE table_schema = 'public' 
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         ORDER BY table_name;
     """)
     tables = [r[0] for r in cur.fetchall()]
-    print(f"--- 1. KIỂM TRA SỐ LƯỢNG BẢNG (Tổng: {len(tables)}/20 bảng) ---")
-    if len(tables) == 20:
-        print(f" PASS: Đầy đủ 20/20 bảng theo đúng thiết kế 3NF.")
+    print(f"--- 1. KIỂM TRA SỐ LƯỢNG BẢNG (Tổng: {len(tables)}/{EXPECTED_TABLE_COUNT} bảng) ---")
+    if len(tables) == EXPECTED_TABLE_COUNT:
+        print(f" PASS: Đầy đủ {EXPECTED_TABLE_COUNT}/{EXPECTED_TABLE_COUNT} bảng theo đúng thiết kế 3NF.")
     else:
-        print(f" FAIL: Thiếu bảng! Hiện tại chỉ có {len(tables)} bảng.")
+        print(f" FAIL: Số lượng bảng không khớp! Hiện tại có {len(tables)}/{EXPECTED_TABLE_COUNT} bảng.")
     print()
 
     # 2. Kiểm tra số lượng bản ghi từng bảng
@@ -149,8 +151,23 @@ def run_verification():
             orphan_detected = True
     print()
 
-    # 4. Kiểm tra cấu trúc mâm cơm mẫu
-    print("--- 4. KIỂM TRA NGHIỆP VỤ CÔNG THỨC MẪU (ID 1 ĐẾN 3) ---")
+    # 4. Kiểm tra chất lượng dữ liệu (giá tham chiếu, công thức đầy đủ)
+    print("--- 4. KIỂM TRA CHẤT LƯỢNG DỮ LIỆU (GIÁ & CÔNG THỨC) ---")
+    cur.execute("SELECT count(*) FROM ingredient WHERE price_per_100g > 0;")
+    priced_count = cur.fetchone()[0]
+    cur.execute("SELECT count(*) FROM recipe r LEFT JOIN recipe_ingredient ri ON r.recipe_id = ri.recipe_id WHERE ri.recipe_id IS NULL;")
+    empty_recipes = cur.fetchone()[0]
+    cur.execute("SELECT count(*) FROM recipe WHERE cooking_time = 0;")
+    zero_time_recipes = cur.fetchone()[0]
+
+    quality_ok = priced_count >= 252 and empty_recipes == 0 and zero_time_recipes == 0
+    print(f" {'✅ [PASS]' if priced_count >= 252 else '❌ [FAIL]'} Nguyên liệu có đơn giá > 0       : {priced_count:>6} (Kỳ vọng >= 252)")
+    print(f" {'✅ [PASS]' if empty_recipes == 0 else '❌ [FAIL]'} Công thức thiếu nguyên liệu      : {empty_recipes:>6} (Kỳ vọng = 0)")
+    print(f" {'✅ [PASS]' if zero_time_recipes == 0 else '❌ [FAIL]'} Công thức cooking_time = 0       : {zero_time_recipes:>6} (Kỳ vọng = 0)")
+    print()
+
+    # 5. Kiểm tra cấu trúc mâm cơm mẫu
+    print("--- 5. KIỂM TRA NGHIỆP VỤ CÔNG THỨC MẪU (ID 1 ĐẾN 3) ---")
     cur.execute("""
         SELECT r.recipe_id, r.recipe_name, dt.dish_type_name, cm.method_name, count(ri.ingredient_id) as total_ingredients
         FROM recipe r
@@ -167,7 +184,7 @@ def run_verification():
     print()
 
     print("=" * 65)
-    if all_passed and not orphan_detected and len(tables) == 20:
+    if all_passed and not orphan_detected and quality_ok and len(tables) == EXPECTED_TABLE_COUNT:
         print(" KẾT LUẬN: SEED DATA THÀNH CÔNG 100%! CSDL ĐẠT CHUẨN HOÀN TOÀN.")
     else:
         print(" KẾT LUẬN: CÓ VẤN ĐỀ TRONG QUÁ TRÌNH SEED DATA, CẦN KIỂM TRA LẠI.")
