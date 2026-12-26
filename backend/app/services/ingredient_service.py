@@ -121,6 +121,9 @@ async def create_ingredient(
         food_group=payload.food_group.strip(),
         market_stall=payload.market_stall.strip(),
         waste_rate_percent=payload.waste_rate_percent,
+        price_per_100g=payload.price_per_100g if payload.price_per_100g is not None else 0.0,
+        price_source=payload.price_source,
+        price_updated_at=payload.price_updated_at,
         description=payload.description,
         image_url=payload.image_url,
     )
@@ -242,6 +245,7 @@ async def update_ingredient(
         "food_group",
         "market_stall",
         "waste_rate_percent",
+        "price_per_100g",
     }
 
     for field_name, value in update_fields.items():
