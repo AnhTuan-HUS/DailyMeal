@@ -249,7 +249,7 @@
 | 13027 | Dầu hào | Gia vị, nước chấm | 7.550 | 75.500 | [Co.op Online](https://cooponline.vn/dau-hao-so-diep-chinsu-400g--s250102342) | `2026-12-21` | Dầu hào sò điệp Chinsu 400g (30.200đ/400.0g) |
 | 13028 | Tương cà | Gia vị, nước chấm | 6.780 | 67.800 | [Co.op Online](https://cooponline.vn/tuong-ca-chinsu-chai-500g--s250102304) | `2026-12-21` | Tương cà Chinsu chai 500g (33.900đ/500.0g) |
 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | 12.000 | 120.000 | Google Search (TB thị trường) | `2026-12-25` | Gia vị tổng hợp / gói nêm (TB thị trường 100,000–140,000đ/kg) |
-| 13030 | Hoa hồi / Vị thảo mộc | Gia vị, nước chấm | 20.538 | 205.380 | [Co.op Online](https://cooponline.vn/hat-huong-duong-chacheer-ngu-vi-huong-130g--s250102249) | `2026-12-21` | Hạt hướng dương Chacheer ngũ vị hương 130g (26.700đ/130.0g) |
+| 13030 | Hoa hồi (Đại hồi) | Gia vị, nước chấm | 30.000 | 300.000 | Google Search (TB thị trường) | `2026-12-26` | Hoa hồi / Đại hồi khô (TB thị trường 250,000–350,000đ/kg) |
 | 13031 | Rau thơm tổng hợp (Húng quế, tía tô...) | Rau, quả, củ dùng làm rau | 19.867 | 198.670 | [Co.op Online](https://cooponline.vn/rau-thom-hon-hop-coop-organic-150g-quynh-lam--s250516897) | `2026-12-21` | Rau thơm hỗn hợp Co.op Organic 150g-Quỳnh Lam (44.600đ/150.0g) |
 | 13032 | Kỷ tử | Gia vị, nước chấm | 113.824 | 1.138.240 | [Co.op Online](https://cooponline.vn/ky-tu-huu-co-clavie-34g--s250102759) | `2026-12-21` | Kỷ tử hữu cơ C’LaVie 34g (39.000đ/34.0g) |
 | 13033 | Rượu nấu ăn / Rượu trắng | Gia vị, nước chấm | 9.500 | 95.000 | Google Search (TB thị trường) | `2026-12-21` | Rượu nấu ăn / Rượu trắng (TB thị trường 70,000–120,000đ/kg) |

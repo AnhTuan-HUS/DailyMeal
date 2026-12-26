@@ -239,7 +239,7 @@ UPDATE ingredient SET price_per_100g = 3300.00, price_source = 'google_search_ma
 UPDATE ingredient SET price_per_100g = 7550.00, price_source = 'cooponline.vn', price_updated_at = '2026-12-21' WHERE code = '13027';
 UPDATE ingredient SET price_per_100g = 6780.00, price_source = 'cooponline.vn', price_updated_at = '2026-12-21' WHERE code = '13028';
 UPDATE ingredient SET price_per_100g = 12000.00, price_source = 'google_search_market_avg', price_updated_at = '2026-12-25' WHERE code = '13029';
-UPDATE ingredient SET price_per_100g = 20538.00, price_source = 'cooponline.vn', price_updated_at = '2026-12-21' WHERE code = '13030';
+UPDATE ingredient SET price_per_100g = 30000.00, price_source = 'google_search_market_avg', price_updated_at = '2026-12-26' WHERE code = '13030';
 UPDATE ingredient SET price_per_100g = 19867.00, price_source = 'cooponline.vn', price_updated_at = '2026-12-21' WHERE code = '13031';
 UPDATE ingredient SET price_per_100g = 113824.00, price_source = 'cooponline.vn', price_updated_at = '2026-12-21' WHERE code = '13032';
 UPDATE ingredient SET price_per_100g = 9500.00, price_source = 'google_search_market_avg', price_updated_at = '2026-12-21' WHERE code = '13033';

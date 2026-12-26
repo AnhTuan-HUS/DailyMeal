@@ -227,7 +227,7 @@ ON CONFLICT (role_id, permission_id) DO NOTHING;
 INSERT INTO users (user_id, email, password_hash, user_name, role_id) VALUES
 (1, 'admin@dailymeal.vn', {sql_escape(admin_hash)}, 'Admin DailyMeal', 1),
 (2, 'user@dailymeal.vn', {sql_escape(user_hash)}, 'Nguyễn Gia Đình', 3)
-ON CONFLICT (user_id) DO NOTHING;
+ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash;
 """)
 
     # Default Eating Profile

@@ -1,6 +1,6 @@
 # Bảng Quy Đổi Đơn Vị Nguyên Liệu Sang Gram
 
-- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`):** 596
+- **Tổng số cặp `(ingredient_id, unit)` (ngoài `g`):** 595
 - **Tổng số lượt xuất hiện trong `recipe_ingredient`:** 8391
 - **Tỷ lệ lượt dùng được chuẩn hóa riêng (`VDD` / `USDA` / `EXACT` / `ESTIMATED_ITEM`):** 7367/8391 (87.8%)
 
@@ -604,10 +604,9 @@
 | 587 | 14008 | Nước khoáng | Nước giải khát, bia, rượu | lon | 330.0 | ESTIMATED_GROUP | 1 |
 | 588 | 14008 | Nước khoáng | Nước giải khát, bia, rượu | quả | 60.0 | ESTIMATED_GROUP | 1 |
 | 589 | 7017 | Thịt lợn nạc | Thịt và sản phẩm chế biến | con | 200.0 | ESTIMATED_GROUP | 1 |
-| 590 | 8018 | Cá mòi | Thủy sản và sản phẩm chế biến | lon | 155.0 | EXACT | 1 |
-| 591 | 12014 | Nước ngọt có ga | Đồ ngọt (đường, bánh, mứt, kẹo) | lon | 330.0 | EXACT | 1 |
-| 592 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | lon | 330.0 | ESTIMATED_GROUP | 3 |
-| 593 | 13024 | Hạt nêm (Bột nêm) | Gia vị, nước chấm | gói | 10.0 | ESTIMATED_ITEM | 1 |
-| 594 | 4020 | Củ dền | Rau, quả, củ dùng làm rau | cái | 50.0 | ESTIMATED_GROUP | 1 |
-| 595 | 13005 | Muối | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
-| 596 | 13026 | Giấm gạo (Dấm) | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
+| 590 | 8018 | Cá nạc | Thủy sản và sản phẩm chế biến | lon | 155.0 | EXACT | 1 |
+| 591 | 13029 | Gia vị tổng hợp | Gia vị, nước chấm | lon | 330.0 | ESTIMATED_GROUP | 3 |
+| 592 | 13024 | Hạt nêm (Bột nêm) | Gia vị, nước chấm | gói | 10.0 | ESTIMATED_ITEM | 1 |
+| 593 | 4020 | Củ cải đỏ | Rau, quả, củ dùng làm rau | cái | 50.0 | ESTIMATED_GROUP | 1 |
+| 594 | 13005 | Muối | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
+| 595 | 13026 | Giấm gạo (Dấm) | Gia vị, nước chấm | miếng | 50.0 | ESTIMATED_GROUP | 1 |
