@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.deps import get_current_user
 from app.core.config import settings
+from app.core.database import get_db
 from app.main import app
 from app.schemas.chat import ChatMessageItem
 from app.chat import llm_client as llm_module
@@ -82,17 +83,27 @@ def fake_redis(monkeypatch):
 
 
 @pytest.fixture
-def auth_user_override():
+def auth_user_override(db_session):
     fake_user = SimpleNamespace(user_id=101, email="chef@dailymeal.vn")
-    prev = app.dependency_overrides.get(get_current_user)
+    prev_user = app.dependency_overrides.get(get_current_user)
+    prev_db = app.dependency_overrides.get(get_db)
+
+    async def _override_get_db():
+        yield db_session
+
     app.dependency_overrides[get_current_user] = lambda: fake_user
+    app.dependency_overrides[get_db] = _override_get_db
     try:
         yield fake_user
     finally:
-        if prev is None:
+        if prev_user is None:
             app.dependency_overrides.pop(get_current_user, None)
         else:
-            app.dependency_overrides[get_current_user] = prev
+            app.dependency_overrides[get_current_user] = prev_user
+        if prev_db is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = prev_db
 
 
 @pytest.mark.asyncio
