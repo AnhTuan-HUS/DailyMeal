@@ -738,38 +738,9 @@ li { padding: 3px 0; }
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.topbar-intro-wrap--home {
-  margin-top: 14px;
-}
 .topbar-intro {
   display: flex;
   flex-direction: column;
-}
-.topbar-intro--home {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.topbar-home-today-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(198, 92, 37, 0.12);
-  color: var(--rust);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.topbar-home-date {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--rust);
 }
 
 .user-pill-btn {
@@ -17145,21 +17116,6 @@ html.is-compact .panel { padding: 14px 16px; }
   cursor: pointer;
   flex-shrink: 0;
 }
-.auth-check--terms {
-  align-items: flex-start;
-  margin: 4px 0 14px;
-  font-size: 12.6px;
-  line-height: 1.45;
-}
-.auth-check--terms input[type='checkbox'] {
-  margin-top: 2px;
-}
-.auth-check--terms strong {
-  color: #24723d;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
 .auth-text-link {
   border: 0;
@@ -17202,6 +17158,11 @@ html.is-compact .panel { padding: 14px 16px; }
   cursor: wait;
 }
 
+/* Tạo khoảng thở cân đối giữa ô nhập cuối và nút CTA chính khi không có hàng checkbox ở giữa */
+.auth-sfield + .auth-split-submit {
+  margin-top: 6px;
+}
+
 .auth-split-switch {
   text-align: center;
   margin: 18px 0 0;
@@ -17219,19 +17180,6 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 .auth-split-switch button:hover {
   color: #184e2a;
-}
-
-.auth-split-legal {
-  text-align: center;
-  margin: 16px 0 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: #7c8c82;
-}
-.auth-split-legal span {
-  color: #257241;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 /* ---- Màn Xác thực mã OTP (căn gọn trọn 1 màn hình, không cuộn lên xuống) ---- */
@@ -21653,47 +21601,21 @@ html.is-compact .panel { padding: 14px 16px; }
   background: #f3faf5;
   color: #165432;
 }
-/* Khung ảnh mâm cơm thật thay thế minh họa SVG cũ, đồng bộ nhận diện ảnh ẩm thực DailyMeal */
+/* Khung ảnh mâm cơm Việt truyền thống gọn sạch, căn phải để hiển thị trọn vẹn mâm cơm trong tỷ lệ 16:10 */
 .dm-empty-photo-wrap {
   position: relative;
   border-radius: 18px;
   overflow: hidden;
   aspect-ratio: 16 / 10;
-  background: #e6efe8;
-  box-shadow: 0 10px 26px rgba(18, 42, 26, 0.12);
+  background: #231d19;
+  box-shadow: 0 10px 26px rgba(18, 42, 26, 0.14);
 }
 .dm-empty-photo {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: right center;
   display: block;
-}
-.dm-empty-photo-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(16, 36, 23, 0.04) 42%, rgba(16, 36, 23, 0.62) 100%);
-}
-.dm-empty-photo-pills {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.dm-empty-photo-pills span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #163020;
-  font-size: 12px;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 /* ============================================================

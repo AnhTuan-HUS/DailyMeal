@@ -53,18 +53,9 @@ const CRUMB_LABELS = {
   settings: 'Cài đặt tài khoản',
 }
 
-/** Định dạng thứ và ngày/tháng hiện tại theo tiếng Việt (VD: "Thứ Sáu, 25/12"). */
-function getTodayLabel() {
-  const d = new Date()
-  const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
-  const day = String(d.getDate()).padStart(2, '0')
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  return `${weekdays[d.getDay()]}, ${day}/${month}`
-}
-
 /**
  * Hiển thị Header ngang toàn chiều rộng (Logo · Thanh tìm kiếm · Thông báo & Tài khoản)
- * và cụm hiển thị ngày hôm nay ở Trang chủ hoặc breadcrumb ở các trang con.
+ * và thanh breadcrumb gọn ở các trang con.
  */
 export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
   const { isAuthenticated, openAuth } = useAuth()
@@ -177,7 +168,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
         </div>
       </header>
 
-      {/* Cụm breadcrumb gọn cho các trang có tiêu đề riêng, dòng chào 1 hàng cho Trang chủ, hoặc tiêu đề mặc định */}
+      {/* Cụm breadcrumb gọn cho các trang có tiêu đề riêng; Trang chủ hiển thị thẳng Hero Banner */}
       {CRUMB_LABELS[activePage] ? (
         <div className="topbar-intro-wrap topbar-intro-wrap--crumb">
           <nav className="topbar-crumb" aria-label="Breadcrumb">
@@ -186,14 +177,7 @@ export default function Topbar({ activePage, onNavigate, activeQuery = '' }) {
             <span>{CRUMB_LABELS[activePage]}</span>
           </nav>
         </div>
-      ) : activePage === 'home' ? (
-        <div className="topbar-intro-wrap topbar-intro-wrap--home">
-          <div className="topbar-intro topbar-intro--home">
-            <span className="topbar-home-today-tag">Hôm nay</span>
-            <h1 className="topbar-home-date">{getTodayLabel()}</h1>
-          </div>
-        </div>
-      ) : (
+      ) : activePage === 'home' ? null : (
         <div className="topbar-intro-wrap">
           <div className="topbar-intro">
             <div className="eyebrow">{eyebrow}</div>
