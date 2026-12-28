@@ -24,7 +24,6 @@ export default function AuthModal() {
   const toast = useToast()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
   const [rememberMe, setRememberMe] = useState(true)
-  const [agreeTerms, setAgreeTerms] = useState(true)
   const [showPw, setShowPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
   const [pwFieldErr, setPwFieldErr] = useState({ password: '', confirm: '' })
@@ -86,10 +85,6 @@ export default function AuthModal() {
       if (strongErr || confirmErr) {
         setError('')
         setPwFieldErr({ password: strongErr, confirm: confirmErr })
-        return
-      }
-      if (!agreeTerms) {
-        setError('Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật của DailyMeal')
         return
       }
     } else {
@@ -166,7 +161,7 @@ export default function AuthModal() {
                   setForm(f => ({ ...f, fullName: e.target.value }))
                   if (error) setError('')
                 }}
-                placeholder="Nhập họ và tên của bạn (ví dụ: Nguyễn Thu Hà)"
+                placeholder="Nhập họ và tên của bạn"
                 autoComplete="name"
                 autoFocus
               />
@@ -187,7 +182,7 @@ export default function AuthModal() {
                 setForm(f => ({ ...f, email: e.target.value }))
                 if (error) setError('')
               }}
-              placeholder="Nhập email của bạn (ví dụ: thuha.nguyen@gmail.com)"
+              placeholder="Nhập email của bạn"
               autoComplete="email"
               autoFocus={!isRegister}
             />
@@ -301,8 +296,8 @@ export default function AuthModal() {
           </div>
         )}
 
-        {/* Hàng tiện ích: Ghi nhớ đăng nhập + Quên mật khẩu (Đăng nhập) hoặc Đồng ý điều khoản (Đăng ký) */}
-        {!isRegister ? (
+        {/* Hàng tiện ích: Ghi nhớ đăng nhập & Quên mật khẩu (chỉ hiển thị ở màn Đăng nhập) */}
+        {!isRegister && (
           <div className="auth-split-row">
             <label className="auth-check">
               <input
@@ -321,21 +316,6 @@ export default function AuthModal() {
               Quên mật khẩu?
             </button>
           </div>
-        ) : (
-          <label className="auth-check auth-check--terms">
-            <input
-              type="checkbox"
-              checked={agreeTerms}
-              onChange={e => {
-                setAgreeTerms(e.target.checked)
-                if (error) setError('')
-              }}
-            />
-            <span>
-              Tôi đồng ý với <strong>Điều khoản sử dụng</strong> &amp;{' '}
-              <strong>Chính sách bảo mật</strong> của DailyMeal.
-            </span>
-          </label>
         )}
 
         {error && (
@@ -355,13 +335,6 @@ export default function AuthModal() {
             {isRegister ? 'Đăng nhập ngay' : 'Đăng ký ngay'}
           </button>
         </p>
-
-        {!isRegister && (
-          <p className="auth-split-legal">
-            Bằng việc tiếp tục, bạn đồng ý với <span>Điều khoản sử dụng</span> &amp;{' '}
-            <span>Chính sách bảo mật</span> của DailyMeal.
-          </p>
-        )}
       </form>
     </AuthSplitLayout>
   )
