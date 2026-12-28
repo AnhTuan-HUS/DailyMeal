@@ -4,7 +4,7 @@
  * Bố cục phân vùng xen kẽ sáng – dịu mắt gồm: Hero Banner, 4 tiêu chí nổi bật, Đối tượng phù hợp,
  * Quy trình 4 bước, Bản xem trước gợi ý món trực tiếp từ CSDL, Kho công thức Bento và CTA đăng ký.
  */
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowRight,
@@ -16,28 +16,28 @@ import { useAuth } from '@/context/AuthContext'
 import { useApp } from '@/context/AppContext'
 import { recipesApi } from '@/services'
 import BrandLogo from '@/components/common/BrandLogo'
+import HighlightsShowcaseSection from '@/components/landing/HighlightsShowcaseSection'
+import FourStepsSection from '@/components/landing/FourStepsSection'
+import {
+  BotanicalLeafSprig,
+  StatBotanicalWatermark,
+  TerracottaBrushUnderline,
+  WarmDoubleBrushUnderline,
+} from '@/components/landing/EditorialDecorations'
 import {
   AudienceHomemakerEmblem,
   AudienceOfficeEmblem,
   AudienceStudentEmblem,
-  BalancedNutritionEmblem,
-  FastMenuEmblem,
   FeatureNutritionShieldEmblem,
   FeatureRecipeBookEmblem,
   FeatureSmartCartEmblem,
-  FlexibleSwapEmblem,
-  FreshWeeklyMenuEmblem,
-  StepConfirmMealEmblem,
-  StepMealTrayEmblem,
-  StepOpenAppEmblem,
-  StepSwapDishEmblem,
 } from '@/components/landing/FeatureEmblems'
 import dishFallback from '@/assets/dish-fallback.svg'
-import heroMealImg from '@/assets/landing-hero-meal.jpg'
-import heroSlide2Img from '@/assets/landing-hero-slide-2.jpg'
-import heroSlide3Img from '@/assets/landing-hero-slide-3.jpg'
-import heroSlide4Img from '@/assets/landing-hero-slide-4.jpg'
-import heroSlide5Img from '@/assets/landing-hero-slide-5.jpg'
+import heroSlide1Img from '@/assets/landing-hero-slide-1-mam-com.jpg'
+import heroSlide2Img from '@/assets/landing-hero-slide-3-canh-cua.jpg'
+import heroSlide3Img from '@/assets/landing-hero-slide-3-banh-chung.jpg'
+import heroSlide4Img from '@/assets/landing-hero-slide-4-pho-bo.jpg'
+import heroSlide5Img from '@/assets/landing-hero-slide-5-banh-mi.jpg'
 import ctaFeastImg from '@/assets/landing-cta-feast.jpg'
 import audienceHomemakerImg from '@/assets/audience-homemaker.jpg'
 import audienceStudentImg from '@/assets/audience-student.jpg'
@@ -46,59 +46,51 @@ import audienceOfficeImg from '@/assets/audience-office.jpg'
 const CURRENT_YEAR = new Date().getFullYear()
 const HERO_AUTOPLAY_MS = 5000
 
+/**
+ * Bộ 5 ảnh nền 16:9 luân chuyển ở Hero Banner (Box 1):
+ * 1. Mâm cơm gia đình truyền thống
+ * 2. Mâm cơm canh cua cá kho tộ
+ * 3. Bánh chưng & củ kiệu truyền thống
+ * 4. Phở bò truyền thống Việt Nam
+ * 5. Bánh mì thịt Việt Nam
+ * Toàn bộ 5 ảnh có tỷ lệ chuẩn 16:9 (1344×756) với mặt bàn gỗ kéo dài liền mạch sang bên trái
+ * và mâm cơm/món ăn trọn vẹn bên phải; mỗi ảnh đi kèm `scrimTone` hài hòa với tông màu mặt bàn.
+ */
 const HERO_SLIDES = [
   {
-    src: heroMealImg,
-    alt: 'Mâm cơm gia đình Việt gồm thịt kho trứng, canh chua cá và rau xào tỏi',
-    label: 'Mâm cơm gia đình Việt',
-    position: 'center 54%',
+    src: heroSlide1Img,
+    alt: 'Mâm cơm gia đình Việt truyền thống gồm tôm rim thịt, đậu phụ rán vàng, rau muống luộc, cà pháo và canh rau muống',
+    label: 'Mâm cơm gia đình truyền thống',
+    position: 'right 54%',
+    scrimTone: 'dark-wood',
   },
   {
     src: heroSlide2Img,
-    alt: 'Mỳ Ý sốt cà chua kem thảo mộc béo ngậy chuẩn vị nhà nấu',
-    label: 'Mỳ Ý sốt cà chua kem',
+    alt: 'Mâm cơm nhà Việt với canh cua mồng tơi, cá kho tộ, sườn rim mặn ngọt, mực xào cà chua và rau luộc',
+    label: 'Mâm cơm canh cua cá kho tộ',
     position: 'right center',
+    scrimTone: 'dark-wood',
   },
   {
     src: heroSlide3Img,
-    alt: 'Bữa ăn cân bằng dinh dưỡng gồm ức gà nướng, hạt diêm mạch, khoai lang, bơ và súp rau củ',
-    label: 'Bữa ăn cân bằng dinh dưỡng',
-    position: 'right center',
+    alt: 'Bánh chưng xanh truyền thống cắt miếng nhân đỗ xanh thịt mỡ ăn kèm củ kiệu muối chua',
+    label: 'Bánh chưng củ kiệu truyền thống',
+    position: 'right 52%',
+    scrimTone: 'forest-wood',
   },
   {
     src: heroSlide4Img,
-    alt: 'Tô cơm ức gà nướng mật ong ăn kèm ớt chuông xào, rau xanh và sốt kem thảo mộc',
-    label: 'Gà nướng sốt kem thảo mộc',
-    position: 'right center',
+    alt: 'Tô phở bò truyền thống Việt Nam đầy đặn hành lá dùng kèm chanh ớt và giấm tỏi',
+    label: 'Phở bò truyền thống Việt Nam',
+    position: 'right 54%',
+    scrimTone: 'warm-wood',
   },
   {
     src: heroSlide5Img,
-    alt: 'Ức gà áp chảo thảo mộc dùng kèm khoai tây nghiền, măng tây và cà rốt nướng',
-    label: 'Ức gà áp chảo măng tây',
-    position: 'right center',
-  },
-]
-
-const HIGHLIGHTS = [
-  {
-    Emblem: FastMenuEmblem,
-    title: 'Lên thực đơn nhanh chóng',
-    desc: 'Không còn mất thời gian suy nghĩ hôm nay ăn gì. DailyMeal giúp bạn dễ dàng lựa chọn những món ăn phù hợp cho bữa cơm gia đình.',
-  },
-  {
-    Emblem: FlexibleSwapEmblem,
-    title: 'Tùy chỉnh món ăn linh hoạt',
-    desc: 'Dễ dàng thay đổi món theo sở thích mà vẫn đảm bảo sự cân đối cho cả bữa ăn.',
-  },
-  {
-    Emblem: BalancedNutritionEmblem,
-    title: 'Cân bằng dinh dưỡng gia đình',
-    desc: 'Kết hợp hài hòa các món ăn, mang đến những bữa cơm đa dạng và cân bằng dinh dưỡng.',
-  },
-  {
-    Emblem: FreshWeeklyMenuEmblem,
-    title: 'Làm mới thực đơn mỗi ngày',
-    desc: 'Khám phá thực đơn 7 ngày với nhiều món ăn phong phú, giúp bữa cơm gia đình luôn mới mẻ và hấp dẫn.',
+    alt: 'Bánh mì thịt Việt Nam vỏ giòn rụm kẹp thịt xá xíu, chả lụa, rau mùi, dưa leo và đồ chua',
+    label: 'Bánh mì thịt Việt Nam',
+    position: 'right 46%',
+    scrimTone: 'dark-wood',
   },
 ]
 
@@ -118,33 +110,6 @@ const AUDIENCE_CARDS = [
     id: 'office',
     img: audienceOfficeImg,
     alt: 'Nhân viên văn phòng xem thực đơn bữa ăn lành mạnh trên điện thoại',
-  },
-]
-
-const STEPS = [
-  {
-    stepNo: '01',
-    Emblem: StepOpenAppEmblem,
-    title: 'Mở ứng dụng',
-    desc: 'Chọn khẩu vị, số thành viên và nguyên liệu cần tránh.',
-  },
-  {
-    stepNo: '02',
-    Emblem: StepMealTrayEmblem,
-    title: 'Nhận mâm cơm gợi ý',
-    desc: 'Gợi ý ngay mâm cơm đủ món mặn, canh và rau cân bằng dinh dưỡng.',
-  },
-  {
-    stepNo: '03',
-    Emblem: StepSwapDishEmblem,
-    title: 'Đổi món nếu cần',
-    desc: 'Linh hoạt thay đổi tối đa 3 lần theo nguyên liệu sẵn có chỉ với một chạm.',
-  },
-  {
-    stepNo: '04',
-    Emblem: StepConfirmMealEmblem,
-    title: 'Chốt mâm',
-    desc: 'Xác nhận thực đơn, tự động gom giỏ đi chợ theo quầy và bắt đầu nấu ăn.',
   },
 ]
 
@@ -172,9 +137,10 @@ export default function LandingPage() {
   const [previewTab, setPreviewTab] = useState('main')
   const [dbRecipesById, setDbRecipesById] = useState({})
 
-  // Tự động luân chuyển 5 ảnh món ăn sau mỗi 5 giây; khi người dùng chọn chấm bất kỳ,
-  // đồng hồ 5 giây được khởi động lại và tiếp tục chuyển sang món kế tiếp.
+  // Tự động luân chuyển 5 ảnh món ăn sau mỗi 5 giây; tôn trọng tùy chọn giảm chuyển động
+  // của hệ điều hành và khởi động lại bộ đếm khi người dùng chủ động chọn chấm bất kỳ.
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
     const timer = window.setTimeout(() => {
       setHeroSlide(prev => ({
         index: (prev.index + 1) % HERO_SLIDES.length,
@@ -188,9 +154,11 @@ export default function LandingPage() {
     setHeroSlide(prev => ({ index: idx, tick: prev.tick + 1 }))
   }
 
+  // Làm tròn mốc tối thiểu 2.500 công thức để con số giới thiệu đồng nhất và gọn đẹp
   const displayTotal = useMemo(() => {
     const count = totalRecipesCount > 0 ? totalRecipesCount : catalogDishes.length
-    return count > 0 ? count.toLocaleString('vi-VN') : '2.400'
+    const displayCount = count > 2500 ? count : 2500
+    return displayCount.toLocaleString('vi-VN')
   }, [totalRecipesCount, catalogDishes.length])
 
   const activeTopic = useMemo(
@@ -256,6 +224,7 @@ export default function LandingPage() {
 
           <nav className="lp-nav" aria-label="Điều hướng trang giới thiệu">
             <a href="#features">Tính năng</a>
+            <a href="#solutions">Giải pháp</a>
             <a href="#how-it-works">Cách hoạt động</a>
             <a href="#preview">Gợi ý món</a>
             <a href="#catalog">Kho món ăn</a>
@@ -295,6 +264,7 @@ export default function LandingPage() {
         <div className={`lp-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}>
           <div className="lp-mobile-links">
             <a href="#features" onClick={() => setMobileMenuOpen(false)}>Tính năng</a>
+            <a href="#solutions" onClick={() => setMobileMenuOpen(false)}>Giải pháp</a>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>Cách hoạt động</a>
             <a href="#preview" onClick={() => setMobileMenuOpen(false)}>Gợi ý món</a>
             <a href="#catalog" onClick={() => setMobileMenuOpen(false)}>Kho món ăn</a>
@@ -330,7 +300,11 @@ export default function LandingPage() {
                     />
                   )
                 })}
-                <div className="lp-hero-scrim" aria-hidden="true" />
+                <div
+                  className="lp-hero-scrim"
+                  data-tone={HERO_SLIDES[heroSlide.index]?.scrimTone || 'dark-wood'}
+                  aria-hidden="true"
+                />
               </div>
 
               <div className="lp-hero-content">
@@ -396,36 +370,23 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 3. Value Highlights */}
-        <section id="features" className="lp-section">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2>Vì sao nên chọn DailyMeal?</h2>
-              <p>
-                Tối giản mọi bước chuẩn bị từ khâu nghĩ món, đi chợ đến lúc đứng bếp để bữa cơm nhà
-                luôn nhẹ nhàng và trọn vị.
-              </p>
-            </div>
+        {/* 3. Value Highlights — ĐIỂM SÁNG DAILYMEAL (Lưới Bento 2×2 pastel) */}
+        <HighlightsShowcaseSection />
 
-            <div className="lp-highlights-grid">
-              {HIGHLIGHTS.map(({ Emblem, title, desc }) => (
-                <article key={title} className="lp-highlight-card">
-                  <div className="lp-highlight-emblem" aria-hidden="true">
-                    <Emblem size={26} />
-                  </div>
-                  <h3>{title}</h3>
-                  <p>{desc}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 4. Target Audience */}
-        <section className="lp-section lp-section-tint">
+        {/* 4. Target Audience — Giải pháp cho mọi bữa ăn trong gia đình */}
+        <section id="solutions" className="lp-section lp-section-tint">
           <div className="lp-container lp-audience-grid">
             <div className="lp-audience-copy">
-              <h2 className="lp-h2">Giải pháp cho mọi bữa ăn trong gia đình</h2>
+              <h2 className="lp-h2 lp-h2--decorated">
+                Giải pháp cho{' '}
+                <span className="lp-h2-accent">
+                  mọi bữa ăn
+                  <WarmDoubleBrushUnderline className="lp-brush-underline--full" />
+                  <BotanicalLeafSprig />
+                </span>
+                <br />
+                trong gia đình
+              </h2>
 
               <ul className="lp-audience-highlights">
                 <li>
@@ -478,35 +439,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 5. 4-Step Process */}
-        <section id="how-it-works" className="lp-section">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2>Chỉ với 4 bước đơn giản</h2>
-              <p>Từ lúc mở ứng dụng tới khi chốt xong mâm cơm cả nhà chỉ mất vài chục giây.</p>
-            </div>
-
-            <div className="lp-steps-grid">
-              {STEPS.map(({ stepNo, Emblem, title, desc }, idx) => (
-                <Fragment key={title}>
-                  <article className="lp-step-card">
-                    <div className="lp-step-ico" aria-hidden="true">
-                      <Emblem size={25} />
-                      <span className="lp-step-num">{stepNo}</span>
-                    </div>
-                    <h3>{title}</h3>
-                    <p>{desc}</p>
-                  </article>
-                  {idx < STEPS.length - 1 && (
-                    <div className="lp-step-arrow" aria-hidden="true">
-                      <ArrowRight size={20} strokeWidth={2} />
-                    </div>
-                  )}
-                </Fragment>
-              ))}
-            </div>
-          </div>
-        </section>
+        {/* 5. 4-Step Process — Chỉ với 4 bước đơn giản (Mốc số xanh + 4 thẻ pastel minh họa) */}
+        <FourStepsSection />
 
         {/* 6. Interactive Live Product Preview (Nền xanh dịu — tách rõ với bước 4) */}
         <section id="preview" className="lp-section lp-section-tint">
@@ -516,7 +450,6 @@ export default function LandingPage() {
                 <span className="lp-preview-brand">
                   <BrandLogo size="preview" />
                 </span>
-                <span className="lp-preview-live">{displayTotal}+ công thức trực tuyến</span>
               </div>
 
               <div className="lp-preview-tabs" role="tablist" aria-label="Chọn chủ đề món ăn">
@@ -570,7 +503,18 @@ export default function LandingPage() {
             </div>
 
             <div className="lp-preview-copy">
-              <h2 className="lp-h2">Gợi ý thông minh, phù hợp với bạn</h2>
+              <h2 className="lp-h2 lp-h2--decorated">
+                Gợi ý thông minh,
+                <br />
+                <span className="lp-h2-accent">
+                  phù hợp{' '}
+                  <span className="lp-h2-underlined">
+                    với bạn
+                    <WarmDoubleBrushUnderline className="lp-brush-underline--tail" />
+                  </span>
+                  <BotanicalLeafSprig />
+                </span>
+              </h2>
 
               <div className="lp-feature-points">
                 <div className="lp-feature-point">
@@ -618,10 +562,19 @@ export default function LandingPage() {
         <section id="catalog" className="lp-section">
           <div className="lp-container lp-catalog-grid">
             <div>
-              <h2 className="lp-h2">Khám phá hàng nghìn món ngon từ truyền thống đến hiện đại</h2>
+              <h2 className="lp-h2 lp-h2--decorated lp-h2--catalog">
+                Khám phá{' '}
+                <span className="lp-h2-accent">
+                  hàng nghìn món ngon
+                  <TerracottaBrushUnderline />
+                  <BotanicalLeafSprig />
+                </span>
+                <br />
+                từ truyền thống đến hiện đại
+              </h2>
               <p className="lp-lead">
-                Từ mâm cơm gia đình thân quen như thịt kho, canh chua, rau xào đến các món đổi vị
-                cuối tuần — tất cả đều có định lượng và hướng dẫn rõ ràng.
+                Từ mâm cơm gia đình thân quen đến các món đổi vị cuối tuần — tất cả đều có định
+                lượng và hướng dẫn rõ ràng.
               </p>
               <div style={{ marginTop: 26 }}>
                 <button
@@ -641,6 +594,7 @@ export default function LandingPage() {
                   key={dish.id}
                   type="button"
                   className="lp-bento-dish"
+                  aria-label={`Khám phá công thức ${dish.name}`}
                   onClick={() => handleOpenAuth('register')}
                 >
                   <img
@@ -651,14 +605,11 @@ export default function LandingPage() {
                       e.currentTarget.src = dishFallback
                     }}
                   />
-                  <div className="lp-bento-scrim">
-                    <strong>{dish.name}</strong>
-                    <span>{dish.time || 30} phút · {dish.servings || 3} người</span>
-                  </div>
                 </button>
               ))}
 
               <div className="lp-bento-stat">
+                <StatBotanicalWatermark />
                 <div className="lp-bento-stat-num">{displayTotal}+</div>
                 <div className="lp-bento-stat-label">Món ăn đa dạng</div>
                 <div className="lp-bento-stat-sub">
@@ -773,6 +724,7 @@ export default function LandingPage() {
               <h4>Khám phá</h4>
               <div className="lp-footer-links">
                 <a href="#features">Điểm nổi bật</a>
+                <a href="#solutions">Giải pháp</a>
                 <a href="#how-it-works">Cách hoạt động</a>
                 <a href="#preview">Gợi ý món ăn</a>
                 <a href="#catalog">Kho công thức</a>
