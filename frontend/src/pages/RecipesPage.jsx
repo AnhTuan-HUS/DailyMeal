@@ -364,8 +364,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   // Bộ lọc nâng cao (mở từ nút "Bộ lọc"): chọn NHIỀU nguyên liệu chi tiết để lọc món có tất cả nguyên liệu đó
   const [multiIngredients, setMultiIngredients] = useState([])
   const [ingSearch, setIngSearch] = useState('')
-  const [remoteIngOptions, setRemoteIngOptions] = useState([])
-  const [loadingIngSuggest, setLoadingIngSuggest] = useState(false)
+  const [remoteIngState, setRemoteIngState] = useState({ query: '', items: [] })
   const [page, setPage] = useState(1)
 
   const [filterPanelOpen, setFilterPanelOpen] = useState(false)
@@ -373,7 +372,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const [apiDishTypes, setApiDishTypes] = useState([])
   const [rawApiItems, setRawApiItems] = useState([])
   const [meta, setMeta] = useState({ page: 1, limit: PAGE_LIMIT, total_items: 0, total_pages: 1 })
-  const [loading, setLoading] = useState(true)
+  const [settledFetchKey, setSettledFetchKey] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [usingFallback, setUsingFallback] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
@@ -443,6 +442,23 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const needsDeepPool =
     !hasIngredientFilters && (timeRange === 'over60' || timeRange === '30-60')
 
+  const multiIngSignature = useMemo(
+    () => multiIngredients.map(i => i.query).join(','),
+    [multiIngredients]
+  )
+  const fetchKey = [
+    debouncedQ,
+    dishTypeId,
+    methodId,
+    timeRange,
+    hasClientSideFilters ? 1 : page,
+    selectedGroup || '',
+    selectedIngredient?.query || '',
+    multiIngSignature,
+    reloadTick,
+  ].join('|')
+  const loading = !usingFallback && settledFetchKey !== fetchKey
+
   // Truy vấn trực tiếp trên toàn kho 2.496+ công thức và lọc nghiêm ngặt theo nguyên từ tiếng Việt
   useEffect(() => {
     let active = true
@@ -452,8 +468,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
       cooking_method_id: methodId !== 'all' ? Number(methodId) : undefined,
       max_cook_time: selectedTimeObj?.maxApi,
     }
-
-    setLoading(true)
 
     const dedupeItems = chunks => {
       const seen = new Map()
@@ -530,13 +544,14 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         setErrorMsg(err?.message || 'Không thể kết nối máy chủ công thức nấu ăn.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setSettledFetchKey(fetchKey)
       })
 
     return () => {
       active = false
     }
   }, [
+    fetchKey,
     debouncedQ,
     dishTypeId,
     methodId,
@@ -553,16 +568,23 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     reloadTick,
   ])
 
+  const trimmedIngSearch = ingSearch.trim()
+  const remoteIngOptions = useMemo(
+    () =>
+      filterPanelOpen && trimmedIngSearch && remoteIngState.query === trimmedIngSearch
+        ? remoteIngState.items
+        : [],
+    [filterPanelOpen, trimmedIngSearch, remoteIngState]
+  )
+  const loadingIngSuggest = Boolean(
+    filterPanelOpen && trimmedIngSearch && remoteIngState.query !== trimmedIngSearch
+  )
+
   // Truy vấn gợi ý nguyên liệu thật từ các công thức PostgreSQL khi người dùng gõ vào ô tìm nguyên liệu
   useEffect(() => {
-    const kw = ingSearch.trim()
-    if (!filterPanelOpen || kw.length < 1) {
-      setRemoteIngOptions([])
-      setLoadingIngSuggest(false)
-      return undefined
-    }
+    const kw = trimmedIngSearch
+    if (!filterPanelOpen || kw.length < 1) return undefined
     let active = true
-    setLoadingIngSuggest(true)
     const timer = setTimeout(() => {
       recipesApi
         .list({ q: kw, limit: 60 })
@@ -588,20 +610,17 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             .sort((a, b) => b.count - a.count || a.label.length - b.label.length)
             .slice(0, 14)
             .map(({ label, query: q }) => ({ label, query: q }))
-          setRemoteIngOptions(sorted)
+          setRemoteIngState({ query: kw, items: sorted })
         })
         .catch(() => {
-          if (active) setRemoteIngOptions([])
-        })
-        .finally(() => {
-          if (active) setLoadingIngSuggest(false)
+          if (active) setRemoteIngState({ query: kw, items: [] })
         })
     }, 200)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [filterPanelOpen, ingSearch])
+  }, [filterPanelOpen, trimmedIngSearch])
 
   // Danh sách nguyên liệu hiển thị gọn trong Bộ lọc:
   // - Khi ô tìm kiếm trống: chỉ hiện 12 nguyên liệu chính phổ biến (không liệt kê tràn lan 60+ mục).
@@ -718,7 +737,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   const hasAnyFilter = activeFilterCount > 0
 
   const resetAllFilters = useCallback(() => {
-    if (!usingFallback) setLoading(true)
     setQuery('')
     setDebouncedQ('')
     setDishTypeId('all')
@@ -729,7 +747,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
     setMultiIngredients([])
     setIngSearch('')
     setPage(1)
-  }, [usingFallback])
+  }, [])
 
   const resetPanelFilters = useCallback(() => {
     setDishTypeId('all')
@@ -781,7 +799,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
 
   function changePage(nextPage) {
     if (nextPage < 1 || nextPage > processedResults.totalPages || nextPage === page) return
-    setLoading(!hasClientSideFilters && !usingFallback)
     setPage(nextPage)
     scrollToElement('explore-results')
   }
@@ -797,7 +814,6 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
   function handleRetryApi() {
     setUsingFallback(false)
     setErrorMsg('')
-    setLoading(true)
     setReloadTick(t => t + 1)
   }
 
@@ -902,6 +918,21 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
             <div>
               <span className="exp-eyebrow">KHO CÔNG THỨC</span>
               <h3>Món ngon dành cho bạn</h3>
+              {!loading && !errorMsg && (
+                <p className="exp-total-summary">
+                  {hasAnyFilter ? (
+                    <>
+                      Tìm thấy <strong>{processedResults.totalItems.toLocaleString('vi-VN')}</strong> /{' '}
+                      {(totalRecipesCount || processedResults.totalItems).toLocaleString('vi-VN')} công thức
+                    </>
+                  ) : (
+                    <>
+                      Hiển thị <strong>{processedResults.items.length}</strong> /{' '}
+                      {(processedResults.totalItems || totalRecipesCount).toLocaleString('vi-VN')} công thức
+                    </>
+                  )}
+                </p>
+              )}
             </div>
 
             <div className="exp-results-controls">

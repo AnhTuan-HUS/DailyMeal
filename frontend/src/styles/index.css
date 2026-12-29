@@ -24,9 +24,9 @@
   --shadow-card: 0 1px 2px rgba(28, 38, 32, 0.04);
   --shadow-hover: 0 8px 20px rgba(28, 38, 32, 0.08);
 
-  /* Type Scale */
+  /* Type Scale — Đồng bộ 100% font Be Vietnam Pro toàn ứng dụng */
   --font-sans:  'Be Vietnam Pro', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-serif: 'Lora', Georgia, 'Times New Roman', serif;
+  --font-serif: var(--font-sans);
   --type-hero: clamp(34px, 3.5vw, 50px);
   --type-h1: clamp(28px, 2.8vw, 38px);
   --type-h2: clamp(22px, 2.1vw, 28px);
@@ -58,8 +58,8 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-button, input, select { font: inherit; cursor: pointer; }
-input { cursor: text; }
+button, input, select, textarea { font: inherit; cursor: pointer; }
+input, textarea { cursor: text; }
 img { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 ul, ol { padding-left: 1.2em; }
@@ -330,11 +330,11 @@ li { padding: 3px 0; }
   min-height: 82px;
   margin: 0 auto;
   padding: 8px 36px;
-  /* Lưới 3 cột đối xứng (1fr · ô giữa · 1fr) giữ thanh tìm kiếm luôn nằm đúng tâm tuyệt đối của Header */
+  /* Lưới 3 cột có chiều rộng tối thiểu hợp lý cho Logo & cụm tài khoản, tránh đè thanh tìm kiếm ở 1280–1440px */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 560px) minmax(0, 1fr);
+  grid-template-columns: minmax(210px, 1fr) minmax(260px, 520px) minmax(200px, 1fr);
   align-items: center;
-  gap: 24px;
+  gap: 20px;
 }
 .topbar-brand-btn {
   border: 0;
@@ -588,7 +588,7 @@ li { padding: 3px 0; }
   }
 }
 
-/* Tầng 2: Thanh tab 5 cột bằng nhau trải dài từ đầu đến cuối */
+/* Tầng 2: Thanh tab 6 cột bằng nhau (gồm cả Gia đình) trải dài từ đầu đến cuối */
 .topbar-subnav-wrap {
   width: 100%;
   background: #ffffff;
@@ -601,7 +601,7 @@ li { padding: 3px 0; }
   margin: 0 auto;
   padding: 0 36px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: stretch;
   min-width: 0;
 }
@@ -3200,8 +3200,24 @@ li { padding: 3px 0; }
 /* ============================================================
    Responsive â€” 1200px
    ============================================================ */
+@media (max-width: 1440px) {
+  .topbar-bar {
+    grid-template-columns: auto minmax(260px, 460px) auto;
+    gap: 16px;
+    padding: 8px 28px;
+  }
+  .topbar-nav {
+    padding: 0 28px;
+  }
+  .topbar-nav-link {
+    padding: 0 10px;
+    gap: 7px;
+    font-size: 14px;
+  }
+}
+
 @media (max-width: 1360px) {
-  .topbar-nav-link { font-size: 14px; }
+  .topbar-nav-link { font-size: 13.5px; }
 }
 
 @media (max-width: 1240px) {
@@ -3253,13 +3269,15 @@ li { padding: 3px 0; }
   .topbar-logo .dm-brand-wordmark { height: 34px; }
   .topbar-nav {
     padding: 0 8px;
+    grid-template-columns: repeat(6, minmax(84px, 1fr));
     overflow-x: auto;
     scrollbar-width: none;
   }
   .topbar-nav::-webkit-scrollbar { display: none; }
   .topbar-nav-link {
     font-size: 12.5px;
-    padding: 0 6px;
+    padding: 0 8px;
+    min-width: 84px;
   }
   .topbar-intro-wrap { padding: 0 16px; margin-top: 16px; }
   .main { padding: 14px 16px 40px; }
@@ -20454,13 +20472,19 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 .mp2-week-board {
   display: grid;
-  grid-template-columns: repeat(7, minmax(168px, 1fr));
+  /* Chia đều 7 cột co giãn trong khung desktop (>= 1024px) để Thứ 7 / CN không bị tràn ngang ở 1440px */
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: auto auto auto auto;
   background: #ffffff;
   border: 1px solid #dce7de;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 4px 20px rgba(18, 42, 26, 0.045);
+}
+@media (max-width: 1023px) {
+  .mp2-week-board {
+    grid-template-columns: repeat(7, minmax(156px, 1fr));
+  }
 }
 
 .mp2-wb-col-head {
@@ -22060,4 +22084,305 @@ html.is-compact .panel { padding: 14px 16px; }
   .hm-explore-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================
+   P2 UI/UX POLISH — CHATBOT MARKDOWN, MODAL SAFE HIDE,
+   RECIPES COUNT SUMMARY & RECIPE QUICK-VIEW MODAL
+   ============================================================ */
+
+/* Ẩn nút nổi & bong bóng thoại của Trợ lý Bếp khi có hộp thoại modal khác đang mở */
+.dmc-root.is-modal-hidden .dmc-launcher,
+.dmc-root.is-modal-hidden .dmc-speech-bubble {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.9);
+}
+
+/* Hiển thị Markdown gọn sạch trong bong bóng trả lời của Bot */
+.dmc-md {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.55;
+  color: inherit;
+}
+.dmc-md-p {
+  margin: 0;
+}
+.dmc-md-heading {
+  margin: 4px 0 0;
+  font-weight: 700;
+  color: #163a24;
+}
+.dmc-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dmc-md-list li {
+  padding-left: 2px;
+}
+.dmc-md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: rgba(31, 111, 62, 0.09);
+  color: #184e2c;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+/* Nhãn tổng số công thức trên trang Khám phá món ăn */
+.exp-total-summary {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #53665a;
+}
+.exp-total-summary strong {
+  color: #1f6b43;
+  font-weight: 700;
+}
+
+/* Hộp thoại xem nhanh công thức (RecipeQuickViewModal) từ Trang chủ */
+.rqv-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 28, 20, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.rqv-modal {
+  width: 100%;
+  max-width: 580px;
+  max-height: min(88vh, 760px);
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #dde6df;
+  box-shadow: 0 24px 60px rgba(15, 32, 22, 0.24);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.rqv-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 240px;
+  background: #eef4ef;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.rqv-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.rqv-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(17, 29, 22, 0.68);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.rqv-close-btn:hover {
+  background: rgba(17, 29, 22, 0.88);
+}
+.rqv-body {
+  padding: 20px 22px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rqv-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rqv-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1f6b43;
+  margin-bottom: 4px;
+}
+.rqv-title {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #14251b;
+}
+.rqv-save-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid #d6e2d9;
+  background: #f8fbf8;
+  color: #4a5e52;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.rqv-save-btn.is-saved,
+.rqv-save-btn:hover {
+  border-color: #d94c4c;
+  background: #fff3f3;
+  color: #d94c4c;
+}
+.rqv-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 13.5px;
+  color: #475b4f;
+}
+.rqv-metrics span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.rqv-allergy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff7eb;
+  border: 1px solid #f5d8a8;
+  color: #8a4b08;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rqv-loading {
+  margin: 0;
+  font-size: 13.5px;
+  color: #5b6e62;
+}
+.rqv-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rqv-sec h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #193123;
+}
+.rqv-ing-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 14px;
+  font-size: 13px;
+  color: #34473c;
+}
+.rqv-more-note {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #5c7064;
+}
+.rqv-step-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #34473c;
+}
+.rqv-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #ebf1ec;
+  flex-wrap: wrap;
+}
+.rqv-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1.5px solid #cfe0d4;
+  background: #ffffff;
+  color: #1c3a28;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rqv-btn-secondary:hover {
+  background: #f3f9f5;
+  border-color: #1f6b43;
+  color: #1f6b43;
+}
+.rqv-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 0;
+  background: #1f6b43;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rqv-btn-primary:hover {
+  background: #185535;
+}
+@media (max-width: 560px) {
+  .rqv-ing-list {
+    grid-template-columns: 1fr;
+  }
+  .rqv-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .rqv-btn-secondary,
+  .rqv-btn-primary {
+    justify-content: center;
+  }
+}
+
+/* Trạng thái tải chunk trang gọn nhẹ cho React.Suspense */
+.dm-page-loader {
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #53665a;
 }

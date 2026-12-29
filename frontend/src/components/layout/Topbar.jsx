@@ -7,7 +7,7 @@
  *     kèm biểu tượng trực quan và trạng thái đang chọn xanh lá trẻ trung.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, ChefHat, Home, Search, ShoppingCart } from 'lucide-react'
+import { CalendarDays, ChefHat, Home, Search, ShoppingCart, Users } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import BrandLogo from '@/components/common/BrandLogo'
@@ -15,12 +15,14 @@ import HeaderSearchBox from '@/components/layout/HeaderSearchBox'
 import NotificationMenu from '@/components/layout/NotificationMenu'
 import UserMenu from '@/components/layout/UserMenu'
 
+/** Danh sách 6 mục điều hướng chính (bao gồm Gia đình để truy cập 1 chạm trên cả Desktop lẫn Mobile). */
 const NAV_ITEMS = [
   { page: 'home',     label: 'Trang chủ',       shortLabel: 'Trang chủ', Icon: Home },
   { page: 'recipes',  label: 'Khám phá món ăn', shortLabel: 'Khám phá',  Icon: Search },
   { page: 'plan',     label: 'Lên thực đơn',    shortLabel: 'Thực đơn',  Icon: CalendarDays },
   { page: 'shopping', label: 'Đi chợ',          shortLabel: 'Đi chợ',    Icon: ShoppingCart },
   { page: 'cook',     label: 'Vào bếp',         shortLabel: 'Vào bếp',   Icon: ChefHat },
+  { page: 'family',   label: 'Gia đình',        shortLabel: 'Gia đình',  Icon: Users },
 ]
 
 /** Bảng tra cứu nhãn phụ (eyebrow) và tiêu đề chính (H1) tương ứng với từng mã trang. */

@@ -4,14 +4,15 @@
  * tại 3 vị trí (Launcher, Header, Bong bóng tin nhắn Bot), kết nối dữ liệu thực đơn, tủ lạnh, gia đình & kho công thức thật.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, ImagePlus, RotateCcw, Send, Sprout, X } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Clock, RotateCcw, Send, Sprout, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
-import { useToast } from '@/context/ToastContext'
 import { chatApi, isValidChatSessionId } from '@/services'
 import { recipesApi, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
 import { getSlotDishIds } from '@/utils/mealPlan'
+import { getScopedStorageKey, getUserScopeId } from '@/utils/userStorage'
+import ChatMarkdown from './ChatMarkdown'
 import MascotAvatar from './MascotAvatar'
 
 const CHAT_HISTORY_KEY = 'dm_kitchen_chat_history_v1'
@@ -20,8 +21,6 @@ const WELCOME_DISMISSED_KEY = 'dm_kitchen_chat_welcome_dismissed_v1'
 const CHAT_POS_KEY = 'dm_kitchen_chat_pos_v2'
 const MASCOT_SIZE = 76
 const SAFE_EDGE = 16
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 const ROTATING_BUBBLE_PROMPTS = [
   'Bạn cần mình giúp gì nào?',
@@ -106,9 +105,9 @@ function getInitialWelcome() {
   ]
 }
 
-function loadSavedMessages() {
+function loadSavedMessages(scope) {
   try {
-    const raw = localStorage.getItem(CHAT_HISTORY_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(CHAT_HISTORY_KEY, scope))
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) return parsed
@@ -119,17 +118,17 @@ function loadSavedMessages() {
   return getInitialWelcome()
 }
 
-function loadWelcomeDismissed() {
+function loadWelcomeDismissed(scope) {
   try {
-    return localStorage.getItem(WELCOME_DISMISSED_KEY) === '1'
+    return localStorage.getItem(getScopedStorageKey(WELCOME_DISMISSED_KEY, scope)) === '1'
   } catch {
     return false
   }
 }
 
-function loadSavedSessionId() {
+function loadSavedSessionId(scope) {
   try {
-    const raw = localStorage.getItem(CHAT_SESSION_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(CHAT_SESSION_KEY, scope))
     return isValidChatSessionId(raw) ? raw : ''
   } catch {
     return ''
@@ -137,7 +136,8 @@ function loadSavedSessionId() {
 }
 
 export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNavigate }) {
-  const { isAuthenticated } = useAuth()
+  const { user, isAuthenticated } = useAuth()
+  const userScope = getUserScopeId(user)
   const {
     catalogDishes,
     dishCache,
@@ -149,17 +149,12 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     members,
     mealProfile,
   } = useApp()
-  const toast = useToast()
-
   const [open, setOpen] = useState(false)
-  const [welcomeDismissed, setWelcomeDismissed] = useState(loadWelcomeDismissed)
-  const [messages, setMessages] = useState(loadSavedMessages)
-  const [chatSessionId, setChatSessionId] = useState(loadSavedSessionId)
+  const [welcomeDismissed, setWelcomeDismissed] = useState(() => loadWelcomeDismissed(userScope))
+  const [messages, setMessages] = useState(() => loadSavedMessages(userScope))
+  const [chatSessionId, setChatSessionId] = useState(() => loadSavedSessionId(userScope))
   const [aiOnline, setAiOnline] = useState(false)
   const [draft, setDraft] = useState('')
-  const [attachedImage, setAttachedImage] = useState(null)
-  const [dragOverFile, setDragOverFile] = useState(false)
-  const [zoomImage, setZoomImage] = useState(null)
   const [thinking, setThinking] = useState(false)
   const [sessionSeed] = useState(() => Math.floor(Math.random() * 1e6))
   const [viewport, setViewport] = useState(getViewportSize)
@@ -169,12 +164,32 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   const [phraseOffset, setPhraseOffset] = useState(0)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
+  const [hasExternalModalOpen, setHasExternalModalOpen] = useState(false)
 
   const listEndRef = useRef(null)
   const inputRef = useRef(null)
-  const fileInputRef = useRef(null)
   const promptsRef = useRef(null)
   const msgSeqRef = useRef(1)
+
+  // Theo dõi các hộp thoại modal khác trong DOM để tự ẩn bong bóng mascot, tránh đè lên nút "+ Thêm" / "Lưu"
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    const checkModalPresence = () => {
+      const dialogs = document.querySelectorAll(
+        '[role="dialog"][aria-modal="true"], .dm-modal-backdrop, .cs-modal-backdrop, .rqv-backdrop, .auth-overlay'
+      )
+      let foundExternal = false
+      dialogs.forEach(el => {
+        if (!el.closest('.dmc-root')) foundExternal = true
+      })
+      setHasExternalModalOpen(foundExternal)
+    }
+
+    checkModalPresence()
+    const observer = new MutationObserver(checkModalPresence)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
   const abortStreamRef = useRef(null)
   const sessionLoadedRef = useRef(false)
   const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, origX: 0, origY: 0 })
@@ -190,12 +205,13 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
   useEffect(() => {
     try {
-      if (chatSessionId) localStorage.setItem(CHAT_SESSION_KEY, chatSessionId)
-      else localStorage.removeItem(CHAT_SESSION_KEY)
+      const key = getScopedStorageKey(CHAT_SESSION_KEY, userScope)
+      if (chatSessionId) localStorage.setItem(key, chatSessionId)
+      else localStorage.removeItem(key)
     } catch {
       // Bỏ qua lỗi bộ nhớ
     }
-  }, [chatSessionId])
+  }, [chatSessionId, userScope])
 
   // Tải lại lịch sử phiên hội thoại từ Redis (`GET /api/v1/chat/sessions/{session_id}`) khi đã đăng nhập
   useEffect(() => {
@@ -290,12 +306,12 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
   useEffect(() => {
     try {
-      const compact = messages.slice(-24).map(m => (m.image ? { ...m, image: null, hadImage: true } : m))
-      localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(compact))
+      const compact = messages.slice(-24)
+      localStorage.setItem(getScopedStorageKey(CHAT_HISTORY_KEY, userScope), JSON.stringify(compact))
     } catch {
       // Bỏ qua lỗi bộ nhớ
     }
-  }, [messages])
+  }, [messages, userScope])
 
   useEffect(() => {
     if (open) {
@@ -308,7 +324,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     e.stopPropagation()
     setWelcomeDismissed(true)
     try {
-      localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+      localStorage.setItem(getScopedStorageKey(WELCOME_DISMISSED_KEY, userScope), '1')
     } catch {
       // Bỏ qua
     }
@@ -521,105 +537,21 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     }
   }
 
-  function handleImageFile(file) {
-    if (!file) return
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      toast('Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WEBP nhé.')
-      return
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      toast('Ảnh hơi lớn (> 5MB), bạn chọn ảnh nhẹ hơn giúp mình nhé.')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAttachedImage({
-          url: reader.result,
-          name: file.name || 'anh-bep.jpg',
-          sizeKb: Math.max(1, Math.round(file.size / 1024)),
-        })
-      }
-    }
-    reader.readAsDataURL(file)
-  }
-
-  function handlePasteImage(e) {
-    const items = e.clipboardData?.items
-    if (!items) return
-    for (const item of items) {
-      if (item.type && item.type.startsWith('image/')) {
-        const file = item.getAsFile()
-        if (file) {
-          e.preventDefault()
-          handleImageFile(file)
-          break
-        }
-      }
-    }
-  }
-
-  function handleWindowDragOver(e) {
-    if (e.dataTransfer?.types?.includes('Files')) {
-      e.preventDefault()
-      setDragOverFile(true)
-    }
-  }
-
-  function handleWindowDragLeave(e) {
-    if (!e.currentTarget.contains(e.relatedTarget)) {
-      setDragOverFile(false)
-    }
-  }
-
-  function handleWindowDrop(e) {
-    e.preventDefault()
-    setDragOverFile(false)
-    const file = e.dataTransfer?.files?.[0]
-    if (file && file.type.startsWith('image/')) {
-      handleImageFile(file)
-    } else if (file) {
-      toast('Bạn thả đúng tệp hình ảnh (JPG, PNG, WEBP) giúp mình nhé.')
-    }
-  }
-
-  async function submitPrompt(rawText, overrideImage = null) {
+  async function submitPrompt(rawText) {
     const clean = String(rawText || '').trim()
-    const pendingImg = overrideImage || attachedImage
-    if ((!clean && !pendingImg) || thinking) return
+    if (!clean || thinking) return
 
     const userSeq = msgSeqRef.current++
     const userMsg = {
       id: `u-${sessionSeed}-${userSeq}`,
       sender: 'user',
       text: clean,
-      image: pendingImg?.url || null,
-      imageName: pendingImg?.name || '',
     }
     setMessages(prev => [...prev, userMsg])
-    if (!overrideImage) {
-      setDraft('')
-      setAttachedImage(null)
-    }
+    setDraft('')
     setThinking(true)
 
     try {
-      const activePool = safeCatalog.length > 0 ? safeCatalog : catalogDishes
-      if (pendingImg && !clean) {
-        const botSeq = msgSeqRef.current++
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `b-${sessionSeed}-${botSeq}`,
-            sender: 'bot',
-            text: 'Mình đã nhận được hình ảnh của bạn! Bạn gõ thêm tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để Trợ lý AI gợi ý công thức chuẩn nhé.',
-            dishes: activePool.slice(0, 2).map(formatDishCard),
-            action: { page: 'recipes', label: 'Tìm trong kho công thức' },
-          },
-        ])
-        return
-      }
-
       // Ưu tiên gọi API Chatbot AI thực tế (SSE stream `/api/v1/chat/messages/stream` -> fallback `/api/v1/chat/messages`) khi đã đăng nhập
       if (isAuthenticated) {
         const botSeq = msgSeqRef.current++
@@ -836,27 +768,19 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   }
 
   const hasUserMessages = messages.some(m => m.sender === 'user')
-  const hasSendContent = Boolean(draft.trim() || attachedImage)
+  const hasSendContent = Boolean(draft.trim())
+  const hideFloatingForModal = hasExternalModalOpen && !open
 
   return (
-    <div className="dmc-root">
+    <div className={`dmc-root${hideFloatingForModal ? ' is-modal-hidden' : ''}`}>
       {/* Cửa sổ khung chat định vị thông minh theo tọa độ mascot */}
       <section
-        className={`dmc-window${open ? ' is-open' : ' is-closed'}${dragOverFile ? ' is-drop-target' : ''}`}
+        className={`dmc-window${open ? ' is-open' : ' is-closed'}`}
         style={windowStyle}
         role="dialog"
         aria-hidden={!open}
         aria-label="Trợ lý Bếp DailyMeal"
-        onDragOver={handleWindowDragOver}
-        onDragLeave={handleWindowDragLeave}
-        onDrop={handleWindowDrop}
       >
-        {dragOverFile && (
-          <div className="dmc-drop-overlay" aria-hidden="true">
-            <ImagePlus size={26} strokeWidth={1.8} />
-            <span>Thả ảnh nguyên liệu hoặc món ăn vào đây</span>
-          </div>
-        )}
 
           {/* Vị trí 2: Header của khung cửa sổ Chat (viền chỉ khâu tạp dề) */}
           <header className="dmc-header">
@@ -914,7 +838,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                     <span />
                   </div>
                   <p>
-                    Hỏi mình thực đơn hôm nay, mẹo nấu ăn hoặc gửi ảnh nguyên liệu để cùng tìm món ngon cho cả nhà.
+                    Hỏi mình thực đơn hôm nay, mẹo nấu ăn hoặc nguyên liệu sẵn có để cùng tìm món ngon cho cả nhà.
                   </p>
                 </div>
               )}
@@ -924,19 +848,6 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                   return (
                     <div key={msg.id} className="dmc-row is-user">
                       <div className="dmc-bubble is-user">
-                        {msg.image && (
-                          <button
-                            type="button"
-                            className="dmc-bubble-img-btn"
-                            onClick={() => setZoomImage({ url: msg.image, name: msg.imageName })}
-                            aria-label="Phóng to hình ảnh đã gửi"
-                          >
-                            <img src={msg.image} alt={msg.imageName || 'Hình ảnh đính kèm'} />
-                          </button>
-                        )}
-                        {msg.hadImage && !msg.image && (
-                          <span className="dmc-img-archived">[Đã đính kèm hình ảnh]</span>
-                        )}
                         {msg.text && <span>{msg.text}</span>}
                       </div>
                     </div>
@@ -952,7 +863,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
                     <div className="dmc-bot-col">
                       <div className="dmc-bubble is-bot">
-                        <p>{msg.text}</p>
+                        <ChatMarkdown text={msg.text} />
 
                         {Array.isArray(msg.dishes) && msg.dishes.length > 0 && (
                           <div className="dmc-dish-links">
@@ -1089,56 +1000,14 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
             )}
           </div>
 
-          {/* Thanh xem trước ảnh đã chọn/dán trước khi gửi */}
-          {attachedImage && (
-            <div className="dmc-preview-strip">
-              <div className="dmc-preview-thumb">
-                <img src={attachedImage.url} alt={attachedImage.name} />
-                <button
-                  type="button"
-                  className="dmc-preview-remove"
-                  aria-label="Gỡ ảnh đính kèm"
-                  onClick={() => setAttachedImage(null)}
-                >
-                  <X size={11} strokeWidth={2.4} />
-                </button>
-              </div>
-              <div className="dmc-preview-meta">
-                <strong>{attachedImage.name}</strong>
-                <span>{attachedImage.sizeKb} KB · Nhấn Gửi để đính kèm</span>
-              </div>
-            </div>
-          )}
-
-          {/* Thanh nhập tin nhắn + Chèn ảnh (File / Drag&Drop / Paste) */}
+          {/* Thanh nhập tin nhắn hỏi Trợ lý Bếp */}
           <form className="dmc-input-bar" onSubmit={handleFormSubmit}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              hidden
-              onChange={e => {
-                const f = e.target.files?.[0]
-                if (f) handleImageFile(f)
-                e.target.value = ''
-              }}
-            />
-            <button
-              type="button"
-              className="dmc-attach-btn"
-              title="Đính kèm ảnh (JPG, PNG, WEBP ≤ 5MB)"
-              aria-label="Đính kèm hình ảnh"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus size={18} strokeWidth={1.9} />
-            </button>
             <input
               ref={inputRef}
               type="text"
               value={draft}
               onChange={e => setDraft(e.target.value)}
-              onPaste={handlePasteImage}
-              placeholder="Hỏi món ăn, nguyên liệu hoặc dán ảnh..."
+              placeholder="Hỏi món ăn, nguyên liệu hoặc thực đơn hôm nay..."
               aria-label="Nhập câu hỏi cho Trợ lý Bếp DailyMeal"
             />
             <button
@@ -1151,31 +1020,6 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
             </button>
           </form>
         </section>
-
-      {/* Lightbox phóng to ảnh đã gửi trong đoạn chat */}
-      {zoomImage && (
-        <div
-          className="dmc-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Xem ảnh phóng to"
-          onClick={() => setZoomImage(null)}
-        >
-          <button
-            type="button"
-            className="dmc-lightbox-close"
-            aria-label="Đóng xem ảnh"
-            onClick={() => setZoomImage(null)}
-          >
-            <X size={18} strokeWidth={2.2} />
-          </button>
-          <img
-            src={zoomImage.url}
-            alt={zoomImage.name || 'Ảnh phóng to'}
-            onClick={e => e.stopPropagation()}
-          />
-        </div>
-      )}
 
       {/* Bong bóng thoại tự động luân phiên đổi câu gợi ý (tự lật trái/phải theo vị trí mascot) */}
       {showBubble && (

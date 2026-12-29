@@ -26,6 +26,7 @@ import { useToast } from '@/context/ToastContext'
 import BrandLogo from '@/components/common/BrandLogo'
 import MealSlotLogo from '@/components/common/MealSlotLogo'
 import EmptyMealStateCard from '@/components/plan/EmptyMealStateCard'
+import RecipeQuickViewModal from '@/components/recipe/RecipeQuickViewModal'
 
 const FULL_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
@@ -47,17 +48,25 @@ const DEFAULT_DISH_TYPES = [
 ]
 
 /**
- * Bộ 4 món ăn thật được tuyển chọn có hình ảnh rõ nét, đẹp mắt nhất từ PostgreSQL
- * cho từng mục Loại món ăn trong khu vực 03 · Hương vị chọn lọc.
+ * Ưu tiên các công thức có ảnh thật (không phải ảnh fallback) lên đầu danh sách
+ * trước khi chọn bộ món hiển thị ở khu vực Hương vị chọn lọc.
+ *
+ * @param {Array<object>} items - Danh sách công thức nhận từ API.
+ * @returns {Array<object>}
  */
-const CURATED_EXPLORE_IDS = {
-  all: [925, 226, 2257, 636],
-  1: [925, 785, 1992, 1354],
-  2: [226, 221, 131, 100],
-  3: [2257, 1631, 2255, 1622],
-  4: [628, 286, 1333, 631],
-  5: [634, 1349, 636, 1645],
-  6: [291, 1855],
+function prioritizeRecipesWithImage(items) {
+  if (!Array.isArray(items) || items.length === 0) return []
+  const withImage = []
+  const withoutImage = []
+  items.forEach(dish => {
+    if (!dish?.id) return
+    if (dish.img && !String(dish.img).includes('dish-fallback')) {
+      withImage.push(dish)
+    } else {
+      withoutImage.push(dish)
+    }
+  })
+  return [...withImage, ...withoutImage]
 }
 
 function dishPrefix(dish) {
@@ -170,6 +179,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const [selectedDishTypeId, setSelectedDishTypeId] = useState('all')
   const [exploreByType, setExploreByType] = useState({})
   const [loadingExplore, setLoadingExplore] = useState(false)
+  const [quickViewDish, setQuickViewDish] = useState(null)
 
   const { parallaxRef, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
@@ -197,45 +207,25 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     }
   }, [])
 
-  // Nạp đúng các món ăn có hình ảnh đẹp mắt nhất từ PostgreSQL theo từng mục loại món (có dự phòng tự động từ API danh sách)
+  // Nạp động danh sách món theo từng `dish_type_id` từ `/api/v1/recipes` (không hardcode recipe_id để tránh 404)
   useEffect(() => {
     if (exploreByType[selectedDishTypeId]) return undefined
     let active = true
     setLoadingExplore(true)
 
-    const curatedIds = CURATED_EXPLORE_IDS[selectedDishTypeId] || []
-    const fallbackParams =
+    const queryParams =
       selectedDishTypeId === 'all'
-        ? { page: 1, limit: 16 }
+        ? { page: 1, limit: 20 }
         : { dish_type_id: Number(selectedDishTypeId), page: 1, limit: 16 }
 
     ;(async () => {
       try {
-        let curated = []
-        if (curatedIds.length > 0) {
-          const settled = await Promise.allSettled(curatedIds.map(id => recipesApi.get(id)))
-          curated = settled
-            .filter(r => r.status === 'fulfilled' && r.value?.id)
-            .map(r => r.value)
-        }
-
-        // Bổ sung thêm từ danh sách nếu CSDL thiếu bất kỳ ID tuyển chọn nào
-        if (curated.length < Math.min(4, curatedIds.length || 4)) {
-          const { items } = await recipesApi.list(fallbackParams).catch(() => ({ items: [] }))
-          const extra = Array.isArray(items) ? items : []
-          const seen = new Set(curated.map(d => d.id))
-          for (const d of extra) {
-            if (curated.length >= 4) break
-            if (d?.id && !seen.has(d.id)) {
-              curated.push(d)
-              seen.add(d.id)
-            }
-          }
-        }
-
+        const { items } = await recipesApi.list(queryParams)
         if (!active) return
-        if (curated.length > 0) registerDishInCache(curated)
-        setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: curated }))
+        const prioritized = prioritizeRecipesWithImage(items)
+        const picked = pickDistinctGallery(prioritized, [], 4)
+        if (picked.length > 0) registerDishInCache(picked)
+        setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: picked }))
       } catch {
         if (active) {
           setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: [] }))
@@ -347,10 +337,16 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     toast(wasSaved ? 'Đã bỏ khỏi món đã lưu' : `Đã lưu "${cleanName}" vào món yêu thích`)
   }
 
-  function openRecipeKey(e, dishId) {
+  /** Mở hộp thoại xem nhanh chi tiết công thức ngay trên Trang chủ thay vì nhảy đột ngột sang `/cook`. */
+  function openQuickView(dish) {
+    if (!dish?.id) return
+    setQuickViewDish(dish)
+  }
+
+  function openRecipeKey(e, dish) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      onShowRecipe(dishId)
+      openQuickView(dish)
     }
   }
 
@@ -465,8 +461,8 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                         role="button"
                         tabIndex={0}
                         aria-label={`Xem công thức ${cleanName}`}
-                        onClick={() => onShowRecipe(dish.id)}
-                        onKeyDown={e => openRecipeKey(e, dish.id)}
+                        onClick={() => openQuickView(dish)}
+                        onKeyDown={e => openRecipeKey(e, dish)}
                       >
                         <div className="hm-dish-media">
                           <img
@@ -644,8 +640,8 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                   tabIndex={0}
                   aria-label={`Xem công thức ${cleanName}`}
                   className="hm-explore-card"
-                  onClick={() => onShowRecipe(dish.id)}
-                  onKeyDown={e => openRecipeKey(e, dish.id)}
+                  onClick={() => openQuickView(dish)}
+                  onKeyDown={e => openRecipeKey(e, dish)}
                 >
                   <div className="hm-explore-media">
                     <img
@@ -705,6 +701,14 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           <button type="button" className="link-btn" onClick={() => onNavigate('guide')}>Hướng dẫn</button>
         </div>
       </footer>
+
+      {/* Hộp thoại xem nhanh công thức khi bấm thẻ món trên Trang chủ */}
+      <RecipeQuickViewModal
+        recipeId={quickViewDish?.id || null}
+        initialDish={quickViewDish}
+        onClose={() => setQuickViewDish(null)}
+        onStartCook={id => onShowRecipe(id)}
+      />
     </section>
   )
 }

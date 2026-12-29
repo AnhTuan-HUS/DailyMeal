@@ -102,8 +102,7 @@ export default function HeaderSearchBox({
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [recentList, setRecentList] = useState(() => loadRecentSearches())
-  const [remoteSuggestions, setRemoteSuggestions] = useState([])
-  const [loadingRemote, setLoadingRemote] = useState(false)
+  const [remoteState, setRemoteState] = useState({ query: '', items: [] })
 
   const containerRef = useRef(null)
   const inputRef = useRef(null)
@@ -164,19 +163,19 @@ export default function HeaderSearchBox({
     }))
   }, [trimmedQuery, catalogDishes])
 
+  const remoteSuggestions =
+    dropdownOpen && trimmedQuery && remoteState.query === trimmedQuery ? remoteState.items : []
+  const loadingRemote = Boolean(dropdownOpen && trimmedQuery && remoteState.query !== trimmedQuery)
+
   // Gọi Backend `/api/v1/recipes?q=...&limit=10` (debounce 180ms) để lấy đủ món khớp từ toàn bộ DB dự án
   useEffect(() => {
-    if (!dropdownOpen || !trimmedQuery) {
-      setRemoteSuggestions([])
-      setLoadingRemote(false)
-      return undefined
-    }
+    if (!dropdownOpen || !trimmedQuery) return undefined
 
     let cancelled = false
-    setLoadingRemote(true)
+    const kw = trimmedQuery
     const timer = setTimeout(async () => {
       try {
-        const res = await recipesApi.list({ q: trimmedQuery, limit: MAX_SUGGESTIONS, page: 1 })
+        const res = await recipesApi.list({ q: kw, limit: MAX_SUGGESTIONS, page: 1 })
         if (cancelled) return
         const mapped = (res?.items || []).map(dish => ({
           id: dish.id,
@@ -186,11 +185,9 @@ export default function HeaderSearchBox({
           kcal: dish.kcal,
           rawDish: dish,
         }))
-        setRemoteSuggestions(mapped)
+        setRemoteState({ query: kw, items: mapped })
       } catch {
-        if (!cancelled) setRemoteSuggestions([])
-      } finally {
-        if (!cancelled) setLoadingRemote(false)
+        if (!cancelled) setRemoteState({ query: kw, items: [] })
       }
     }, 180)
 
