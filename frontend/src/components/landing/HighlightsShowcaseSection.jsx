@@ -207,10 +207,10 @@ export default function HighlightsShowcaseSection() {
           <p className="lp-editorial-sub">Chốt nhanh • Chợ gọn • Nấu nhàn</p>
         </div>
 
-        {/* Lưới Bento 2×2 gồm 4 thẻ tông pastel dịu mắt, tự nổi & phóng nhẹ khi di chuột */}
+        {/* Lưới Bento 2×2 đồng bộ nền vàng kem ấm, tự nổi & phóng nhẹ khi di chuột */}
         <div className="lp-highlights-bento">
           {/* Thẻ 1: Lên thực đơn nhanh chóng */}
-          <article className="lp-bento-card lp-bento-card--peach lp-bento-card--split">
+          <article className="lp-bento-card lp-bento-card--split">
             <div className="lp-bento-card-copy">
               <h3>Lên thực đơn nhanh chóng</h3>
               <p>Gợi ý ngay mâm cơm chuẩn vị, tạm biệt nỗi lo hôm nay ăn gì.</p>
@@ -221,7 +221,7 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 2: Cân bằng dinh dưỡng gia đình */}
-          <article className="lp-bento-card lp-bento-card--mint lp-bento-card--split">
+          <article className="lp-bento-card lp-bento-card--split">
             <div className="lp-bento-card-copy">
               <h3>Cân bằng dinh dưỡng gia đình</h3>
               <p>Kết hợp hài hòa đạm – rau – xơ cho bữa cơm luôn đủ chất.</p>
@@ -230,7 +230,7 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 3: Tùy chỉnh món ăn linh hoạt */}
-          <article className="lp-bento-card lp-bento-card--cream lp-bento-card--split lp-bento-card--swap">
+          <article className="lp-bento-card lp-bento-card--split lp-bento-card--swap">
             <div className="lp-bento-card-copy">
               <h3>Tùy chỉnh món ăn linh hoạt</h3>
               <p>Đổi món tức thì theo sở thích mà vẫn cân đối cả bữa ăn.</p>
@@ -265,7 +265,7 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 4: Làm mới thực đơn mỗi ngày */}
-          <article className="lp-bento-card lp-bento-card--sky lp-bento-card--weekly">
+          <article className="lp-bento-card lp-bento-card--weekly">
             <div className="lp-bento-card-copy">
               <h3>Làm mới thực đơn mỗi ngày</h3>
               <p>Thực đơn 7 ngày phong phú, giúp cơm nhà luôn mới mẻ, hấp dẫn.</p>

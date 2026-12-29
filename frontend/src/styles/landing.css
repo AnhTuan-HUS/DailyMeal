@@ -35,8 +35,13 @@
 
 /* ---- Shared Section Header ---- */
 .lp-section {
-  padding: 84px 0;
-  /* Bù trừ chiều cao header cố định khi cuộn theo neo (#features, #faq...) */
+  padding: 64px 0;
+  /* Phủ trọn chiều cao khung nhìn dưới Header để mỗi phân vùng nằm gọn 1 màu nền và căn giữa tự nhiên */
+  min-height: calc(var(--lp-viewport-h) - var(--lp-header-h) + 2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  /* Bù trừ chiều cao header cố định khi cuộn theo neo (#features, #solutions, #how-it-works...) */
   scroll-margin-top: var(--lp-header-h);
 }
 
@@ -44,6 +49,11 @@
   background: #e9f0e4;
   border-top: 1px solid #dce6d6;
   border-bottom: 1px solid #dce6d6;
+}
+
+/* Riêng mục 4 bước: đệm cân đối để khi bấm "Cách hoạt động", toàn bộ khối nằm gọn chính giữa màn hình như mẫu */
+.lp-steps-section {
+  padding: 52px 0 56px;
 }
 
 .lp-section-head {
@@ -588,9 +598,10 @@
 .lp-bento-card {
   position: relative;
   border-radius: 20px;
-  padding: 18px 24px;
-  border: 1.5px solid transparent;
-  box-shadow: 0 8px 22px rgba(20, 35, 29, 0.05);
+  padding: 22px 24px 20px;
+  background: #f4f0e4;
+  border: 1.5px solid #e2ddd0;
+  box-shadow: 0 8px 22px rgba(42, 38, 28, 0.05);
   transition:
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
@@ -600,52 +611,27 @@
 
 .lp-bento-card:hover {
   transform: translateY(-6px) scale(1.022);
-  box-shadow: 0 22px 44px rgba(20, 35, 29, 0.12);
+  border-color: #cfc7b4;
+  box-shadow: 0 20px 42px rgba(42, 38, 28, 0.11);
   z-index: 2;
-}
-
-.lp-bento-card--peach {
-  background: #fff2e9;
-  border-color: #f3d5c3;
-}
-.lp-bento-card--peach:hover {
-  border-color: #eab99d;
-}
-
-.lp-bento-card--mint {
-  background: #e7f2ea;
-  border-color: #c6decd;
-}
-.lp-bento-card--mint:hover {
-  border-color: #9ec9ac;
-}
-
-.lp-bento-card--cream {
-  background: #fff7e2;
-  border-color: #efdda8;
-}
-.lp-bento-card--cream:hover {
-  border-color: #e4c676;
-}
-
-.lp-bento-card--sky {
-  background: #ebf1f8;
-  border-color: #cedbe9;
-}
-.lp-bento-card--sky:hover {
-  border-color: #abc3dd;
 }
 
 .lp-bento-card--split {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 14px;
   align-items: center;
-  min-height: 184px;
+  min-height: 188px;
+}
+
+/* Căn toàn bộ khối tiêu đề & mô tả lên sát góc trên bên trái đồng hàng trên cả 4 box */
+.lp-bento-card--split .lp-bento-card-copy {
+  align-self: start;
+  padding-top: 2px;
 }
 
 .lp-bento-card--swap {
-  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 }
 
 .lp-bento-card--weekly {
@@ -653,25 +639,26 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
-  min-height: 184px;
+  min-height: 188px;
 }
 
 .lp-bento-card-copy h3 {
-  font-size: 18.5px;
+  font-size: 17.5px;
   font-weight: 700;
-  color: #14232d;
+  color: #1f6b43;
   line-height: 1.28;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .lp-bento-card-copy p {
-  font-size: 13.8px;
-  color: #46574f;
+  font-size: 13.6px;
+  color: #111814;
   line-height: 1.5;
   margin-top: 6px;
 }
 
-/* Thẻ 1: Ảnh mâm cơm mẹt tre gọn cân đối trên nền đào pastel */
+/* Thẻ 1: Ảnh mâm cơm mẹt tre gọn cân đối trên nền vàng kem */
 .lp-bento-tray-visual {
   display: flex;
   align-items: center;
@@ -680,7 +667,7 @@
 
 .lp-bento-tray-visual img {
   width: 100%;
-  max-width: 162px;
+  max-width: 152px;
   aspect-ratio: 1 / 1;
   object-fit: contain;
   filter: drop-shadow(0 10px 16px rgba(72, 42, 18, 0.17));
@@ -691,7 +678,7 @@
   transform: scale(1.045) rotate(-1.5deg);
 }
 
-/* Thẻ 2: Biểu đồ vòng tròn dinh dưỡng SVG thu gọn hài hòa */
+/* Thẻ 2: Biểu đồ vòng tròn dinh dưỡng SVG thu gọn hài hòa để tiêu đề nằm gọn 1 dòng */
 .lp-donut-wrap {
   display: flex;
   align-items: center;
@@ -700,18 +687,18 @@
 
 .lp-donut-svg {
   width: 100%;
-  max-width: 242px;
+  max-width: 220px;
   height: auto;
   overflow: visible;
 }
 
-/* Thẻ 3: Widget mô phỏng đổi món tức thì gọn gàng, không cắt chữ tên món */
+/* Thẻ 3: Widget mô phỏng đổi món tức thì gọn gàng, nhường không gian cho tiêu đề 1 dòng */
 .lp-swap-widget {
   background: #ffffff;
   border-radius: 14px;
-  padding: 7px 10px;
-  border: 1px solid rgba(215, 193, 134, 0.45);
-  box-shadow: 0 8px 20px rgba(82, 62, 18, 0.08);
+  padding: 6px 8px;
+  border: 1px solid rgba(206, 198, 180, 0.55);
+  box-shadow: 0 8px 20px rgba(42, 38, 28, 0.07);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -719,9 +706,9 @@
 
 .lp-swap-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) 14px minmax(0, 0.94fr);
+  grid-template-columns: minmax(0, 1.04fr) 12px minmax(0, 0.96fr);
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 2px 0;
 }
 
@@ -733,13 +720,13 @@
 .lp-swap-current {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 
 .lp-swap-thumb {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 999px;
   object-fit: cover;
   flex-shrink: 0;
@@ -755,14 +742,14 @@
 }
 
 .lp-swap-cat {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 600;
   color: #7c877f;
   line-height: 1.1;
 }
 
 .lp-swap-meta strong {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #162620;
   line-height: 1.2;
@@ -781,7 +768,7 @@
   border-radius: 999px;
   border: 1px solid #dfe5df;
   background: #f8faf8;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 600;
   color: #4a5d52;
 }
@@ -801,12 +788,12 @@
 .lp-swap-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
+  gap: 4px;
+  padding: 2px 6px;
   border-radius: 999px;
   border: 1px solid #e7ebe6;
   background: #fbfcf9;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 600;
   color: #27372f;
   white-space: nowrap;
@@ -1049,12 +1036,13 @@
   position: relative;
   border-radius: 22px;
   padding: 26px 20px 28px;
-  border: 1.5px solid transparent;
+  background: #f4f0e4;
+  border: 1.5px solid #e2ddd0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  box-shadow: 0 8px 22px rgba(20, 35, 29, 0.05);
+  box-shadow: 0 8px 22px rgba(42, 38, 28, 0.05);
   transition:
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1064,40 +1052,9 @@
 
 .lp-step-box:hover {
   transform: translateY(-6px) scale(1.022);
-  box-shadow: 0 22px 44px rgba(20, 35, 29, 0.12);
+  border-color: #cfc7b4;
+  box-shadow: 0 20px 42px rgba(42, 38, 28, 0.11);
   z-index: 2;
-}
-
-.lp-step-box--peach {
-  background: #fff2e9;
-  border-color: #f3d5c3;
-}
-.lp-step-box--peach:hover {
-  border-color: #eab99d;
-}
-
-.lp-step-box--mint {
-  background: #e7f2ea;
-  border-color: #c6decd;
-}
-.lp-step-box--mint:hover {
-  border-color: #9ec9ac;
-}
-
-.lp-step-box--cream {
-  background: #fff7e2;
-  border-color: #efdda8;
-}
-.lp-step-box--cream:hover {
-  border-color: #e4c676;
-}
-
-.lp-step-box--mist {
-  background: #eaf1f4;
-  border-color: #c5dad5;
-}
-.lp-step-box--mist:hover {
-  border-color: #9dc2ba;
 }
 
 /* Số thứ tự chỉ hiện trong thẻ trên Tablet/Mobile khi ẩn thanh mốc ngang */
@@ -1227,8 +1184,8 @@
   background: #ffffff;
   border-radius: 18px;
   padding: 18px 16px;
-  border: 1px solid rgba(226, 200, 128, 0.45);
-  box-shadow: 0 12px 26px rgba(96, 72, 18, 0.09);
+  border: 1px solid rgba(206, 198, 180, 0.55);
+  box-shadow: 0 12px 26px rgba(42, 38, 28, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1367,14 +1324,14 @@
 .lp-step-box-copy h3 {
   font-size: 18px;
   font-weight: 700;
-  color: #14232d;
+  color: #1f6b43;
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
 
 .lp-step-box-copy p {
   font-size: 13.8px;
-  color: #46574f;
+  color: #111814;
   line-height: 1.56;
   margin-top: 8px;
 }
@@ -1816,11 +1773,13 @@
 }
 
 .lp-cta-emote-text {
-  font-family: 'Patrick Hand', 'Segoe Print', cursive;
-  font-size: 21px;
-  line-height: 1.18;
-  letter-spacing: 0.01em;
-  transform: rotate(-6deg);
+  font-family: var(--font-sans);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  transform: rotate(-5deg);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1945,7 +1904,17 @@
     aspect-ratio: 3 / 4;
   }
 
-  /* Trả chiều cao Hero về tự nhiên trên Tablet/Mobile để tránh khoảng trống thừa */
+  /* Trả chiều cao Hero và các phân vùng về tự nhiên trên Tablet/Mobile để tránh khoảng trống thừa */
+  .lp-section {
+    min-height: auto;
+    display: block;
+    padding: 68px 0;
+  }
+
+  .lp-steps-section {
+    padding: 68px 0;
+  }
+
   .lp-hero {
     min-height: auto;
     display: block;
@@ -2101,6 +2070,9 @@
   }
   .lp-bento-card {
     padding: 22px 20px;
+  }
+  .lp-bento-card-copy h3 {
+    white-space: normal;
   }
   .lp-bento-card--split,
   .lp-bento-card--swap {

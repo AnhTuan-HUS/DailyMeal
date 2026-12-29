@@ -115,27 +115,72 @@ const AUDIENCE_CARDS = [
 
 /**
  * Các chủ đề thực tế trong CSDL (`dish_type_id` 1..4).
- * Mỗi chủ đề gồm đúng 3 `recipe_id` thật lấy trực tiếp từ PostgreSQL,
- * đại diện các nguyên liệu/nhóm món khác nhau (không trùng lặp).
+ * Dữ liệu được nạp động qua `GET /api/v1/recipes?dish_type_id=...` thay vì gán cứng `recipe_id`
+ * để tránh lỗi 404 khi dữ liệu bảng `recipe` thay đổi giữa các môi trường.
  */
 const PREVIEW_TOPICS = [
-  { key: 'main',   label: 'Món mặn',         ids: [15, 925, 1366] },
-  { key: 'soup',   label: 'Món canh',        ids: [47, 99, 76] },
-  { key: 'side',   label: 'Món rau & phụ',   ids: [618, 1832, 2197] },
-  { key: 'staple', label: 'Cơm / Bún / Phở', ids: [980, 982, 984] },
+  { key: 'main',   label: 'Món mặn',         dishTypeId: 1 },
+  { key: 'soup',   label: 'Món canh',        dishTypeId: 2 },
+  { key: 'side',   label: 'Món rau & phụ',   dishTypeId: 3 },
+  { key: 'staple', label: 'Cơm / Bún / Phở', dishTypeId: 4 },
 ]
 
-/** 3 món tiêu biểu từ CSDL cho lưới Bento Kho công thức (ảnh sáng, sắc nét, đa dạng nguyên liệu, không trùng PREVIEW_TOPICS). */
-const SHOWCASE_IDS = [926, 2210, 696]
+/**
+ * Chọn tối đa `count` món ăn khác biệt nhau từ một danh sách, ưu tiên món có ảnh thật sắc nét
+ * (không dùng ảnh fallback) và tránh trùng tiền tố tên món.
+ *
+ * @param {Array<object>} pool - Danh sách món ăn ứng viên.
+ * @param {number} count - Số lượng món cần chọn.
+ * @param {Set<number|string>} [excludeIds] - Tập ID món cần tránh lặp lại.
+ * @returns {Array<object>}
+ */
+function pickFeaturedRecipes(pool, count = 3, excludeIds = new Set()) {
+  if (!Array.isArray(pool) || pool.length === 0) return []
+  const withRealImage = pool.filter(d => d?.id && d.img && !String(d.img).includes('dish-fallback'))
+  const fallbackPool = pool.filter(d => d?.id && (!d.img || String(d.img).includes('dish-fallback')))
+  const ordered = [...withRealImage, ...fallbackPool]
+
+  const picked = []
+  const seenIds = new Set(excludeIds)
+  const seenPrefixes = new Set()
+
+  for (const dish of ordered) {
+    if (picked.length >= count) break
+    const prefix = String(dish.name || '')
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .join(' ')
+    if (!seenIds.has(dish.id) && (!prefix || !seenPrefixes.has(prefix))) {
+      picked.push(dish)
+      seenIds.add(dish.id)
+      if (prefix) seenPrefixes.add(prefix)
+    }
+  }
+
+  // Bổ sung nếu danh sách ưu tiên chưa đủ số lượng yêu cầu
+  if (picked.length < count) {
+    for (const dish of ordered) {
+      if (picked.length >= count) break
+      if (!picked.some(item => item.id === dish.id)) {
+        picked.push(dish)
+      }
+    }
+  }
+
+  return picked
+}
 
 export default function LandingPage() {
   const { openAuth } = useAuth()
-  const { catalogDishes, dishCache, totalRecipesCount } = useApp()
+  const { catalogDishes, totalRecipesCount } = useApp()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [heroSlide, setHeroSlide] = useState({ index: 0, tick: 0 })
   const [previewTab, setPreviewTab] = useState('main')
-  const [dbRecipesById, setDbRecipesById] = useState({})
+  const [previewByTopic, setPreviewByTopic] = useState({})
+  const [showcasePool, setShowcasePool] = useState([])
 
   // Tự động luân chuyển 5 ảnh món ăn sau mỗi 5 giây; tôn trọng tùy chọn giảm chuyển động
   // của hệ điều hành và khởi động lại bộ đếm khi người dùng chủ động chọn chấm bất kỳ.
@@ -166,46 +211,90 @@ export default function LandingPage() {
     [previewTab]
   )
 
-  // Tải trực tiếp đúng các recipe_id đại diện từ API CSDL cho chủ đề đang chọn và khu Kho công thức
+  // Nạp động danh sách món theo `dish_type_id` của tab đang chọn (có cache theo tab, không hardcode ID)
   useEffect(() => {
-    const neededIds = Array.from(new Set([...activeTopic.ids, ...SHOWCASE_IDS])).filter(
-      id => !dbRecipesById[id] && !dishCache[id]
-    )
-    if (neededIds.length === 0) return
+    if (previewByTopic[activeTopic.key]) return undefined
 
     let active = true
-    Promise.allSettled(neededIds.map(id => recipesApi.get(id))).then(results => {
-      if (!active) return
-      const fetched = {}
-      results.forEach(res => {
-        if (res.status === 'fulfilled' && res.value?.id) {
-          fetched[res.value.id] = res.value
-        }
+    recipesApi
+      .list({ dish_type_id: activeTopic.dishTypeId, page: 1, limit: 12 })
+      .then(({ items }) => {
+        if (!active) return
+        const picked = pickFeaturedRecipes(items, 3)
+        setPreviewByTopic(prev => ({ ...prev, [activeTopic.key]: picked }))
       })
-      if (Object.keys(fetched).length > 0) {
-        setDbRecipesById(prev => ({ ...prev, ...fetched }))
-      }
-    })
+      .catch(() => {
+        if (!active) return
+        setPreviewByTopic(prev => ({ ...prev, [activeTopic.key]: [] }))
+      })
+
     return () => {
       active = false
     }
-  }, [activeTopic, dbRecipesById, dishCache])
+  }, [activeTopic, previewByTopic])
 
-  const previewRecipes = useMemo(
-    () => activeTopic.ids.map(id => dbRecipesById[id] || dishCache[id]).filter(Boolean),
-    [activeTopic, dbRecipesById, dishCache]
-  )
+  // Nạp 1 lượt danh sách đại diện cho lưới Bento Kho công thức (không phụ thuộc ID cố định)
+  useEffect(() => {
+    let active = true
+    recipesApi
+      .list({ page: 1, limit: 24 })
+      .then(({ items }) => {
+        if (active && Array.isArray(items) && items.length > 0) {
+          setShowcasePool(items)
+        }
+      })
+      .catch(() => {
+        // Fallback tự động sang `catalogDishes` ở useMemo phía dưới
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const previewRecipes = useMemo(() => {
+    const cached = previewByTopic[activeTopic.key]
+    if (Array.isArray(cached) && cached.length > 0) return cached
+    const localPool = catalogDishes.filter(
+      d => Number(d.dish_type_id ?? d.dishTypeId) === activeTopic.dishTypeId
+    )
+    return pickFeaturedRecipes(localPool.length > 0 ? localPool : catalogDishes, 3)
+  }, [activeTopic, previewByTopic, catalogDishes])
 
   const showcaseRecipes = useMemo(() => {
-    const curated = SHOWCASE_IDS.map(id => dbRecipesById[id] || dishCache[id]).filter(Boolean)
-    if (curated.length === 3) return curated
-    const withImage = catalogDishes.filter(d => d.img && !String(d.img).includes('dish-fallback'))
-    return (withImage.length >= 3 ? withImage : catalogDishes).slice(0, 3)
-  }, [dbRecipesById, dishCache, catalogDishes])
+    const usedInPreview = new Set(previewRecipes.map(d => d.id))
+    const primaryPool = showcasePool.length > 0 ? showcasePool : catalogDishes
+    const picked = pickFeaturedRecipes(primaryPool, 3, usedInPreview)
+    if (picked.length === 3) return picked
+    return pickFeaturedRecipes(catalogDishes, 3)
+  }, [showcasePool, catalogDishes, previewRecipes])
 
   function handleOpenAuth(mode) {
     setMobileMenuOpen(false)
     openAuth(mode)
+  }
+
+  /**
+   * Cuộn mượt tới đúng phân vùng mục tiêu qua `scrollIntoView` (kết hợp `scroll-margin-top`
+   * và `min-height` theo `--lp-viewport-h` để luôn căn chuẩn ngay dưới Header trên mọi tỷ lệ `zoom`).
+   *
+   * @param {import('react').MouseEvent} e - Sự kiện click trên liên kết neo.
+   * @param {string} sectionId - ID phân vùng cần cuộn tới (không gồm dấu `#`).
+   */
+  function handleScrollToSection(e, sectionId) {
+    const target = document.getElementById(sectionId)
+    if (!target) return
+    e.preventDefault()
+    setMobileMenuOpen(false)
+
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+    if (window.history?.replaceState) {
+      window.history.replaceState(null, '', `#${sectionId}`)
+    }
   }
 
   return (
@@ -223,11 +312,11 @@ export default function LandingPage() {
           </button>
 
           <nav className="lp-nav" aria-label="Điều hướng trang giới thiệu">
-            <a href="#features">Tính năng</a>
-            <a href="#solutions">Giải pháp</a>
-            <a href="#how-it-works">Cách hoạt động</a>
-            <a href="#preview">Gợi ý món</a>
-            <a href="#catalog">Kho món ăn</a>
+            <a href="#features" onClick={e => handleScrollToSection(e, 'features')}>Tính năng</a>
+            <a href="#solutions" onClick={e => handleScrollToSection(e, 'solutions')}>Giải pháp</a>
+            <a href="#how-it-works" onClick={e => handleScrollToSection(e, 'how-it-works')}>Cách hoạt động</a>
+            <a href="#preview" onClick={e => handleScrollToSection(e, 'preview')}>Gợi ý món</a>
+            <a href="#catalog" onClick={e => handleScrollToSection(e, 'catalog')}>Kho món ăn</a>
           </nav>
 
           <div className="lp-header-actions">
@@ -263,11 +352,11 @@ export default function LandingPage() {
 
         <div className={`lp-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}>
           <div className="lp-mobile-links">
-            <a href="#features" onClick={() => setMobileMenuOpen(false)}>Tính năng</a>
-            <a href="#solutions" onClick={() => setMobileMenuOpen(false)}>Giải pháp</a>
-            <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>Cách hoạt động</a>
-            <a href="#preview" onClick={() => setMobileMenuOpen(false)}>Gợi ý món</a>
-            <a href="#catalog" onClick={() => setMobileMenuOpen(false)}>Kho món ăn</a>
+            <a href="#features" onClick={e => handleScrollToSection(e, 'features')}>Tính năng</a>
+            <a href="#solutions" onClick={e => handleScrollToSection(e, 'solutions')}>Giải pháp</a>
+            <a href="#how-it-works" onClick={e => handleScrollToSection(e, 'how-it-works')}>Cách hoạt động</a>
+            <a href="#preview" onClick={e => handleScrollToSection(e, 'preview')}>Gợi ý món</a>
+            <a href="#catalog" onClick={e => handleScrollToSection(e, 'catalog')}>Kho món ăn</a>
           </div>
           <div className="lp-mobile-auth">
             <button type="button" className="lp-btn-outline" onClick={() => handleOpenAuth('login')}>
@@ -325,7 +414,11 @@ export default function LandingPage() {
                     Bắt đầu miễn phí
                     <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
                   </button>
-                  <a href="#features" className="lp-hero-btn-outline">
+                  <a
+                    href="#features"
+                    className="lp-hero-btn-outline"
+                    onClick={e => handleScrollToSection(e, 'features')}
+                  >
                     Tìm hiểu thêm
                     <ArrowDown size={16} strokeWidth={2} aria-hidden="true" />
                   </a>
@@ -634,7 +727,11 @@ export default function LandingPage() {
 
           <div className="lp-container lp-cta-inner">
             <div className="lp-cta-content">
-              <h2>Hôm nay ăn gì? Đã có DailyMeal lo!</h2>
+              <h2>
+                Hôm nay ăn gì?
+                <br />
+                Đã có DailyMeal lo!
+              </h2>
               <p>
                 Đăng ký miễn phí ngay hôm nay để nhận thực đơn cân bằng, danh sách đi chợ gọn gàng
                 và hàng nghìn công thức nấu ăn chuẩn vị gia đình Việt.
@@ -723,11 +820,11 @@ export default function LandingPage() {
             <div className="lp-footer-col">
               <h4>Khám phá</h4>
               <div className="lp-footer-links">
-                <a href="#features">Điểm nổi bật</a>
-                <a href="#solutions">Giải pháp</a>
-                <a href="#how-it-works">Cách hoạt động</a>
-                <a href="#preview">Gợi ý món ăn</a>
-                <a href="#catalog">Kho công thức</a>
+                <a href="#features" onClick={e => handleScrollToSection(e, 'features')}>Điểm nổi bật</a>
+                <a href="#solutions" onClick={e => handleScrollToSection(e, 'solutions')}>Giải pháp</a>
+                <a href="#how-it-works" onClick={e => handleScrollToSection(e, 'how-it-works')}>Cách hoạt động</a>
+                <a href="#preview" onClick={e => handleScrollToSection(e, 'preview')}>Gợi ý món ăn</a>
+                <a href="#catalog" onClick={e => handleScrollToSection(e, 'catalog')}>Kho công thức</a>
               </div>
             </div>
 

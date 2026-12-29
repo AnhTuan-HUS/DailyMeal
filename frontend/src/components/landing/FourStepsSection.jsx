@@ -13,29 +13,25 @@ import bambooTrayImg from '@/assets/landing-bamboo-tray.png'
 import dishThitKhoImg from '@/assets/landing-dish-thit-kho.jpg'
 import dishCanhChuaImg from '@/assets/landing-dish-canh-chua.jpg'
 
-/** Cấu hình 4 bước quy trình đồng bộ màu pastel và mô tả ngắn gọn. */
+/** Cấu hình 4 bước quy trình đồng bộ nền vàng kem ấm và mô tả ngắn gọn. */
 const PROCESS_STEPS = [
   {
     stepNo: '01',
-    tone: 'peach',
     title: 'Mở ứng dụng',
     desc: 'Chọn khẩu vị, số thành viên và nguyên liệu cần tránh.',
   },
   {
     stepNo: '02',
-    tone: 'mint',
     title: 'Nhận mâm cơm gợi ý',
     desc: 'Gợi ý ngay mâm cơm đủ món mặn, canh và rau cân bằng dinh dưỡng.',
   },
   {
     stepNo: '03',
-    tone: 'cream',
     title: 'Đổi món nếu cần',
     desc: 'Linh hoạt thay đổi theo nguyên liệu sẵn có chỉ với một chạm.',
   },
   {
     stepNo: '04',
-    tone: 'mist',
     title: 'Chốt mâm',
     desc: 'Xác nhận thực đơn, tự động gom giỏ đi chợ và bắt đầu nấu ăn.',
   },
@@ -184,10 +180,10 @@ export default function FourStepsSection() {
           ))}
         </div>
 
-        {/* 4 thẻ pastel minh họa từng bước, tự nổi & phóng nhẹ khi di chuột */}
+        {/* 4 thẻ minh họa đồng bộ nền vàng kem ấm, tự nổi & phóng nhẹ khi di chuột */}
         <div className="lp-steps-showcase">
-          {PROCESS_STEPS.map(({ stepNo, tone, title, desc }) => (
-            <article key={stepNo} className={`lp-step-box lp-step-box--${tone}`}>
+          {PROCESS_STEPS.map(({ stepNo, title, desc }) => (
+            <article key={stepNo} className="lp-step-box">
               <span className="lp-step-box-mobile-num" aria-hidden="true">
                 {stepNo}
               </span>
