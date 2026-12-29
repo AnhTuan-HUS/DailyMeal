@@ -220,7 +220,8 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
   const { isAuthenticated } = useAuth()
   const toast = useToast()
 
-  const now = useMemo(() => new Date(), [])
+  // Khởi tạo mốc thời gian trong lazy initializer của useState để giữ hàm render thuần khiết
+  const [now] = useState(() => new Date())
   const currentMonthKey = useMemo(() => getMonthKey(now), [now])
 
   const [selectedMonth, setSelectedMonth] = useState('all')
@@ -230,32 +231,27 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
 
   // Báo cáo thống kê dinh dưỡng & chi phí thực tế từ Backend (`GET /api/v1/reports/nutrition`)
   const [reportDays, setReportDays] = useState(30)
-  const [nutritionReport, setNutritionReport] = useState(null)
-  const [reportLoading, setReportLoading] = useState(false)
+  const [reportState, setReportState] = useState({ key: '', data: null })
   const personCount = Math.max(1, Math.min(20, members?.length || 1))
+  const reportKey = isAuthenticated ? `${reportDays}:${personCount}` : ''
+  const nutritionReport = isAuthenticated ? reportState.data : null
+  const reportLoading = Boolean(isAuthenticated && reportState.key !== reportKey)
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setNutritionReport(null)
-      return undefined
-    }
+    if (!isAuthenticated) return undefined
     let active = true
-    setReportLoading(true)
     reportsApi
       .getNutritionReport({ days: reportDays, person_count: personCount })
       .then(data => {
-        if (active) setNutritionReport(data)
+        if (active) setReportState({ key: reportKey, data })
       })
       .catch(() => {
-        if (active) setNutritionReport(null)
-      })
-      .finally(() => {
-        if (active) setReportLoading(false)
+        if (active) setReportState({ key: reportKey, data: null })
       })
     return () => {
       active = false
     }
-  }, [isAuthenticated, reportDays, personCount])
+  }, [isAuthenticated, reportDays, personCount, reportKey])
 
   // Kết hợp nhật ký đã đánh dấu `cooked` trong AppContext với danh sách mâm cơm hoàn chỉnh từ kho món thực tế
   const mealRecords = useMemo(() => {
@@ -413,7 +409,7 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
   /** Đưa món chính của mâm cơm vào thực đơn hôm nay và thông báo cho người dùng. */
   function handleRecookMeal(record) {
     const primaryDish = record.dishes.find(d => d.id) || null
-    const todayIdx = (new Date().getDay() + 6) % 7 // 0 = Thứ Hai .. 6 = Chủ Nhật
+    const todayIdx = (now.getDay() + 6) % 7 // 0 = Thứ Hai .. 6 = Chủ Nhật
     if (primaryDish?.id && setWeekMeal) {
       setWeekMeal(todayIdx, record.mealKey, primaryDish.id)
       toast(`Đã đưa "${primaryDish.name}" vào ${MEAL_LABELS[record.mealKey].toLowerCase()} hôm nay!`)
@@ -585,13 +581,23 @@ export default function MealHistoryPage({ onShowRecipe, onNavigate }) {
                   <span>
                     <Flame size={13} strokeWidth={2} aria-hidden="true" /> Năng lượng TB / ngày
                   </span>
+                  {/* Đọc đúng cặp key `kcal` và `carb` từ Backend `report_service.py` */}
                   <strong>
-                    {Math.round(nutritionReport.average_daily_nutrition?.calories || 0).toLocaleString('vi-VN')} kcal
+                    {Math.round(
+                      nutritionReport.average_daily_nutrition?.kcal ??
+                        nutritionReport.average_daily_nutrition?.calories ??
+                        0
+                    ).toLocaleString('vi-VN')}{' '}
+                    kcal
                   </strong>
                   <small>
                     Đạm {Math.round(nutritionReport.average_daily_nutrition?.protein || 0)}g · Carb{' '}
-                    {Math.round(nutritionReport.average_daily_nutrition?.carbs || 0)}g · Béo{' '}
-                    {Math.round(nutritionReport.average_daily_nutrition?.fat || 0)}g
+                    {Math.round(
+                      nutritionReport.average_daily_nutrition?.carb ??
+                        nutritionReport.average_daily_nutrition?.carbs ??
+                        0
+                    )}
+                    g · Béo {Math.round(nutritionReport.average_daily_nutrition?.fat || 0)}g
                   </small>
                 </div>
               </div>

@@ -30,12 +30,14 @@ import {
   X,
 } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
-import { recipesApi } from '@/services'
+import { recipesApi, recommendationsApi } from '@/services'
 import { stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
 import { getSlotDishIds } from '@/utils/mealPlan'
+import { getScopedStorageKey, getUserScopeId } from '@/utils/userStorage'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 const COOK_EXTRA_DISHES_STORAGE_KEY = 'dm_cook_extra_dishes_v1'
@@ -126,9 +128,15 @@ const UNIT_CONVERSIONS = [
   { name: '1 Nhúm gia vị', value: '~1 – 2 gram', note: 'Kẹp giữa 2 đầu ngón tay' },
 ]
 
-function loadExtraCookDishes() {
+/**
+ * Đọc danh sách món nấu thêm ngoài thực đơn đã lưu theo đúng phạm vi `userScope`.
+ *
+ * @param {string} userScope - Định danh phạm vi người dùng.
+ * @returns {Array<object>}
+ */
+function loadExtraCookDishes(userScope) {
   try {
-    const raw = localStorage.getItem(COOK_EXTRA_DISHES_STORAGE_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(COOK_EXTRA_DISHES_STORAGE_KEY, userScope))
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
@@ -141,12 +149,26 @@ function loadExtraCookDishes() {
   return []
 }
 
-function saveExtraCookDishes(list) {
+/**
+ * Lưu danh sách món nấu thêm theo đúng phạm vi `userScope` để tránh rò rỉ giữa các tài khoản.
+ *
+ * @param {Array<object>} list - Danh sách món nấu thêm.
+ * @param {string} userScope - Định danh phạm vi người dùng.
+ */
+function saveExtraCookDishes(list, userScope) {
   try {
-    localStorage.setItem(COOK_EXTRA_DISHES_STORAGE_KEY, JSON.stringify(list))
+    localStorage.setItem(getScopedStorageKey(COOK_EXTRA_DISHES_STORAGE_KEY, userScope), JSON.stringify(list))
   } catch {
     // Bỏ qua lỗi ghi storage
   }
+}
+
+/** Suy luận loại bữa ăn hiện tại dựa trên giờ trong ngày khi ghi nhận lịch sử nấu xong. */
+function inferCurrentMealKey() {
+  const hour = new Date().getHours()
+  if (hour < 10) return 'breakfast'
+  if (hour < 15) return 'lunch'
+  return 'dinner'
 }
 
 function formatQtyNum(val) {
@@ -266,6 +288,8 @@ function extractRealSteps(dish) {
 
 export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const toast = useToast()
+  const { user, isAuthenticated } = useAuth()
+  const userScope = getUserScopeId(user)
   const {
     catalogDishes,
     dishCache,
@@ -276,14 +300,17 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     ingredients,
     checked,
     addBulkIngredients,
+    recordConfirmedMeal,
     members,
   } = useApp()
 
   // Hỗ trợ công cụ phụ (Cứu món & Mẹo bếp) ngoài luồng Studio chính
   const [studioUtility, setStudioUtility] = useState('studio') // 'studio' | 'rescue'
 
-  // Món thêm ngoài thực đơn để nấu hôm nay (lưu bền trong localStorage)
-  const [extraCookDishes, setExtraCookDishes] = useState(() => loadExtraCookDishes())
+  // Món thêm ngoài thực đơn để nấu hôm nay (cô lập theo từng tài khoản trong localStorage)
+  const [extraCookDishes, setExtraCookDishes] = useState(() => loadExtraCookDishes(userScope))
+  // Khử trùng ghi nhận lịch sử nấu ăn nếu người dùng quay lại bước cuối trong cùng phiên nấu
+  const recordedCookDishRef = useRef(null)
 
   // Món ăn hôm nay từ Thực đơn tuần (Meal Planner)
   const [todayIndex] = useState(() => (new Date().getDay() + 6) % 7)
@@ -434,10 +461,10 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     return () => clearInterval(timerRef.current)
   }, [isTimerRunning, selectedDish?.name, toast])
 
-  // Đồng bộ danh sách món thêm ngoài thực đơn vào localStorage
+  // Đồng bộ danh sách món thêm ngoài thực đơn vào localStorage theo đúng tài khoản hiện hành
   useEffect(() => {
-    saveExtraCookDishes(extraCookDishes)
-  }, [extraCookDishes])
+    saveExtraCookDishes(extraCookDishes, userScope)
+  }, [extraCookDishes, userScope])
 
   // Đóng modal Thêm món khi nhấn phím Escape
   useEffect(() => {
@@ -570,6 +597,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     setCurrentStepIdx(0)
     setDoneSteps({})
     setPrepChecked({})
+    recordedCookDishRef.current = null
 
     if (onShowRecipe) onShowRecipe(dish.id)
   }
@@ -631,6 +659,11 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  /**
+   * Đánh dấu hoàn thành bước nấu hiện tại và chuyển sang bước kế tiếp.
+   * Ở bước cuối cùng, tự động ghi nhận món vừa nấu vào lịch sử dinh dưỡng (`POST /api/v1/recommendations/dishes/select`
+   * với `auto_add_missing_to_shopping_list: false` để không thêm lại nguyên liệu đã nấu xong vào giỏ đi chợ).
+   */
   function handleCompleteAndNext() {
     const idx = safeStepIdx
     setDoneSteps(prev => ({ ...prev, [idx]: true }))
@@ -638,6 +671,34 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       setIsTimerRunning(false)
       setStudioMode('done')
       window.scrollTo({ top: 0, behavior: 'smooth' })
+
+      if (selectedDish?.id && recordedCookDishRef.current !== selectedDish.id) {
+        recordedCookDishRef.current = selectedDish.id
+        const dishIdNum = Number(selectedDish.id)
+        const servings = Math.max(1, Math.min(20, members?.length || Number(selectedDish.servings) || 4))
+
+        recordConfirmedMeal({
+          mealKey: inferCurrentMealKey(),
+          dishes: [selectedDish],
+          totalKcal: parseInt(selectedDish.cal, 10) || 450,
+          tag: 'Đã nấu xong',
+        })
+
+        if (isAuthenticated && Number.isInteger(dishIdNum) && dishIdNum > 0) {
+          recommendationsApi
+            .selectDish({
+              recipe_id: dishIdNum,
+              servings,
+              auto_add_missing_to_shopping_list: false,
+            })
+            .then(() => {
+              toast(`Hoàn thành "${stripDishEmoji(selectedDish.name)}"! Đã ghi nhận vào lịch sử dinh dưỡng.`)
+            })
+            .catch(() => {
+              // Không làm gián đoạn màn hình hoàn thành nếu mạng tạm thời gián đoạn
+            })
+        }
+      }
     } else {
       setCurrentStepIdx(idx + 1)
     }
@@ -652,6 +713,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     setPrepChecked({})
     setCurrentStepIdx(0)
     setStudioMode('prep')
+    recordedCookDishRef.current = null
     timerTouchedDishIdRef.current = null
     setIsTimerRunning(false)
     setTimerSeconds((selectedDish?.time || 20) * 60)
@@ -880,7 +942,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                                     onClick={() => handleAddAndCookDish(dish)}
                                   >
                                     <img
-                                      src={dish.img}
+                                      src={dish.img || dishFallback}
                                       alt=""
                                       onError={e => {
                                         e.currentTarget.onerror = null
@@ -916,7 +978,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                                   onClick={() => handleAddAndCookDish(dish)}
                                 >
                                   <img
-                                    src={dish.img}
+                                    src={dish.img || dishFallback}
                                     alt=""
                                     onError={e => {
                                       e.currentTarget.onerror = null
@@ -968,7 +1030,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                   <aside className="cs-dish-panel">
                     <div className="cs-dish-media">
                       <img
-                        src={selectedDish.img}
+                        src={selectedDish.img || dishFallback}
                         alt={stripDishEmoji(selectedDish.name)}
                         onError={e => {
                           e.currentTarget.onerror = null

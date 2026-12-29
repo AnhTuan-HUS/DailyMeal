@@ -156,7 +156,6 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     deleteShoppingList,
     weekPlan,
     catalogDishes,
-    catalogLoading,
     dishCache,
   } = useApp()
 

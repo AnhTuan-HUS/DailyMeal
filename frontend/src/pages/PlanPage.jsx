@@ -200,15 +200,6 @@ function getMealBlockStats(slotItems) {
   return { count: (slotItems || []).length, time, cal }
 }
 
-function matchesMealSlotHint(dish, mealKey, role) {
-  if (!dish) return false
-  if (mealKey === 'breakfast' || role === 'breakfast') return isLightBreakfastDish(dish) || (Number(dish.time) || 30) <= 20
-  if (role === 'soup') return isSoupDish(dish)
-  if (role === 'side') return isSideDish(dish)
-  if (role === 'main') return isMainDish(dish)
-  return isMainDish(dish) || isSoupDish(dish) || isSideDish(dish)
-}
-
 function isIngredientInFridge(name, fridgeItems) {
   const key = String(name || '').toLowerCase().trim()
   if (!key || !Array.isArray(fridgeItems) || fridgeItems.length === 0) return false
@@ -253,11 +244,14 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     setWeekMeal,
     addDishToWeekMeal,
     replaceDishInWeekMeal,
-    swapWeekMeal,
     removeWeekMeal,
     clearDayMeals,
     clearWeekMeals,
     addBulkIngredients,
+    activeShoppingListId,
+    reloadShoppingLists,
+    recordConfirmedMeal,
+    pushNotification,
     fridgeItems,
     toggleFridgeItem,
     members,
@@ -273,6 +267,9 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
   const [pendingSuggestAction, setPendingSuggestAction] = useState(null)
   const [customizeModal, setCustomizeModal] = useState(null) // { mode: 'day'|'week', dayIdx: number } | null
   const [customSubmitting, setCustomSubmitting] = useState(false)
+  const [confirmingMealKey, setConfirmingMealKey] = useState(null)
+  const [confirmedMealSignatures, setConfirmedMealSignatures] = useState({})
+  const [swappingSlotKey, setSwappingSlotKey] = useState(null)
   const weekMenuRef = useRef(null)
 
   // Modal Tùy chỉnh đổi / thêm 1 món trong bữa: `{ dayIdx, mealKey, dishIndex, mode: 'replace'|'add', role }`
@@ -786,6 +783,214 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
     )
   }
 
+  /**
+   * Chốt một bữa ăn / mâm cơm lên hệ thống:
+   * - Khi đã đăng nhập và mâm có đủ 3 món khác nhau: gọi `POST /api/v1/recommendations/meal-sets/details`
+   *   để Backend lưu `meal_history` và tự động gom nguyên liệu thiếu vào danh sách đi chợ.
+   * - Khi đã đăng nhập và bữa có 1–2 món (VD: Bữa sáng hoặc mâm ăn nhanh): gọi `POST /api/v1/recommendations/dishes/select`
+   *   cho từng món để lưu lịch sử và đồng bộ nguyên liệu thiếu.
+   * - Khi chưa đăng nhập: lưu lịch sử cục bộ và đẩy nguyên liệu còn thiếu vào giỏ đi chợ.
+   *
+   * @param {number} dayIdx - Chỉ số ngày trong tuần (0..6).
+   * @param {'breakfast'|'lunch'|'dinner'} mealKey - Mã bữa ăn.
+   * @param {Array<{ id: number, role: string, dish: object }>} slotItems - Danh sách món trong bữa.
+   */
+  async function handleConfirmMeal(dayIdx, mealKey, slotItems) {
+    if (!Array.isArray(slotItems) || slotItems.length === 0) return
+    const mealActionKey = `${weekKey}-${dayIdx}-${mealKey}`
+    if (confirmingMealKey) return
+
+    const mealMeta = MEAL_SECTIONS.find(m => m.key === mealKey)
+    const mealLabel = mealMeta?.label || 'Bữa ăn'
+    const dishesList = slotItems.map(item => item.dish).filter(Boolean)
+    const signature = dishesList.map(d => d.id).join('-')
+    const totalKcal = dishesList.reduce((sum, d) => sum + (parseInt(d.cal, 10) || 0), 0)
+
+    setConfirmingMealKey(mealActionKey)
+    try {
+      let estimatedPrice = 0
+      let syncedTotalKcal = totalKcal
+      let syncedToServer = false
+
+      if (isAuthenticated) {
+        const validDishes = dishesList.filter(d => Number.isInteger(Number(d.id)) && Number(d.id) > 0)
+        const distinctIds = Array.from(new Set(validDishes.map(d => Number(d.id))))
+
+        // Xác định đúng 3 vai trò Mặn / Canh / Phụ cho mâm cơm 3 món chuẩn
+        if (validDishes.length === 3 && distinctIds.length === 3 && mealKey !== 'breakfast') {
+          const mainEntry = slotItems.find(it => it.role === 'main') || slotItems[0]
+          const soupEntry =
+            slotItems.find(it => it.role === 'soup' && it.dish?.id !== mainEntry?.dish?.id) ||
+            slotItems.find(it => it.dish?.id !== mainEntry?.dish?.id)
+          const sideEntry =
+            slotItems.find(
+              it =>
+                it.role === 'side' &&
+                it.dish?.id !== mainEntry?.dish?.id &&
+                it.dish?.id !== soupEntry?.dish?.id
+            ) ||
+            slotItems.find(
+              it => it.dish?.id !== mainEntry?.dish?.id && it.dish?.id !== soupEntry?.dish?.id
+            )
+
+          const mainId = Number(mainEntry?.dish?.id)
+          const soupId = Number(soupEntry?.dish?.id)
+          const sideId = Number(sideEntry?.dish?.id)
+
+          const result = await recommendationsApi.selectMealSet({
+            combo_id: `plan-${weekKey}-d${dayIdx}-${mealKey}-${mainId}-${soupId}-${sideId}`,
+            main_dish_id: mainId,
+            soup_dish_id: soupId,
+            side_dish_id: sideId,
+            person_count: personCount,
+            auto_add_to_shopping_list: true,
+            shopping_list_id: activeShoppingListId || undefined,
+          })
+
+          syncedToServer = true
+          if (result?.estimated_price) estimatedPrice = Number(result.estimated_price)
+          if (result?.nutrition_summary?.kcal) syncedTotalKcal = Math.round(Number(result.nutrition_summary.kcal))
+        } else if (validDishes.length > 0) {
+          const settled = await Promise.allSettled(
+            validDishes.map(dish =>
+              recommendationsApi.selectDish({
+                recipe_id: Number(dish.id),
+                servings: personCount,
+                auto_add_missing_to_shopping_list: true,
+                shopping_list_id: activeShoppingListId || undefined,
+              })
+            )
+          )
+          const fulfilledCount = settled.filter(r => r.status === 'fulfilled').length
+          if (fulfilledCount === 0) {
+            throw new Error('Không thể đồng bộ bữa ăn lên máy chủ lúc này.')
+          }
+          syncedToServer = true
+        }
+
+        // Làm mới Sổ đi chợ ngay để hiển thị đầy đủ nguyên liệu thiếu Backend vừa gom
+        await reloadShoppingLists(activeShoppingListId)
+      } else {
+        // Chế độ khách: tự động gom nguyên liệu còn thiếu vào giỏ đi chợ cục bộ
+        const localIngredients = collectIngredientsForMeals([{ [mealKey]: slotItems }])
+        const missingRaw = localIngredients
+          .filter(it => !isIngredientInFridge(it.name, fridgeItems))
+          .map(it => it.raw)
+        if (missingRaw.length > 0) {
+          addBulkIngredients(missingRaw)
+        }
+      }
+
+      // Lưu bản ghi mâm cơm đã chốt vào Lịch sử & gửi thông báo trong ứng dụng
+      recordConfirmedMeal({
+        mealKey,
+        dishes: dishesList,
+        totalKcal: syncedTotalKcal,
+        estimatedPrice,
+        tag: mealKey === 'breakfast' ? 'Đã chốt sáng' : 'Đã chốt mâm',
+      })
+
+      pushNotification({
+        category: 'plan',
+        title: `Đã chốt ${mealLabel} (${WEEKDAYS[dayIdx]})`,
+        message: `${dishesList.map(d => stripDishEmoji(d.name)).join(', ')} đã được ghi nhận vào lịch sử và đồng bộ nguyên liệu thiếu sang giỏ đi chợ.`,
+        targetPage: 'shopping',
+        actionLabel: 'Mở giỏ đi chợ',
+      })
+
+      setConfirmedMealSignatures(prev => ({ ...prev, [mealActionKey]: signature }))
+      toast(
+        syncedToServer
+          ? `Đã chốt ${mealLabel.toLowerCase()}! Đã ghi nhận lịch sử dinh dưỡng và đồng bộ nguyên liệu thiếu sang Đi chợ.`
+          : `Đã chốt ${mealLabel.toLowerCase()} vào lịch sử và cập nhật giỏ Đi chợ.`
+      )
+    } catch (err) {
+      toast(err?.message || `Không thể chốt ${mealLabel.toLowerCase()} lúc này. Vui lòng thử lại.`)
+    } finally {
+      setConfirmingMealKey(null)
+    }
+  }
+
+  /**
+   * Đổi nhanh 1 món (Mặn / Canh / Phụ) trong mâm cơm 3 món bằng Backend `POST /api/v1/recommendations/meal-sets/swap`
+   * mà vẫn giữ nguyên 2 món còn lại và cân bằng dinh dưỡng cho gia đình.
+   *
+   * @param {number} dayIdx - Chỉ số ngày trong tuần.
+   * @param {'lunch'|'dinner'} mealKey - Bữa trưa hoặc Bữa tối.
+   * @param {number} dishIdx - Vị trí món cần đổi trong mảng `slotItems`.
+   * @param {{ role: string, dish: object }} entry - Mục món ăn đang cần đổi.
+   * @param {Array<{ role: string, dish: object }>} slotItems - Toàn bộ 3 món hiện tại của mâm.
+   */
+  async function handleQuickAiSwap(dayIdx, mealKey, dishIdx, entry, slotItems) {
+    if (!isAuthenticated || !Array.isArray(slotItems) || slotItems.length !== 3) return
+    const slotKey = `${weekKey}-${dayIdx}-${mealKey}-${dishIdx}`
+    if (swappingSlotKey) return
+
+    const mainEntry = slotItems.find(it => it.role === 'main') || slotItems[0]
+    const soupEntry =
+      slotItems.find(it => it.role === 'soup' && it.dish?.id !== mainEntry?.dish?.id) || slotItems[1]
+    const sideEntry =
+      slotItems.find(
+        it =>
+          it.role === 'side' &&
+          it.dish?.id !== mainEntry?.dish?.id &&
+          it.dish?.id !== soupEntry?.dish?.id
+      ) || slotItems[2]
+
+    const mainId = Number(mainEntry?.dish?.id)
+    const soupId = Number(soupEntry?.dish?.id)
+    const sideId = Number(sideEntry?.dish?.id)
+    if (!mainId || !soupId || !sideId) return
+
+    const targetSlot =
+      entry?.role === 'main'
+        ? 'MAIN'
+        : entry?.role === 'soup'
+          ? 'SOUP'
+          : entry?.role === 'side'
+            ? 'SIDE'
+            : dishIdx === 0
+              ? 'MAIN'
+              : dishIdx === 1
+                ? 'SOUP'
+                : 'SIDE'
+
+    setSwappingSlotKey(slotKey)
+    try {
+      const swappedCombo = await recommendationsApi.swapMealSetDish({
+        slot: targetSlot,
+        main_dish_id: mainId,
+        soup_dish_id: soupId,
+        side_dish_id: sideId,
+        person_count: personCount,
+        profile_ids: familyProfileIds.length > 0 ? familyProfileIds : undefined,
+        meal_type: mealKey === 'lunch' ? 'LUNCH' : 'DINNER',
+        exclude_recipe_ids: [Number(entry.dish.id)],
+      })
+
+      const replacementDish =
+        targetSlot === 'MAIN'
+          ? swappedCombo?.main_dish
+          : targetSlot === 'SOUP'
+            ? swappedCombo?.soup_dish
+            : swappedCombo?.side_dish
+
+      if (!replacementDish?.id || replacementDish.id === entry.dish.id) {
+        toast('Chưa tìm được món thay thế cân bằng hơn — bạn có thể bấm "Đổi món" để tự chọn.')
+        return
+      }
+
+      registerDishInCache(replacementDish)
+      replaceDishInWeekMeal(dayIdx, mealKey, dishIdx, replacementDish.id, weekKey)
+      toast(`Đã đổi nhanh sang "${stripDishEmoji(replacementDish.name)}" cân bằng dinh dưỡng!`)
+    } catch {
+      toast('Đổi nhanh AI đang bận — mở hộp thoại Đổi món để chọn thủ công nhé.')
+      openPicker(dayIdx, mealKey, { dishIndex: dishIdx, mode: 'replace', role: entry.role })
+    } finally {
+      setSwappingSlotKey(null)
+    }
+  }
+
   function handlePushMissingToShopping() {
     if (prepBreakdown.toBuy.length === 0) {
       toast('Nguyên liệu cần dùng đã có sẵn trong tủ lạnh!')
@@ -1145,6 +1350,32 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                         </div>
 
                         <div className="mp2-meal-block-ops">
+                          {slotItems.length > 0 && (() => {
+                            const mealActionKey = `${weekKey}-${activeDay}-${ms.key}`
+                            const currentSig = slotItems.map(it => it.dish?.id).join('-')
+                            const isConfirmed = confirmedMealSignatures[mealActionKey] === currentSig
+                            const isConfirming = confirmingMealKey === mealActionKey
+                            return (
+                              <button
+                                type="button"
+                                className={`mp2-meal-op-btn${isConfirmed ? '' : ' is-confirm'}`}
+                                disabled={Boolean(confirmingMealKey)}
+                                onClick={() => handleConfirmMeal(activeDay, ms.key, slotItems)}
+                                title="Ghi nhận bữa ăn vào lịch sử dinh dưỡng và tự động gom nguyên liệu thiếu sang Đi chợ"
+                              >
+                                <Check size={14} strokeWidth={2.4} />
+                                <span>
+                                  {isConfirming
+                                    ? 'Đang chốt…'
+                                    : isConfirmed
+                                      ? 'Đã chốt mâm'
+                                      : isBreakfast
+                                        ? 'Chốt bữa sáng'
+                                        : 'Chốt mâm cơm'}
+                                </span>
+                              </button>
+                            )
+                          })()}
                           <button
                             type="button"
                             className="mp2-meal-op-btn"
@@ -1231,6 +1462,25 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                                       <RefreshCw size={12} strokeWidth={2} />
                                       <span>Đổi món</span>
                                     </button>
+                                    {isAuthenticated && !isBreakfast && slotItems.length === 3 && (
+                                      <button
+                                        type="button"
+                                        className="mp2-action-btn"
+                                        disabled={Boolean(swappingSlotKey)}
+                                        onClick={() =>
+                                          handleQuickAiSwap(activeDay, ms.key, dishIdx, entry, slotItems)
+                                        }
+                                        aria-label={`Đổi nhanh món ${cleanName} bằng gợi ý AI`}
+                                        title="Đổi nhanh 1 món cân bằng dinh dưỡng (giữ nguyên 2 món còn lại)"
+                                      >
+                                        <Sparkles size={12} strokeWidth={2} />
+                                        <span>
+                                          {swappingSlotKey === `${weekKey}-${activeDay}-${ms.key}-${dishIdx}`
+                                            ? 'Đang đổi…'
+                                            : 'Đổi nhanh'}
+                                        </span>
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       className="mp2-link-action"
@@ -1422,42 +1672,48 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         </div>
       </section>
 
-      {/* Hộp thoại Tùy chỉnh đổi món / thêm món / tự lên thực đơn 3 bữa */}
-      <DishSwapModal
-        open={Boolean(pickerTarget)}
-        mode={pickerTarget?.mode || 'replace'}
-        dayLabel={pickerTarget ? WEEKDAYS[pickerTarget.dayIdx] : 'Hôm nay'}
-        mealKey={pickerTarget?.mealKey || 'lunch'}
-        mealLabel={pickerSlotLabel}
-        slotRole={pickerTarget?.role || null}
-        currentDish={pickerCurrentDish}
-        excludeIds={pickerExcludeIds}
-        candidatesPool={swapCandidatesPool}
-        members={members}
-        familyProfileIds={familyProfileIds}
-        isAuthenticated={isAuthenticated}
-        onClose={() => setPickerTarget(null)}
-        onSelectDish={handlePickDish}
-        onSaveManualPlan={handleSaveManualPlan}
-      />
+      {/* Hộp thoại Tùy chỉnh đổi món / thêm món / tự lên thực đơn 3 bữa (mount có điều kiện để tự reset state sạch) */}
+      {Boolean(pickerTarget) && (
+        <DishSwapModal
+          key={`${pickerTarget.mode}-${pickerTarget.dayIdx}-${pickerTarget.mealKey}-${pickerTarget.dishIndex ?? 0}`}
+          open
+          mode={pickerTarget.mode || 'replace'}
+          dayLabel={WEEKDAYS[pickerTarget.dayIdx] || 'Hôm nay'}
+          mealKey={pickerTarget.mealKey || 'lunch'}
+          mealLabel={pickerSlotLabel}
+          slotRole={pickerTarget.role || null}
+          currentDish={pickerCurrentDish}
+          excludeIds={pickerExcludeIds}
+          candidatesPool={swapCandidatesPool}
+          members={members}
+          familyProfileIds={familyProfileIds}
+          isAuthenticated={isAuthenticated}
+          onClose={() => setPickerTarget(null)}
+          onSelectDish={handlePickDish}
+          onSaveManualPlan={handleSaveManualPlan}
+        />
+      )}
 
       {/* Modal Tùy chỉnh mâm cơm / thực đơn tuần gợi ý (chỉ giữ tiêu chí có thật trong DB) */}
-      <MealCustomizeModal
-        open={Boolean(customizeModal)}
-        mode={customizeModal?.mode || 'day'}
-        dayLabel={
-          customizeModal?.mode === 'day'
-            ? customizeModal.dayIdx === todayIdx && weekOffset === 0
-              ? 'hôm nay'
-              : WEEKDAYS[customizeModal.dayIdx] || 'ngày đã chọn'
-            : 'tuần này'
-        }
-        defaultPersonCount={personCount}
-        defaultAvoidIngredients={familyAllergies}
-        submitting={customSubmitting}
-        onClose={() => setCustomizeModal(null)}
-        onSubmit={handleApplyCustomSuggestion}
-      />
+      {Boolean(customizeModal) && (
+        <MealCustomizeModal
+          key={`${customizeModal.mode}-${customizeModal.dayIdx ?? 0}`}
+          open
+          mode={customizeModal.mode || 'day'}
+          dayLabel={
+            customizeModal.mode === 'day'
+              ? customizeModal.dayIdx === todayIdx && weekOffset === 0
+                ? 'hôm nay'
+                : WEEKDAYS[customizeModal.dayIdx] || 'ngày đã chọn'
+              : 'tuần này'
+          }
+          defaultPersonCount={personCount}
+          defaultAvoidIngredients={familyAllergies}
+          submitting={customSubmitting}
+          onClose={() => setCustomizeModal(null)}
+          onSubmit={handleApplyCustomSuggestion}
+        />
+      )}
 
       {/* Modal nhắc bổ sung năm sinh / giới tính cho hồ sơ cũ khi bấm gợi ý thực đơn (Issue #56) */}
       {pendingSuggestAction && incompleteMembers.length > 0 && (

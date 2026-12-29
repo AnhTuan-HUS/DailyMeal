@@ -44,6 +44,38 @@ const KEYWORDS = {
   ],
 }
 
+/**
+ * Tạo biểu thức chính quy khớp nguyên từ/cụm từ theo ranh giới chữ cái Unicode (hỗ trợ tiếng Việt).
+ * Ngăn lỗi khớp chuỗi con ngoài ý muốn (ví dụ: `"đường cát trắng"` không bị khớp từ `"cá"` trong `"cát"`).
+ *
+ * @param {string} keyword - Từ khóa cần biên dịch thành RegExp.
+ * @returns {RegExp}
+ */
+function buildWholePhraseRegex(keyword) {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'u')
+}
+
+// Biên dịch sẵn toàn bộ RegExp theo nhóm để tái sử dụng nhanh khi phân loại danh sách lớn
+const KEYWORD_REGEX_BY_GROUP = Object.fromEntries(
+  Object.entries(KEYWORDS).map(([groupKey, list]) => [
+    groupKey,
+    list.map(kw => buildWholePhraseRegex(kw)),
+  ])
+)
+
+/**
+ * Kiểm tra xem tên nguyên liệu đã chuẩn hóa chữ thường có khớp nguyên cụm từ khóa của một nhóm hay không.
+ *
+ * @param {string} normalizedName - Tên nguyên liệu viết thường.
+ * @param {string} groupKey - Khóa nhóm nguyên liệu (`spice`, `egg_dairy`, `veggie`, `dry`, `meat`).
+ * @returns {boolean}
+ */
+function matchesGroupKeywords(normalizedName, groupKey) {
+  const patterns = KEYWORD_REGEX_BY_GROUP[groupKey] || []
+  return patterns.some(regex => regex.test(normalizedName))
+}
+
 export function mapGroupOrStallToKey(rawGroupOrStall) {
   const raw = String(rawGroupOrStall || '').trim()
   if (!raw) return null
@@ -53,26 +85,34 @@ export function mapGroupOrStallToKey(rawGroupOrStall) {
   const exactLabel = GROCERY_GROUPS.find(g => g.label.toLowerCase() === lower)
   if (exactLabel) return exactLabel.key
 
-  if (lower.includes('thịt') || lower.includes('cá') || lower.includes('hải sản')) return 'meat'
-  if (lower.includes('rau') || lower.includes('củ') || lower.includes('quả')) return 'veggie'
-  if (lower.includes('trứng') || lower.includes('sữa') || lower.includes('đậu')) return 'egg_dairy'
   if (lower === 'quầy gia vị & đồ khô') return null // Để từ khóa tách chính xác Gia vị vs Đồ khô
   if (lower.includes('gia vị')) return 'spice'
+  if (lower.includes('thịt') || buildWholePhraseRegex('cá').test(lower) || lower.includes('hải sản')) return 'meat'
+  if (lower.includes('rau') || lower.includes('củ') || lower.includes('quả')) return 'veggie'
+  if (lower.includes('trứng') || lower.includes('sữa') || lower.includes('đậu')) return 'egg_dairy'
   if (lower.includes('khô') || lower.includes('ngũ cốc')) return 'dry'
   return null
 }
 
 /**
  * Xác định nhóm nguyên liệu dựa trên nhóm chỉ định / `market_stall` từ Backend hoặc từ khóa tên món.
+ * Ưu tiên kiểm tra nhóm Gia vị (`spice`) trước Thịt/Hải sản (`meat`) và Đồ khô (`dry`) để tránh
+ * phân nhầm các gia vị quen thuộc như `"Đường cát trắng"`, `"Nước mắm cá"`, `"Bột ngọt"`, `"Mì chính"`.
+ *
+ * @param {string} name - Tên nguyên liệu.
+ * @param {string} [groupOrStall] - Tên quầy chợ hoặc mã nhóm từ Backend.
+ * @returns {'veggie'|'meat'|'egg_dairy'|'spice'|'dry'|'other'}
  */
 export function classifyIngredient(name, groupOrStall) {
   const explicitKey = mapGroupOrStallToKey(groupOrStall)
   if (explicitKey) return explicitKey
 
   const lower = String(name || '').toLowerCase().trim()
-  const checkOrder = ['egg_dairy', 'meat', 'spice', 'veggie', 'dry']
+  if (!lower) return 'other'
+
+  const checkOrder = ['spice', 'egg_dairy', 'veggie', 'dry', 'meat']
   for (const key of checkOrder) {
-    if (KEYWORDS[key].some(kw => lower.includes(kw))) return key
+    if (matchesGroupKeywords(lower, key)) return key
   }
   return 'other'
 }
