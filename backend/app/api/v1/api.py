@@ -14,6 +14,7 @@ from app.api.v1.endpoints import (
     available_ingredients,
     shopping_lists,
     favorites,
+    meal_history,
     reports,
 )
 
@@ -92,12 +93,18 @@ api_router.include_router(
 )
 
 # -------------------------------------------------------------
-# Phân hệ 6: Món ăn yêu thích (Favorites)
+# Phân hệ 6: Món ăn yêu thích & Lịch sử bữa ăn
 # -------------------------------------------------------------
 api_router.include_router(
     favorites.router,
     prefix="/favorites",
     tags=["6. Món ăn yêu thích (Favorites)"],
+)
+
+api_router.include_router(
+    meal_history.router,
+    prefix="/meal-history",
+    tags=["6.2 Lịch sử bữa ăn (Meal History)"],
 )
 
 # -------------------------------------------------------------

@@ -35,6 +35,18 @@ async def list_role(
     return role_list
 
 
+# lấy chi tiết role theo ID
+async def get_role_by_id(db: AsyncSession, role_id: int) -> RoleOut:
+    """Lấy thông tin chi tiết một vai trò theo ID từ CSDL."""
+    target_role = await role_repo.get_role_by_id(db, role_id)
+    if not target_role:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy vai trò",
+        )
+    return RoleOut.model_validate(target_role)
+
+
 # tạo 1 role mới
 async def create_role(
     db: AsyncSession, payload: RoleCreate

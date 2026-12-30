@@ -1,6 +1,7 @@
-from sqlalchemy import text, select, update
+from sqlalchemy import func, or_, text, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
+from sqlalchemy.orm import selectinload
+from typing import List, Optional, Tuple
 
 from app.models import User, Role
 
@@ -183,3 +184,42 @@ async def update_role_user(db: AsyncSession, user_id: int, new_role_id: int):
     stmt = update(User).where(User.user_id == user_id).values(role_id=new_role_id)
     await db.execute(stmt)
     await db.commit()
+
+
+async def list_users(
+    db: AsyncSession,
+    q: Optional[str] = None,
+    role_id: Optional[int] = None,
+    page: int = 1,
+    limit: int = 20,
+) -> Tuple[List[User], int]:
+    """Lấy danh sách tài khoản người dùng có lọc theo từ khóa/vai trò và phân trang (join sẵn User.role)."""
+    conditions = []
+
+    keyword = (q or "").strip()
+    if keyword:
+        pattern = f"%{keyword}%"
+        conditions.append(
+            or_(
+                User.user_name.ilike(pattern),
+                User.email.ilike(pattern),
+            )
+        )
+
+    if role_id is not None:
+        conditions.append(User.role_id == role_id)
+
+    count_stmt = select(func.count()).select_from(User).where(*conditions)
+    total = int((await db.execute(count_stmt)).scalar_one() or 0)
+
+    offset = (page - 1) * limit
+    stmt = (
+        select(User)
+        .options(selectinload(User.role))
+        .where(*conditions)
+        .order_by(User.created_at.desc(), User.user_id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    result = await db.execute(stmt)
+    return list(result.scalars().unique().all()), total
