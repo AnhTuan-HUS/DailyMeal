@@ -6,9 +6,13 @@ from app.core.config import settings
 import hashlib
 import hmac
 import logging
+import math
 import re
 import secrets
 import time
+from typing import List, Optional, Tuple
+
+from app.schemas.common import PaginationMeta
 
 from app.schemas.auth import (
     VerifyOTPRequest,
@@ -648,3 +652,29 @@ async def update_user_role(
         role_id=user.role_id,
         role=RoleOut.model_validate(target_role),
     )
+
+
+async def list_users(
+    db: AsyncSession,
+    q: Optional[str] = None,
+    role_id: Optional[int] = None,
+    page: int = 1,
+    limit: int = 20,
+) -> Tuple[List[UserOut], PaginationMeta]:
+    """Lấy danh sách tài khoản người dùng cho Admin kèm phân trang (chỉ trả UserOut)."""
+    users, total = await user_repo.list_users(
+        db=db,
+        q=q,
+        role_id=role_id,
+        page=page,
+        limit=limit,
+    )
+    items = [UserOut.model_validate(u) for u in users]
+    total_pages = math.ceil(total / limit) if total > 0 else 0
+    meta = PaginationMeta(
+        page=page,
+        limit=limit,
+        total_items=total,
+        total_pages=total_pages,
+    )
+    return items, meta

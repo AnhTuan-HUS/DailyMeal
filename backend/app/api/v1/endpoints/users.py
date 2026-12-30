@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,38 @@ from app.core.database import get_db
 from app.services import user_service
 
 router = APIRouter()
+INT32_MAX = 2_147_483_647
+
+
+@router.get(
+    "",
+    response_model=ResponseEnvelope[List[UserOut]],
+    dependencies=[Depends(require_roles("ADMIN"))],
+    summary="Lấy danh sách tài khoản người dùng (Admin)",
+    description="Chỉ Admin có quyền xem danh sách tài khoản người dùng kèm lọc theo từ khóa và vai trò",
+)
+async def list_users(
+    q: Optional[str] = Query(None, description="Tìm kiếm theo user_name hoặc email"),
+    role_id: Optional[int] = Query(
+        None, gt=0, le=INT32_MAX, description="Lọc theo mã vai trò"
+    ),
+    page: int = Query(1, ge=1, le=INT32_MAX, description="Trang hiện tại"),
+    limit: int = Query(20, ge=1, le=100, description="Số tài khoản mỗi trang"),
+    db: AsyncSession = Depends(get_db),
+) -> ResponseEnvelope[List[UserOut]]:
+    items, meta = await user_service.list_users(
+        db=db,
+        q=q,
+        role_id=role_id,
+        page=page,
+        limit=limit,
+    )
+    return ResponseEnvelope(
+        success=True,
+        message="Lấy danh sách người dùng thành công",
+        data=items,
+        meta=meta,
+    )
 
 
 @router.get(

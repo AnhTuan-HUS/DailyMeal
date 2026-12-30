@@ -1806,3 +1806,31 @@ async def test_api_remove_role_permission_auth_and_forbidden(api_client):
         headers={"Authorization": f"Bearer {user_token}"},
     )
     assert res_403.status_code == 403
+
+
+# ==============================================================
+# TEST API GET /api/v1/roles/{role_id} (DB thật)
+# ==============================================================
+@pytest.mark.asyncio
+async def test_api_get_role_by_id_real_db_and_not_found(api_client):
+    """GET /api/v1/roles/{role_id} trả dữ liệu thật từ DB và 404 khi không tồn tại."""
+    admin_token = create_access_token({"sub": "1", "email": "admin@dailymeal.vn"})
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    res_ok = await api_client.get("/api/v1/roles/1", headers=headers)
+    assert res_ok.status_code == 200
+    data = res_ok.json()["data"]
+    assert data["role_id"] == 1
+    assert data["role_name"] == "ADMIN"
+    assert data["role_name"] != "ROLE_SAMPLE"
+
+    res_404 = await api_client.get("/api/v1/roles/999999", headers=headers)
+    assert res_404.status_code == 404
+
+    user_token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
+    res_403 = await api_client.get(
+        "/api/v1/roles/1",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert res_403.status_code == 403
+

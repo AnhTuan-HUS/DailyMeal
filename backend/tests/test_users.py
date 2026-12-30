@@ -279,3 +279,47 @@ async def test_api_update_user_role_invalid_role_id(
 
     assert res.status_code == 422
 
+
+# ==============================================================
+# 5. TEST API GET /api/v1/users (ADMIN)
+# ==============================================================
+@pytest.mark.asyncio
+async def test_api_list_users_admin_filters_and_security(api_client, role_update_fixtures):
+    """Admin lấy danh sách user có lọc q, role_id, phân trang, kèm role và không lộ password_hash."""
+    admin = role_update_fixtures["admin"]
+    member = role_update_fixtures["member"]
+    token = create_access_token({"sub": str(admin.user_id), "email": admin.email})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Lọc theo q (email) & role_id
+    res = await api_client.get(
+        "/api/v1/users",
+        params={"q": member.email.upper(), "role_id": member.role_id, "page": 1, "limit": 10},
+        headers=headers,
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert body["meta"]["total_items"] == 1
+    assert len(body["data"]) == 1
+    item = body["data"][0]
+    assert item["user_id"] == member.user_id
+    assert item["email"] == member.email
+    assert item["role"] is not None
+    assert item["role"]["role_id"] == member.role_id
+    assert "password_hash" not in item
+
+
+@pytest.mark.asyncio
+async def test_api_list_users_auth_and_forbidden(api_client):
+    """Chưa đăng nhập -> 401/403; user thường -> 403."""
+    assert (await api_client.get("/api/v1/users")).status_code in (401, 403)
+
+    user_token = create_access_token({"sub": "2", "email": "user@dailymeal.vn"})
+    res_403 = await api_client.get(
+        "/api/v1/users",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert res_403.status_code == 403
+
+
