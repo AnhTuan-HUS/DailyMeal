@@ -69,14 +69,15 @@ async def create_role(
     summary="Xem chi tiết vai trò",
     description="Lấy thông tin chi tiết của một vai trò theo ID",
 )
-async def get_role(role_id: int):
-    # TODO: Truy vấn role theo ID từ DB
+async def get_role(
+    role_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    role = await role_service.get_role_by_id(db, role_id)
     return ResponseEnvelope(
         success=True,
         message="Lấy thông tin vai trò thành công",
-        data=RoleOut(
-            role_id=role_id, role_name="ROLE_SAMPLE", description="Mô tả vai trò mẫu"
-        ),
+        data=role,
     )
 
 
