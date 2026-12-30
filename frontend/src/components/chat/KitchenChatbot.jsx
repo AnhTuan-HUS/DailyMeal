@@ -501,7 +501,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     try {
       const res = await recipesApi.list({ q: cleanKeyword || rawText.trim(), page: 1, limit: 4 })
       if (Array.isArray(res?.items) && res.items.length > 0) {
-        res.items.forEach(item => registerDishInCache(item))
+        registerDishInCache(res.items)
         const safeApiItems = res.items.filter(d => getDishAllergyMatches(d, members).length === 0)
         const showList = (safeApiItems.length > 0 ? safeApiItems : res.items).slice(0, 3)
         return {

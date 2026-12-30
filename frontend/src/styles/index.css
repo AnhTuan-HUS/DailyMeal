@@ -747,21 +747,28 @@ li { padding: 3px 0; }
 }
 .topbar-intro--home {
   flex-direction: row;
-  align-items: baseline;
+  align-items: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 8px 12px;
 }
-.topbar-intro--home .page-title {
-  font-size: 21px;
-  margin: 0;
-}
-.topbar-home-sep {
-  color: var(--line);
+.topbar-home-today-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(198, 92, 37, 0.12);
+  color: var(--rust);
+  font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .topbar-home-date {
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--rust);
 }
 
@@ -7880,8 +7887,8 @@ html.is-compact .panel { padding: 14px 16px; }
 
 .ed-eyebrow {
   display: inline-block;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   letter-spacing: 0.01em;
   text-transform: none;
   color: var(--rust);
@@ -7900,7 +7907,7 @@ html.is-compact .panel { padding: 14px 16px; }
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-bottom: 22px;
 }
 .ed-sec-header--rule {
@@ -7909,12 +7916,17 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 .ed-h3 {
   font-family: var(--font-serif);
-  font-size: clamp(23px, 2.2vw, 29px);
+  font-size: clamp(24px, 2.25vw, 31px);
   line-height: 1.2;
   font-weight: 600;
   color: #1f3024;
   margin: 0;
-  max-width: 640px;
+  max-width: none;
+}
+@media (max-width: 820px) {
+  .ed-sec-header {
+    flex-wrap: wrap;
+  }
 }
 
 .ed-text-cta {
@@ -8346,17 +8358,20 @@ html.is-compact .panel { padding: 14px 16px; }
   color: var(--muted);
 }
 
-/* ── SECTION CUỐI: MỌI THỨ CHO CĂN BẾP CỦA BẠN (2 khối ảnh lớn cân đối) ── */
+/* ── KHU VỰC 02: MỌI THỨ CHO CĂN BẾP CỦA BẠN (Thu gọn chiều cao ảnh để vừa trọn 1 khung màn hình) ── */
+.ed-kitchen-showcase .ed-sec-header {
+  margin-bottom: 18px;
+}
 .ed-kitchen-duo {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
+  gap: 24px;
 }
 .ed-feature-block {
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  padding-bottom: 18px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
   transition: transform 0.22s ease;
 }
@@ -8365,16 +8380,18 @@ html.is-compact .panel { padding: 14px 16px; }
 }
 .ed-feature-media {
   position: relative;
-  aspect-ratio: 16 / 10;
-  border-radius: 10px;
+  aspect-ratio: 16 / 9;
+  max-height: 370px;
+  border-radius: 12px;
   overflow: hidden;
   background: #dfe7dc;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .ed-feature-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 45%;
   transition: transform 0.48s ease;
 }
 .ed-feature-block:hover .ed-feature-media img {
@@ -11157,8 +11174,7 @@ html.is-compact .panel { padding: 14px 16px; }
     position: sticky;
     top: 56px;
     z-index: 25;
-    background: rgba(242, 244, 236, 0.96);
-    backdrop-filter: blur(8px);
+    background: #f2f4ec;
     padding: 10px 0 12px;
   }
   .sj-mobile-progress {
@@ -12927,8 +12943,7 @@ html.is-compact .panel { padding: 14px 16px; }
     align-items: center;
     gap: 10px;
     padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
-    background: rgba(242, 244, 236, 0.96);
-    backdrop-filter: blur(10px);
+    background: #f2f4ec;
     border-top: 1px solid rgba(28, 38, 32, 0.14);
   }
   .cs-mobile-sticky-bar .cs-btn-ghost {
@@ -15888,8 +15903,7 @@ html.is-compact .panel { padding: 14px 16px; }
   inset: -10px;
   z-index: 0;
   transform: translate3d(var(--hero-px, 0px), var(--hero-py, 0px), 0);
-  transition: transform 0.3s ease-out;
-  will-change: transform;
+  transition: transform 0.25s ease-out;
   pointer-events: none;
 }
 
@@ -15899,8 +15913,7 @@ html.is-compact .panel { padding: 14px 16px; }
   object-fit: cover;
   object-position: center 54%;
   display: block;
-  animation: dmHeroKenBurns 18s ease-in-out infinite alternate;
-  will-change: transform;
+  transform: scale(1.02);
 }
 
 @keyframes dmHeroKenBurns {
@@ -19506,24 +19519,20 @@ html.is-compact .panel { padding: 14px 16px; }
   gap: 12px;
 }
 .mp2-meal-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  background: transparent;
 }
-.mp2-meal-icon--breakfast {
-  background: #fef5e5;
-  color: #c9770e;
-}
-.mp2-meal-icon--lunch {
-  background: #e9f6ee;
-  color: #1b653c;
-}
-.mp2-meal-icon--dinner {
-  background: #edf3f0;
-  color: #2c4a3e;
+.dm-meal-slot-logo {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 5px rgba(18, 42, 26, 0.14));
+  transition: transform 0.16s ease;
 }
 .mp2-meal-title-line {
   display: flex;
@@ -21723,27 +21732,16 @@ html.is-compact .panel { padding: 14px 16px; }
   box-shadow: 0 4px 16px rgba(31, 115, 68, 0.1);
 }
 .hm-meal-tab-ico {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: #f2f6f2;
-  color: #466050;
-  transition: background 0.16s ease, color 0.16s ease;
+  background: transparent;
 }
-.hm-meal-tab--breakfast.is-active .hm-meal-tab-ico {
-  background: #fef3dc;
-  color: #c2710c;
-}
-.hm-meal-tab--lunch.is-active .hm-meal-tab-ico {
-  background: #1f7344;
-  color: #ffffff;
-}
-.hm-meal-tab--dinner.is-active .hm-meal-tab-ico {
-  background: #2f5143;
-  color: #ffffff;
+.hm-meal-tab.is-active .hm-meal-tab-ico .dm-meal-slot-logo {
+  transform: scale(1.05);
 }
 .hm-meal-tab-copy {
   display: flex;
@@ -21944,26 +21942,16 @@ html.is-compact .panel { padding: 14px 16px; }
   box-shadow: 0 3px 10px rgba(31, 115, 68, 0.09);
 }
 .dsm-manual-tab-ico {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: #f2f6f2;
-  color: #486252;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: transparent;
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
-.dsm-manual-tab--breakfast.is-active .dsm-manual-tab-ico {
-  background: #fef3dc;
-  color: #c2710c;
-}
-.dsm-manual-tab--lunch.is-active .dsm-manual-tab-ico {
-  background: #1f7344;
-  color: #ffffff;
-}
-.dsm-manual-tab--dinner.is-active .dsm-manual-tab-ico {
-  background: #2f5143;
-  color: #ffffff;
+.dsm-manual-tab.is-active .dsm-manual-tab-ico .dm-meal-slot-logo {
+  transform: scale(1.05);
 }
 .dsm-manual-tab-copy {
   display: flex;

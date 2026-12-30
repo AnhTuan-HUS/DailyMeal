@@ -703,7 +703,7 @@ export function AppProvider({ children }) {
     }
   }, [applyCatalogResult])
 
-  // Tự động tải chi tiết từ `GET /api/v1/recipes/{id}` cho các món đã lưu hoặc nằm trong thực đơn tuần chưa có trong bộ nhớ đệm
+  // Tự động tải chi tiết từ `GET /api/v1/recipes/{id}` theo lô nhỏ (6 món/lượt) để tránh nghẽn kết nối
   useEffect(() => {
     const neededIds = new Set(saved)
     if (Array.isArray(weekPlan)) {
@@ -714,24 +714,33 @@ export function AppProvider({ children }) {
         })
       })
     }
-    const missingIds = Array.from(neededIds).filter(id => !dishCache[id])
-    if (missingIds.length === 0) return
+    const missingIds = Array.from(neededIds)
+      .filter(id => !dishCache[id])
+      .slice(0, 24)
+    if (missingIds.length === 0) return undefined
+
     let active = true
-    Promise.allSettled(missingIds.slice(0, 30).map(id => recipesApi.get(id))).then(results => {
-      if (!active) return
-      const fetched = results
-        .filter(r => r.status === 'fulfilled' && r.value?.id)
-        .map(r => r.value)
-      if (fetched.length > 0) {
-        setDishCache(prev => {
-          const next = { ...prev }
-          fetched.forEach(d => {
-            next[d.id] = d
+    ;(async () => {
+      const batchSize = 6
+      for (let i = 0; i < missingIds.length && active; i += batchSize) {
+        const chunk = missingIds.slice(i, i + batchSize)
+        const results = await Promise.allSettled(chunk.map(id => recipesApi.get(id)))
+        if (!active) return
+        const fetched = results
+          .filter(r => r.status === 'fulfilled' && r.value?.id)
+          .map(r => r.value)
+        if (fetched.length > 0) {
+          setDishCache(prev => {
+            const next = { ...prev }
+            fetched.forEach(d => {
+              next[d.id] = d
+            })
+            return next
           })
-          return next
-        })
+        }
       }
-    })
+    })()
+
     return () => {
       active = false
     }
@@ -1122,9 +1131,29 @@ export function AppProvider({ children }) {
     [members]
   )
 
-  const registerDishInCache = useCallback(dish => {
-    if (!dish?.id) return
-    setDishCache(prev => (prev[dish.id] === dish ? prev : { ...prev, [dish.id]: dish }))
+  /**
+   * Đăng ký 1 món hoặc 1 danh sách món vào bộ nhớ đệm trong một lần cập nhật duy nhất.
+   * Bỏ qua món đã có trong cache nếu bản mới không đầy đủ hơn (tránh clone state & re-render thừa).
+   */
+  const registerDishInCache = useCallback(input => {
+    const list = Array.isArray(input) ? input : [input]
+    const valid = list.filter(d => d?.id)
+    if (valid.length === 0) return
+    setDishCache(prev => {
+      let next = null
+      for (const dish of valid) {
+        const existing = prev[dish.id]
+        const incomingHasSteps = Array.isArray(dish.rawSteps) && dish.rawSteps.length > 0
+        const existingHasSteps = Array.isArray(existing?.rawSteps) && existing.rawSteps.length > 0
+        // Giữ nguyên nếu món đã có trong cache và bản mới không giàu dữ liệu hơn
+        if (existing && (existing === dish || (!incomingHasSteps && (existingHasSteps || existing.name === dish.name)))) {
+          continue
+        }
+        if (!next) next = { ...prev }
+        next[dish.id] = dish
+      }
+      return next || prev
+    })
   }, [])
 
   const pushNotification = useCallback(({ category = 'system', title, message, targetPage = 'home', actionLabel = 'Xem chi tiết' }) => {
@@ -2077,86 +2106,166 @@ export function AppProvider({ children }) {
     ])
   }, [])
 
+  // Ghi nhớ object context để tránh kích hoạt re-render dây chuyền khi Provider render lại không đổi dữ liệu
+  const contextValue = useMemo(
+    () => ({
+      catalogDishes,
+      totalRecipesCount,
+      catalogLoading,
+      catalogError,
+      lastPlanSavedAt,
+      dishCache,
+      registerDishInCache,
+      reloadCatalog,
+      saved,
+      savedDishes,
+      toggleSave,
+      reloadFavorites,
+      favoritesSyncStatus: effectiveFavoritesSyncStatus,
+      weekPlan,
+      currentWeekKey,
+      getPlanForWeek,
+      swapWeekMeal,
+      setWeekMeal,
+      addDishToWeekMeal,
+      replaceDishInWeekMeal,
+      removeWeekMeal,
+      clearDayMeals,
+      clearWeekMeals,
+      suggestDayMeals,
+      regenerateWeekPlan,
+      fridgeItems,
+      fridgeRecords,
+      fridgeSyncStatus: effectiveFridgeSyncStatus,
+      reloadFridge,
+      toggleFridgeItem,
+      addFridgeItem,
+      updateFridgeItem,
+      removeFridgeItem,
+      shoppingLists,
+      activeShoppingListId,
+      activeShoppingList,
+      shoppingSyncStatus: effectiveShoppingSyncStatus,
+      autoAddPurchasedToFridge,
+      setAutoAddPurchasedToFridge,
+      reloadShoppingLists,
+      selectShoppingList,
+      createShoppingList,
+      renameShoppingList,
+      deleteShoppingList,
+      ingredients,
+      checked,
+      checkIngredient,
+      addIngredient,
+      addBulkIngredients,
+      updateIngredient,
+      removeIngredient,
+      clearChecked,
+      members,
+      incompleteMembers,
+      focusedMemberId,
+      setFocusedMemberId,
+      addMember,
+      updateMember,
+      patchMember,
+      removeMember,
+      mealProfile,
+      updateMealProfile,
+      familyMeta,
+      updateFamilyMeta,
+      familySyncStatus: effectiveFamilySyncStatus,
+      history,
+      setHistoryStatus,
+      recordConfirmedMeal,
+      notifications,
+      pushNotification,
+      markNotificationRead,
+      markAllNotificationsRead,
+      removeNotification,
+      clearAllNotifications,
+      resetNotifications,
+    }),
+    [
+      catalogDishes,
+      totalRecipesCount,
+      catalogLoading,
+      catalogError,
+      lastPlanSavedAt,
+      dishCache,
+      registerDishInCache,
+      reloadCatalog,
+      saved,
+      savedDishes,
+      toggleSave,
+      reloadFavorites,
+      effectiveFavoritesSyncStatus,
+      weekPlan,
+      currentWeekKey,
+      getPlanForWeek,
+      swapWeekMeal,
+      setWeekMeal,
+      addDishToWeekMeal,
+      replaceDishInWeekMeal,
+      removeWeekMeal,
+      clearDayMeals,
+      clearWeekMeals,
+      suggestDayMeals,
+      regenerateWeekPlan,
+      fridgeItems,
+      fridgeRecords,
+      effectiveFridgeSyncStatus,
+      reloadFridge,
+      toggleFridgeItem,
+      addFridgeItem,
+      updateFridgeItem,
+      removeFridgeItem,
+      shoppingLists,
+      activeShoppingListId,
+      activeShoppingList,
+      effectiveShoppingSyncStatus,
+      autoAddPurchasedToFridge,
+      setAutoAddPurchasedToFridge,
+      reloadShoppingLists,
+      selectShoppingList,
+      createShoppingList,
+      renameShoppingList,
+      deleteShoppingList,
+      ingredients,
+      checked,
+      checkIngredient,
+      addIngredient,
+      addBulkIngredients,
+      updateIngredient,
+      removeIngredient,
+      clearChecked,
+      members,
+      incompleteMembers,
+      focusedMemberId,
+      setFocusedMemberId,
+      addMember,
+      updateMember,
+      patchMember,
+      removeMember,
+      mealProfile,
+      updateMealProfile,
+      familyMeta,
+      updateFamilyMeta,
+      effectiveFamilySyncStatus,
+      history,
+      setHistoryStatus,
+      recordConfirmedMeal,
+      notifications,
+      pushNotification,
+      markNotificationRead,
+      markAllNotificationsRead,
+      removeNotification,
+      clearAllNotifications,
+      resetNotifications,
+    ]
+  )
+
   return (
-    <AppContext.Provider
-      value={{
-        catalogDishes,
-        totalRecipesCount,
-        catalogLoading,
-        catalogError,
-        lastPlanSavedAt,
-        dishCache,
-        registerDishInCache,
-        reloadCatalog,
-        saved,
-        savedDishes,
-        toggleSave,
-        reloadFavorites,
-        favoritesSyncStatus: effectiveFavoritesSyncStatus,
-        weekPlan,
-        currentWeekKey,
-        getPlanForWeek,
-        swapWeekMeal,
-        setWeekMeal,
-        addDishToWeekMeal,
-        replaceDishInWeekMeal,
-        removeWeekMeal,
-        clearDayMeals,
-        clearWeekMeals,
-        suggestDayMeals,
-        regenerateWeekPlan,
-        fridgeItems,
-        fridgeRecords,
-        fridgeSyncStatus: effectiveFridgeSyncStatus,
-        reloadFridge,
-        toggleFridgeItem,
-        addFridgeItem,
-        updateFridgeItem,
-        removeFridgeItem,
-        shoppingLists,
-        activeShoppingListId,
-        activeShoppingList,
-        shoppingSyncStatus: effectiveShoppingSyncStatus,
-        autoAddPurchasedToFridge,
-        setAutoAddPurchasedToFridge,
-        reloadShoppingLists,
-        selectShoppingList,
-        createShoppingList,
-        renameShoppingList,
-        deleteShoppingList,
-        ingredients,
-        checked,
-        checkIngredient,
-        addIngredient,
-        addBulkIngredients,
-        updateIngredient,
-        removeIngredient,
-        clearChecked,
-        members,
-        incompleteMembers,
-        focusedMemberId,
-        setFocusedMemberId,
-        addMember,
-        updateMember,
-        patchMember,
-        removeMember,
-        mealProfile,
-        updateMealProfile,
-        familyMeta,
-        updateFamilyMeta,
-        familySyncStatus: effectiveFamilySyncStatus,
-        history,
-        setHistoryStatus,
-        recordConfirmedMeal,
-        notifications,
-        pushNotification,
-        markNotificationRead,
-        markAllNotificationsRead,
-        removeNotification,
-        clearAllNotifications,
-        resetNotifications,
-      }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   )

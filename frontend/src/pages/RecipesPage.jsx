@@ -522,7 +522,7 @@ export default function RecipesPage({ onShowRecipe, initialQuery = '' }) {
         setMeta(res.meta)
         setErrorMsg('')
         setUsingFallback(false)
-        res.items.forEach(registerDishInCache)
+        registerDishInCache(res.items)
       })
       .catch(err => {
         if (!active) return

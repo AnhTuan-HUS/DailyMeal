@@ -15,14 +15,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Moon,
   MoreHorizontal,
   Plus,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
-  Sun,
-  Sunrise,
   Trash2,
 } from 'lucide-react'
 import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
@@ -36,6 +33,7 @@ import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
 import { normalizeMealSlot } from '@/utils/mealPlan'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import dishFallback from '@/assets/dish-fallback.svg'
+import MealSlotLogo from '@/components/common/MealSlotLogo'
 import NutritionIncompleteModal from '@/components/family/NutritionIncompleteModal'
 import MealCustomizeModal from '@/components/plan/MealCustomizeModal'
 import DishSwapModal from '@/components/plan/DishSwapModal'
@@ -47,7 +45,6 @@ const MEAL_SECTIONS = [
     label: 'Bữa sáng',
     short: 'Sáng',
     subtitle: 'Khởi đầu ngày mới đủ năng lượng',
-    Icon: Sunrise,
     tone: 'breakfast',
   },
   {
@@ -55,7 +52,6 @@ const MEAL_SECTIONS = [
     label: 'Bữa trưa',
     short: 'Trưa',
     subtitle: 'Mâm cơm gia đình đủ chất',
-    Icon: Sun,
     tone: 'lunch',
   },
   {
@@ -63,7 +59,6 @@ const MEAL_SECTIONS = [
     label: 'Bữa tối',
     short: 'Tối',
     subtitle: 'Bữa cơm sum vầy ấm cúng',
-    Icon: Moon,
     tone: 'dinner',
   },
 ]
@@ -844,7 +839,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
         setWeekMeal(dayIdx, ms.key, null, weekKey)
         return
       }
-      pickedList.forEach(d => registerDishInCache(d))
+      registerDishInCache(pickedList)
       const entries = pickedList.map((d, idx) => ({
         id: d.id,
         role: ms.key === 'breakfast' ? 'breakfast' : idx === 0 ? 'main' : idx === 1 ? 'soup' : 'side',
@@ -1109,7 +1104,6 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
               /* 3 KHUNG BỮA ĂN TÁCH BẠCH RÕ RÀNG: BỮA SÁNG (1 món) · BỮA TRƯA (mâm 2–3 món) · BỮA TỐI (mâm 2–3 món) */
               <div className="mp2-meal-sections">
                 {MEAL_SECTIONS.map(ms => {
-                  const IconComp = ms.Icon
                   const slotItems = currentDayMeals[ms.key] || []
                   const blockStats = getMealBlockStats(slotItems)
                   const isBreakfast = ms.key === 'breakfast'
@@ -1131,7 +1125,7 @@ export default function PlanPage({ onShowRecipe, onNavigate }) {
                       <header className="mp2-meal-block-head">
                         <div className="mp2-meal-block-title">
                           <span className={`mp2-meal-icon mp2-meal-icon--${ms.tone}`} aria-hidden="true">
-                            <IconComp size={18} strokeWidth={2.1} />
+                            <MealSlotLogo meal={ms.key} size={40} />
                           </span>
                           <div>
                             <div className="mp2-meal-title-line">

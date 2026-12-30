@@ -5,8 +5,9 @@
  * Thiết kế đồng bộ phong cách biên tập ảnh thật & xanh rừng – kem ấm của DailyMeal:
  * bên trái là tiêu đề serif, mô tả ngắn và cặp nút hành động; bên phải là ảnh mâm cơm thật kèm nhãn 3 bữa.
  */
-import { Moon, Plus, Sparkles, Sun, Sunrise } from 'lucide-react'
+import { Plus, Sparkles } from 'lucide-react'
 import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
+import MealSlotLogo from '@/components/common/MealSlotLogo'
 
 /**
  * Thẻ trạng thái chưa có thực đơn thiết kế chuẩn DailyMeal (ảnh ẩm thực thật + xanh rừng – kem ấm).
@@ -64,15 +65,15 @@ export default function EmptyMealStateCard({
         <div className="dm-empty-photo-scrim" />
         <div className="dm-empty-photo-pills">
           <span>
-            <Sunrise size={13} strokeWidth={2.2} />
+            <MealSlotLogo meal="breakfast" size={18} />
             Sáng
           </span>
           <span>
-            <Sun size={13} strokeWidth={2.2} />
+            <MealSlotLogo meal="lunch" size={18} />
             Trưa
           </span>
           <span>
-            <Moon size={13} strokeWidth={2.2} />
+            <MealSlotLogo meal="dinner" size={18} />
             Tối
           </span>
         </div>

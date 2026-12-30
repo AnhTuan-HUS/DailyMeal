@@ -10,32 +10,30 @@ import {
   Clock,
   Flame,
   Heart,
-  Moon,
   Plus,
-  Sun,
-  Sunrise,
 } from 'lucide-react'
 import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
-import kitchenFreshPhoto from '@/assets/landing-kitchen-fresh.jpg'
-import cookingPrepPhoto from '@/assets/audience-homemaker.jpg'
+import homeShoppingFridgePhoto from '@/assets/home-shopping-fridge.jpg'
+import homeCookAssistantPhoto from '@/assets/home-cook-assistant.jpg'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { getCurrentWeekDates } from '@/utils/date'
-import { getPrimarySlotDishId, normalizeMealSlot } from '@/utils/mealPlan'
+import { normalizeMealSlot } from '@/utils/mealPlan'
 import { useHeroParallax } from '@/utils/useHeroMotion'
 import { dishTypesApi, recipesApi, DISH_TYPE_VI_LABELS } from '@/services'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import BrandLogo from '@/components/common/BrandLogo'
+import MealSlotLogo from '@/components/common/MealSlotLogo'
 import EmptyMealStateCard from '@/components/plan/EmptyMealStateCard'
 
 const FULL_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
 /** 3 tab bữa ăn hôm nay trên Trang chủ (bố cục chuyển tab tách biệt hoàn toàn so với trang Lên thực đơn). */
 const HOME_MEAL_TABS = [
-  { key: 'breakfast', label: 'Bữa sáng', Icon: Sunrise, tone: 'breakfast' },
-  { key: 'lunch', label: 'Bữa trưa', Icon: Sun, tone: 'lunch' },
-  { key: 'dinner', label: 'Bữa tối', Icon: Moon, tone: 'dinner' },
+  { key: 'breakfast', label: 'Bữa sáng', tone: 'breakfast' },
+  { key: 'lunch', label: 'Bữa trưa', tone: 'lunch' },
+  { key: 'dinner', label: 'Bữa tối', tone: 'dinner' },
 ]
 
 /** Dự phòng đúng 6 loại món ăn thực tế trong bảng `dish_type` của PostgreSQL. */
@@ -47,6 +45,20 @@ const DEFAULT_DISH_TYPES = [
   { dish_type_id: 5, dish_type_name: 'appetizer_condiment', label: DISH_TYPE_VI_LABELS.appetizer_condiment },
   { dish_type_id: 6, dish_type_name: 'dessert', label: DISH_TYPE_VI_LABELS.dessert },
 ]
+
+/**
+ * Bộ 4 món ăn thật được tuyển chọn có hình ảnh rõ nét, đẹp mắt nhất từ PostgreSQL
+ * cho từng mục Loại món ăn trong khu vực 03 · Hương vị chọn lọc.
+ */
+const CURATED_EXPLORE_IDS = {
+  all: [925, 226, 2257, 636],
+  1: [925, 785, 1992, 1354],
+  2: [226, 221, 131, 100],
+  3: [2257, 1631, 2255, 1622],
+  4: [628, 286, 1333, 631],
+  5: [634, 1349, 636, 1645],
+  6: [291, 1855],
+}
 
 function dishPrefix(dish) {
   return stripDishEmoji(dish?.name || '')
@@ -144,24 +156,22 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     catalogDishes,
     dishCache,
     registerDishInCache,
-    ingredients,
-    checked,
     weekPlan,
     saved,
     toggleSave,
   } = useApp()
 
   const dates = useMemo(() => getCurrentWeekDates(), [])
-  const [{ todayIdx, slotKey: upcomingKey, slotLabel: upcomingLabel }] = useState(getTimeContext)
+  const [{ todayIdx, slotKey: upcomingKey }] = useState(getTimeContext)
   const [selectedMealTab, setSelectedMealTab] = useState(null)
 
-  // Khu vực 02 · Hương vị chọn lọc: đồng bộ trực tiếp bảng `dish_type` & `/api/v1/recipes` (mỗi mục đúng 4 món)
+  // Khu vực 03 · Hương vị chọn lọc: đồng bộ trực tiếp bảng `dish_type` & `/api/v1/recipes` (mỗi mục tuyển chọn món ảnh đẹp nhất)
   const [dishTypes, setDishTypes] = useState(DEFAULT_DISH_TYPES)
   const [selectedDishTypeId, setSelectedDishTypeId] = useState('all')
   const [exploreByType, setExploreByType] = useState({})
   const [loadingExplore, setLoadingExplore] = useState(false)
 
-  const { parallaxStyle, handleMouseMove, handleMouseLeave } = useHeroParallax()
+  const { parallaxRef, handleMouseMove, handleMouseLeave } = useHeroParallax()
 
   const activeCatalog = catalogDishes.length > 0 ? catalogDishes : fallbackDishes
   const findDishStrict = id => {
@@ -187,32 +197,53 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     }
   }, [])
 
-  // Nạp món thật từ PostgreSQL (`GET /api/v1/recipes`) theo từng loại món đang chọn và lưu cache theo tab
+  // Nạp đúng các món ăn có hình ảnh đẹp mắt nhất từ PostgreSQL theo từng mục loại món (có dự phòng tự động từ API danh sách)
   useEffect(() => {
     if (exploreByType[selectedDishTypeId]) return undefined
     let active = true
     setLoadingExplore(true)
-    const params =
+
+    const curatedIds = CURATED_EXPLORE_IDS[selectedDishTypeId] || []
+    const fallbackParams =
       selectedDishTypeId === 'all'
         ? { page: 1, limit: 16 }
         : { dish_type_id: Number(selectedDishTypeId), page: 1, limit: 16 }
 
-    recipesApi
-      .list(params)
-      .then(({ items }) => {
+    ;(async () => {
+      try {
+        let curated = []
+        if (curatedIds.length > 0) {
+          const settled = await Promise.allSettled(curatedIds.map(id => recipesApi.get(id)))
+          curated = settled
+            .filter(r => r.status === 'fulfilled' && r.value?.id)
+            .map(r => r.value)
+        }
+
+        // Bổ sung thêm từ danh sách nếu CSDL thiếu bất kỳ ID tuyển chọn nào
+        if (curated.length < Math.min(4, curatedIds.length || 4)) {
+          const { items } = await recipesApi.list(fallbackParams).catch(() => ({ items: [] }))
+          const extra = Array.isArray(items) ? items : []
+          const seen = new Set(curated.map(d => d.id))
+          for (const d of extra) {
+            if (curated.length >= 4) break
+            if (d?.id && !seen.has(d.id)) {
+              curated.push(d)
+              seen.add(d.id)
+            }
+          }
+        }
+
         if (!active) return
-        const valid = Array.isArray(items) ? items : []
-        valid.forEach(registerDishInCache)
-        setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: valid }))
-      })
-      .catch(() => {
+        if (curated.length > 0) registerDishInCache(curated)
+        setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: curated }))
+      } catch {
         if (active) {
           setExploreByType(prev => ({ ...prev, [selectedDishTypeId]: [] }))
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoadingExplore(false)
-      })
+      }
+    })()
 
     return () => {
       active = false
@@ -255,11 +286,11 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
   const activeMealItems = todayMeals.byMeal[activeMealKey] || []
   const activeMealMeta = HOME_MEAL_TABS.find(t => t.key === activeMealKey) || HOME_MEAL_TABS[0]
 
-  // KHU VỰC 4: Đúng 4 món thật từ PostgreSQL cho loại món đang chọn (không trùng bữa hôm nay nếu còn dư món)
+  // KHU VỰC 03: Hiển thị đúng bộ món ảnh đẹp đã tuyển chọn theo từng loại món (dự phòng từ catalog khi đang nạp)
   const exploreDishes = useMemo(() => {
     const serverPool = exploreByType[selectedDishTypeId]
     if (Array.isArray(serverPool) && serverPool.length > 0) {
-      return pickDistinctGallery(serverPool, todayMeals.usedIds, 4)
+      return serverPool.slice(0, 4)
     }
     if (selectedDishTypeId === 'all') {
       return pickDistinctGallery(activeCatalog, todayMeals.usedIds, 4)
@@ -269,12 +300,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     )
     return pickDistinctGallery(localFiltered, todayMeals.usedIds, 4)
   }, [exploreByType, selectedDishTypeId, activeCatalog, todayMeals.usedIds])
-
-  // Dữ liệu thật cho section "Mọi thứ cho căn bếp của bạn"
-  const totalShopCount = ingredients.length
-  const doneShopCount = checked.size
-  const pendingShopCount = Math.max(0, totalShopCount - doneShopCount)
-  const upcomingDish = findDishStrict(getPrimarySlotDishId(todayRealPlan?.[upcomingKey]))
 
   function handleQuickSuggestFromHome() {
     try {
@@ -338,7 +363,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
       >
-        <div className="dm-hero-parallax" style={parallaxStyle} aria-hidden="true">
+        <div ref={parallaxRef} className="dm-hero-parallax" aria-hidden="true">
           <img
             src={heroMealPhoto}
             alt=""
@@ -359,20 +384,18 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         </div>
       </section>
 
-      {/* ── KHU VỰC 3: BỮA CƠM HÔM NAY (Chỉ hiển thị thực đơn hôm nay theo 3 tab Bữa sáng · Bữa trưa · Bữa tối) ── */}
+      {/* ── KHU VỰC 01: BỮA CƠM HÔM NAY (Chỉ hiển thị thực đơn hôm nay theo 3 tab Bữa sáng · Bữa trưa · Bữa tối) ── */}
       <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-table-heading">
-        <div className="ed-sec-header">
+        <div className="ed-sec-header ed-sec-header--rule">
           <div>
-            <span className="ed-eyebrow">
-              01 · Bữa cơm hôm nay — {FULL_DAYS[todayIdx]} ({dates[todayIdx]})
-            </span>
+            <span className="ed-eyebrow">01 · Bữa cơm hôm nay</span>
             <h3 id="ed-table-heading" className="ed-h3">
               Một bữa cơm ngon bắt đầu từ những lựa chọn giản dị.
             </h3>
           </div>
           {todayMeals.totalDishes > 0 && (
             <div className="ed-table-controls">
-              <button type="button" className="ed-text-cta ed-text-cta--rule" onClick={handleEditTodayPlanFromHome}>
+              <button type="button" className="ed-text-cta" onClick={handleEditTodayPlanFromHome}>
                 Chỉnh sửa thực đơn <ArrowRight size={14} strokeWidth={2} />
               </button>
             </div>
@@ -391,7 +414,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             {/* Thanh 3 tab chọn bữa: Bữa sáng · Bữa trưa · Bữa tối */}
             <div className="hm-meal-tabs" role="tablist" aria-label="Chọn bữa ăn hôm nay">
               {HOME_MEAL_TABS.map(tab => {
-                const TabIcon = tab.Icon
                 const count = (todayMeals.byMeal[tab.key] || []).length
                 const isActive = activeMealKey === tab.key
                 return (
@@ -404,7 +426,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                     onClick={() => setSelectedMealTab(tab.key)}
                   >
                     <span className="hm-meal-tab-ico" aria-hidden="true">
-                      <TabIcon size={17} strokeWidth={2.1} />
+                      <MealSlotLogo meal={tab.key} size={40} />
                     </span>
                     <span className="hm-meal-tab-copy">
                       <strong>{tab.label}</strong>
@@ -488,11 +510,81 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
         )}
       </section>
 
-      {/* ── KHU VỰC 4: KHÁM PHÁ HƯƠNG VỊ — ĐỒNG BỘ 6 LOẠI MÓN THẬT TRONG DB & LƯỚI 4 CỘT KIỂU HÌNH 4 ── */}
-      <section className="ed-section ed-section--tonal ed-reveal" data-reveal aria-labelledby="ed-taste-heading">
+      {/* ── KHU VỰC 02: TIỆN ÍCH NHÀ BẾP (2 khối ảnh cân đối vừa gọn trong 1 khung màn hình) ── */}
+      <section className="ed-section ed-kitchen-showcase ed-reveal" data-reveal aria-labelledby="ed-kitchen-heading">
         <div className="ed-sec-header ed-sec-header--rule">
           <div>
-            <span className="ed-eyebrow">02 · Hương vị chọn lọc</span>
+            <span className="ed-eyebrow">02 · Tiện ích nhà bếp</span>
+            <h3 id="ed-kitchen-heading" className="ed-h3">Mọi thứ cho căn bếp của bạn.</h3>
+          </div>
+        </div>
+
+        <div className="ed-kitchen-duo">
+          {/* Nội dung 1: Đi chợ & Quản lý tủ lạnh */}
+          <article
+            className="ed-feature-block"
+            role="button"
+            tabIndex={0}
+            aria-label="Đi chợ và quản lý tủ lạnh"
+            onClick={() => onNavigate('shopping')}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onNavigate('shopping')
+              }
+            }}
+          >
+            <div className="ed-feature-media">
+              <img
+                src={homeShoppingFridgePhoto}
+                alt="Giỏ rau củ tươi, danh sách đi chợ và tủ lạnh ngăn nắp"
+                loading="lazy"
+              />
+            </div>
+            <div className="ed-feature-copy">
+              <h4>Đi chợ &amp; Quản lý tủ lạnh</h4>
+              <span className="ed-feature-cta">
+                Quản lý nguyên liệu <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </span>
+            </div>
+          </article>
+
+          {/* Nội dung 2: Trợ lý vào bếp */}
+          <article
+            className="ed-feature-block"
+            role="button"
+            tabIndex={0}
+            aria-label="Trợ lý vào bếp"
+            onClick={() => onNavigate('cook')}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onNavigate('cook')
+              }
+            }}
+          >
+            <div className="ed-feature-media">
+              <img
+                src={homeCookAssistantPhoto}
+                alt="Nấu ăn từng bước cùng trợ lý công thức trên máy tính bảng"
+                loading="lazy"
+              />
+            </div>
+            <div className="ed-feature-copy">
+              <h4>Trợ lý vào bếp</h4>
+              <span className="ed-feature-cta">
+                Bắt đầu nấu ăn <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* ── KHU VỰC 03: HƯƠNG VỊ CHỌN LỌC — ĐỒNG BỘ 6 LOẠI MÓN THẬT TRONG DB & TUYỂN CHỌN ẢNH ĐẸP NHẤT ── */}
+      <section className="ed-section ed-reveal" data-reveal aria-labelledby="ed-taste-heading">
+        <div className="ed-sec-header ed-sec-header--rule">
+          <div>
+            <span className="ed-eyebrow">03 · Hương vị chọn lọc</span>
             <h3 id="ed-taste-heading" className="ed-h3">Khám phá những hương vị mới.</h3>
           </div>
           <button type="button" className="ed-text-cta" onClick={() => onNavigate('recipes')}>
@@ -500,7 +592,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           </button>
         </div>
 
-        {/* Hàng pill loại món ăn đồng bộ 100% bảng `dish_type` giống Hình 3 */}
+        {/* Hàng pill loại món ăn đồng bộ 100% bảng `dish_type` */}
         <div className="hm-dtype-pills" role="tablist" aria-label="Lọc theo loại món ăn trong dự án">
           <button
             type="button"
@@ -529,7 +621,7 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
           })}
         </div>
 
-        {/* Lưới 4 món ăn thật kiểu Hình 4 (ảnh 5:3, trái tim không nền, thời gian & tên món) */}
+        {/* Lưới 4 món ăn thật tuyển chọn hình ảnh đẹp mắt nhất theo từng loại món */}
         {loadingExplore && exploreDishes.length === 0 ? (
           <div className="hm-explore-grid" aria-busy="true" aria-label="Đang tải món ăn">
             {Array.from({ length: 4 }).map((_, idx) => (
@@ -593,86 +685,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             </button>
           </div>
         )}
-      </section>
-
-      {/* ── SECTION CUỐI: MỌI THỨ CHO CĂN BẾP CỦA BẠN (2 khối ảnh lớn cân đối) ── */}
-      <section className="ed-section ed-kitchen-showcase ed-reveal" data-reveal aria-labelledby="ed-kitchen-heading">
-        <div className="ed-sec-header ed-sec-header--rule">
-          <div>
-            <span className="ed-eyebrow">03 · Tiện ích nhà bếp</span>
-            <h3 id="ed-kitchen-heading" className="ed-h3">Mọi thứ cho căn bếp của bạn.</h3>
-          </div>
-        </div>
-
-        <div className="ed-kitchen-duo">
-          {/* Nội dung 1: Đi chợ & Quản lý tủ lạnh */}
-          <article
-            className="ed-feature-block"
-            role="button"
-            tabIndex={0}
-            aria-label="Đi chợ và quản lý tủ lạnh"
-            onClick={() => onNavigate('shopping')}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onNavigate('shopping')
-              }
-            }}
-          >
-            <div className="ed-feature-media">
-              <img
-                src={kitchenFreshPhoto}
-                alt="Nguyên liệu tươi và không gian chuẩn bị trong bếp"
-                loading="lazy"
-              />
-            </div>
-            <div className="ed-feature-copy">
-              <span className="ed-feature-status">
-                {pendingShopCount > 0
-                  ? `Còn ${pendingShopCount} nguyên liệu cần mua`
-                  : `Đã chuẩn bị đủ ${totalShopCount} nguyên liệu`}
-              </span>
-              <h4>Đi chợ &amp; Quản lý tủ lạnh</h4>
-              <p>Tổng hợp thực phẩm cần mua gọn gàng và tận dụng nguyên liệu sẵn có trong căn bếp.</p>
-              <span className="ed-feature-cta">
-                Quản lý nguyên liệu <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
-              </span>
-            </div>
-          </article>
-
-          {/* Nội dung 2: Trợ lý vào bếp */}
-          <article
-            className="ed-feature-block"
-            role="button"
-            tabIndex={0}
-            aria-label="Trợ lý vào bếp"
-            onClick={() => onNavigate('cook')}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onNavigate('cook')
-              }
-            }}
-          >
-            <div className="ed-feature-media">
-              <img
-                src={cookingPrepPhoto}
-                alt="Chuẩn bị và chế biến món ăn trong gian bếp gia đình"
-                loading="lazy"
-              />
-            </div>
-            <div className="ed-feature-copy">
-              <span className="ed-feature-status">
-                {upcomingLabel}: {stripDishEmoji(upcomingDish?.name || 'Bữa ăn gia đình')}
-              </span>
-              <h4>Trợ lý vào bếp</h4>
-              <p>Hướng dẫn từng bước rõ ràng, định lượng chuẩn xác và đồng hành suốt quá trình nấu.</p>
-              <span className="ed-feature-cta">
-                Bắt đầu nấu ăn <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
-              </span>
-            </div>
-          </article>
-        </div>
       </section>
 
       {/* ── FOOTER TỐI GIẢN ĐỒNG BỘ ── */}

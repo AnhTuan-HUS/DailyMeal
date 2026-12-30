@@ -14,17 +14,15 @@ import {
   Check,
   Clock,
   Flame,
-  Moon,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  Sun,
-  Sunrise,
   X,
 } from 'lucide-react'
 import dishFallback from '@/assets/dish-fallback.svg'
+import MealSlotLogo from '@/components/common/MealSlotLogo'
 import { ingredientsApi, recipesApi, recommendationsApi } from '@/services'
 import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches } from '@/utils/allergies'
@@ -39,9 +37,9 @@ const SWAP_TIME_OPTIONS = [
 
 /** 3 tab bữa ăn trong chế độ Tự lên thực đơn (`mode="manual"`). */
 const MANUAL_MEAL_TABS = [
-  { key: 'breakfast', label: 'Bữa sáng', Icon: Sunrise, tone: 'breakfast' },
-  { key: 'lunch', label: 'Bữa trưa', Icon: Sun, tone: 'lunch' },
-  { key: 'dinner', label: 'Bữa tối', Icon: Moon, tone: 'dinner' },
+  { key: 'breakfast', label: 'Bữa sáng', tone: 'breakfast' },
+  { key: 'lunch', label: 'Bữa trưa', tone: 'lunch' },
+  { key: 'dinner', label: 'Bữa tối', tone: 'dinner' },
 ]
 
 /** Danh mục nguyên liệu chi tiết phổ biến để đối chiếu cùng nguyên liệu thực từ DB. */
@@ -587,7 +585,6 @@ export default function DishSwapModal({
             <section className="mcm-section dsm-manual-section">
               <div className="dsm-manual-tabs" role="tablist" aria-label="Chọn bữa để thêm món">
                 {MANUAL_MEAL_TABS.map(tab => {
-                  const TabIcon = tab.Icon
                   const pickedCount = (manualSelections[tab.key] || []).length
                   const active = manualMealTab === tab.key
                   return (
@@ -600,7 +597,7 @@ export default function DishSwapModal({
                       onClick={() => setManualMealTab(tab.key)}
                     >
                       <span className="dsm-manual-tab-ico" aria-hidden="true">
-                        <TabIcon size={15} strokeWidth={2.2} />
+                        <MealSlotLogo meal={tab.key} size={34} />
                       </span>
                       <span className="dsm-manual-tab-copy">
                         <strong>{tab.label}</strong>
