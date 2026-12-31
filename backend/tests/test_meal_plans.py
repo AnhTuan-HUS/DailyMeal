@@ -1,14 +1,19 @@
+import asyncio
 from datetime import date, timedelta
 import uuid
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.chat.context_builder import context_builder
 from app.core.security import create_access_token
 from app.models import MealPlanItem, Recipe, User
+from app.schemas.meal_plan import MealPlanDayUpsert, MealPlanSlotItemIn
 from app.services import meal_plan_service
+from tests.conftest import _get_test_database_uri
 
 
 @pytest_asyncio.fixture
@@ -427,3 +432,59 @@ async def test_chat_context_builder_injects_today_meal_plan(
     assert f"- Bữa sáng: {r1.recipe_name}" in prompt_after
     assert f"- Bữa tối: {r2.recipe_name}" in prompt_after
     assert "Bữa trưa" not in prompt_after
+
+
+@pytest.mark.asyncio
+async def test_api_meal_plans_concurrent_day_upserts_are_serialized(
+    db_session, temp_users, temp_recipes
+):
+    """Hai thao tác ghi đồng thời cùng user/ngày phải được tuần tự hóa bằng advisory lock, không lỗi 500 hay lệch servings."""
+    uid, _ = await temp_users()
+    r1, r2, r3 = temp_recipes
+    target_day = date(2026, 12, 31)
+
+    engine = create_async_engine(_get_test_database_uri(), poolclass=NullPool)
+    session_factory = async_sessionmaker(
+        bind=engine, class_=AsyncSession, expire_on_commit=False
+    )
+
+    async def _run_upsert(payload: MealPlanDayUpsert):
+        async with session_factory() as session:
+            return await meal_plan_service.upsert_day_meal_plan(
+                db=session,
+                user_id=uid,
+                plan_date=target_day,
+                payload=payload,
+            )
+
+    payload_1 = MealPlanDayUpsert(
+        servings=4,
+        breakfast=[MealPlanSlotItemIn(recipe_id=r1.recipe_id, dish_role="breakfast")],
+        lunch=[
+            MealPlanSlotItemIn(recipe_id=r2.recipe_id, dish_role="main"),
+            MealPlanSlotItemIn(recipe_id=r3.recipe_id, dish_role="soup"),
+        ],
+    )
+    payload_2 = MealPlanDayUpsert(
+        lunch=[MealPlanSlotItemIn(recipe_id=r2.recipe_id, dish_role="main")],
+        dinner=[MealPlanSlotItemIn(recipe_id=r3.recipe_id, dish_role="main")],
+    )
+
+    try:
+        res1, res2 = await asyncio.gather(_run_upsert(payload_1), _run_upsert(payload_2))
+        assert res1.plan_date == target_day
+        assert res2.plan_date == target_day
+
+        rows = (
+            await db_session.execute(
+                select(MealPlanItem).where(
+                    MealPlanItem.user_id == uid,
+                    MealPlanItem.plan_date == target_day,
+                )
+            )
+        ).scalars().all()
+        assert len(rows) >= 2
+        # Toàn bộ các món trong ngày phải có cùng 1 giá trị servings nhất quán
+        assert len({row.servings for row in rows}) == 1
+    finally:
+        await engine.dispose()

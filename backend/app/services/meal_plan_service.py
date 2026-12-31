@@ -180,22 +180,11 @@ async def upsert_day_meal_plan(
 
     await _validate_recipes_exist(db, all_recipe_ids)
 
-    if payload.servings is not None:
-        effective_servings = payload.servings
-        update_all_servings = True
-    else:
-        existing_servings = await meal_plan_repo.get_day_servings(
-            db=db, user_id=user_id, plan_date=plan_date
-        )
-        effective_servings = existing_servings if existing_servings is not None else 1
-        update_all_servings = False
-
     items = await meal_plan_repo.upsert_day_plan(
         db=db,
         user_id=user_id,
         plan_date=plan_date,
-        effective_servings=effective_servings,
-        update_all_servings=update_all_servings,
+        requested_servings=payload.servings,
         meal_slots_to_replace=meal_slots_to_replace,
     )
     days = _group_items_to_days(items)
@@ -203,7 +192,7 @@ async def upsert_day_meal_plan(
         return days[0]
     return MealPlanDayOut(
         plan_date=plan_date,
-        servings=effective_servings,
+        servings=payload.servings if payload.servings is not None else 1,
         breakfast=[],
         lunch=[],
         dinner=[],

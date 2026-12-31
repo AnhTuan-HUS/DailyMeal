@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Dict, List, Optional, Sequence
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,6 +14,16 @@ from app.models import (
     _utcnow_naive,
 )
 from app.schemas.meal_plan import MealPlanSlotItemIn, MealPlanWeekDayIn, MealType
+
+
+_MEAL_PLAN_ADVISORY_LOCK_NS = 2101
+
+
+async def _acquire_user_write_lock(db: AsyncSession, user_id: int) -> None:
+    """Khóa transaction-level theo user_id để tuần tự hóa các thao tác ghi đồng thời."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(_MEAL_PLAN_ADVISORY_LOCK_NS, user_id))
+    )
 
 
 def _meal_plan_load_options():
@@ -89,15 +99,27 @@ async def upsert_day_plan(
     db: AsyncSession,
     user_id: int,
     plan_date: date,
-    effective_servings: int,
-    update_all_servings: bool,
+    requested_servings: Optional[int],
     meal_slots_to_replace: Dict[MealType, List[MealPlanSlotItemIn]],
 ) -> List[MealPlanItem]:
     """
-    Cập nhật thực đơn 1 ngày trong 1 transaction:
+    Cập nhật thực đơn 1 ngày trong 1 transaction có advisory lock theo user_id:
     - Chỉ thay thế các bữa có mặt trong `meal_slots_to_replace`.
-    - Nếu `update_all_servings=True`, đồng bộ `servings` cho toàn bộ các món thuộc ngày đó.
+    - Nếu `requested_servings` được truyền, đồng bộ `servings` cho toàn bộ các món thuộc ngày đó;
+      nếu bỏ trống, đọc `servings` hiện có ngay sau lock để tránh lệch giữa các bữa.
     """
+    await _acquire_user_write_lock(db, user_id)
+
+    if requested_servings is not None:
+        effective_servings = requested_servings
+        update_all_servings = True
+    else:
+        existing_servings = await get_day_servings(
+            db=db, user_id=user_id, plan_date=plan_date
+        )
+        effective_servings = existing_servings if existing_servings is not None else 1
+        update_all_servings = False
+
     now = _utcnow_naive()
 
     if meal_slots_to_replace:
@@ -153,6 +175,7 @@ async def upsert_week_plan(
     days_payload: List[MealPlanWeekDayIn],
 ) -> List[MealPlanItem]:
     """Lưu/đồng bộ hàng loạt thực đơn nhiều ngày trong 1 transaction duy nhất."""
+    await _acquire_user_write_lock(db, user_id)
     now = _utcnow_naive()
 
     if replace_range:
@@ -205,6 +228,7 @@ async def delete_day_plan(
     meal_type: Optional[MealType] = None,
 ) -> int:
     """Xóa thực đơn 1 ngày (hoặc 1 bữa cụ thể trong ngày) và trả về số dòng đã xóa."""
+    await _acquire_user_write_lock(db, user_id)
     conditions = [
         MealPlanItem.user_id == user_id,
         MealPlanItem.plan_date == plan_date,
