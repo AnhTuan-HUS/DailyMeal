@@ -23,7 +23,6 @@ export default function AuthModal() {
   const { authModal, openAuth, closeAuth, login, register } = useAuth()
   const toast = useToast()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
-  const [rememberMe, setRememberMe] = useState(true)
   const [showPw, setShowPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
   const [pwFieldErr, setPwFieldErr] = useState({ password: '', confirm: '' })
@@ -296,17 +295,9 @@ export default function AuthModal() {
           </div>
         )}
 
-        {/* Hàng tiện ích: Ghi nhớ đăng nhập & Quên mật khẩu (chỉ hiển thị ở màn Đăng nhập) */}
+        {/* Liên kết Quên mật khẩu căn phải gọn gàng (chỉ hiển thị ở màn Đăng nhập) */}
         {!isRegister && (
           <div className="auth-split-row">
-            <label className="auth-check">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={e => setRememberMe(e.target.checked)}
-              />
-              <span>Ghi nhớ đăng nhập</span>
-            </label>
             <button
               type="button"
               id="btn-auth-forgot-password"

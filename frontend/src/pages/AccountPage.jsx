@@ -2,7 +2,7 @@
  * @file pages/AccountPage.jsx
  * @description Trang tổng quan Tài khoản & Cài đặt (Account Hub Page).
  * Hiển thị thẻ tóm tắt hồ sơ người dùng và danh sách lối tắt tới Hồ sơ của tôi, Quản lý gia đình,
- * Lịch sử mâm cơm, Cài đặt tài khoản (đổi mật khẩu, thông báo, giao diện) và Hướng dẫn sử dụng.
+ * Lịch sử mâm cơm, Cài đặt tài khoản (đổi mật khẩu và bảo mật) và Hướng dẫn sử dụng.
  */
 import { BookOpen, Bookmark, CalendarDays, ChevronRight, CircleUserRound, Settings, Users } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -38,7 +38,7 @@ export default function AccountPage({ onNavigate }) {
     { Icon: CalendarDays, tone: 'amber', label: 'Lịch sử mâm cơm', desc: 'Xem lại các mâm cơm gia đình đã thực hiện và nấu lại nhanh', action: () => onNavigate && onNavigate('meal-history') },
     { Icon: BookOpen, tone: 'plum', label: 'Hướng dẫn sử dụng ứng dụng', desc: '5 bước để có bữa cơm ngon mỗi ngày', action: () => onNavigate && onNavigate('guide') },
     { Icon: Bookmark, tone: 'rust', label: 'Đã lưu', desc: `${savedCount} món ăn yêu thích bạn đã lưu lại`, action: () => onNavigate && onNavigate('saved') },
-    { Icon: Settings, tone: 'sky', label: 'Cài đặt tài khoản', desc: 'Đổi mật khẩu, cài đặt thông báo, giao diện và ngôn ngữ', action: () => onNavigate && onNavigate('settings') },
+    { Icon: Settings, tone: 'sky', label: 'Cài đặt tài khoản', desc: 'Đổi mật khẩu và quản lý bảo mật tài khoản', action: () => onNavigate && onNavigate('settings') },
   ]
 
   return (

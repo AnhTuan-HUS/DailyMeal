@@ -4,8 +4,14 @@
  * Kết nối trực tiếp với `services/authApi.js` để duy trì thông tin người dùng hiện tại (`user`),
  * kiểm soát đóng/mở hộp thoại Đăng nhập - Đăng ký (`authModal`) và kiểm tra quyền hạn (`hasPermission`).
  */
-import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { authApi } from '@/services/authApi'
+import { TOKEN_KEY, getAccessToken, getJwtExpirationMs, isJwtExpired } from '@/services/http'
+import { useToast } from '@/context/ToastContext'
+import { clearUserScopedStorage } from '@/utils/userStorage'
+
+/** Giới hạn tối đa của `setTimeout` 32-bit trên trình duyệt (~24,8 ngày). */
+const MAX_TIMEOUT_MS = 2147483647
 
 const AuthContext = createContext(null)
 
@@ -36,10 +42,19 @@ function getAuthModeFromLocation() {
  *   JSX.Element: `AuthContext.Provider`.
  */
 export function AuthProvider({ children }) {
+  const toast = useToast()
   const [user, setUser] = useState(() => authApi.getSession())
   const [authModal, setAuthModalState] = useState(() =>
     authApi.getSession() ? null : getAuthModeFromLocation()
   ) // null | 'login' | 'register' | 'forgot'
+
+  // Lưu tham chiếu user hiện tại & cờ chống gọi đăng xuất hết hạn trùng lặp khi nhiều request cùng trả 401
+  const userRef = useRef(user)
+  const expiringRef = useRef(false)
+  useEffect(() => {
+    userRef.current = user
+    if (user) expiringRef.current = false
+  }, [user])
 
   /** Mở màn hình Đăng nhập / Đăng ký / Quên mật khẩu và đồng bộ đường dẫn URL tương ứng. */
   const openAuth = useCallback(mode => {
@@ -61,6 +76,29 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+  /**
+   * Tự động đăng xuất sạch sẽ khi JWT Access Token hết hạn (đồng bộ mốc `exp` 24h của Backend)
+   * hoặc bị server thu hồi (HTTP 401).
+   *
+   * @param {string} [noticeMessage] - Thông báo hiển thị cho người dùng biết lý do đăng xuất.
+   * @param {{ openLogin?: boolean, showToast?: boolean }} [options] - Tùy chọn mở form đăng nhập và hiện toast.
+   */
+  const forceExpireSession = useCallback(
+    (
+      noticeMessage = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      { openLogin = true, showToast = true } = {}
+    ) => {
+      if (expiringRef.current) return
+      expiringRef.current = true
+      // Chỉ xóa token & cache phiên (giữ nguyên dữ liệu đã cô lập theo user_id để khi đăng nhập lại không mất thực đơn tuần)
+      authApi.clearLocalSession()
+      setUser(null)
+      if (openLogin) openAuth('login')
+      if (showToast && noticeMessage) toast(noticeMessage)
+    },
+    [openAuth, toast]
+  )
+
   // Đồng bộ trạng thái màn hình xác thực khi người dùng bấm nút Back / Forward trên trình duyệt
   useEffect(() => {
     function handlePopState() {
@@ -71,6 +109,101 @@ export function AuthProvider({ children }) {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  // 1. Xác thực lại phiên JWT với Backend lúc khởi động & lắng nghe sự kiện hết hạn toàn cục (HTTP 401 / đa tab)
+  useEffect(() => {
+    let active = true
+    if (authApi.getSession()) {
+      authApi
+        .fetchCurrentUser()
+        .then(fresh => {
+          if (!active) return
+          if (!fresh) {
+            forceExpireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
+              openLogin: false,
+              showToast: true,
+            })
+            return
+          }
+          setUser(fresh)
+        })
+        .catch(() => {
+          // Giữ nguyên trạng thái hiện tại nếu mất mạng tạm thời
+        })
+    }
+
+    function handleSessionExpired() {
+      forceExpireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
+        openLogin: true,
+        showToast: true,
+      })
+    }
+
+    // Đồng bộ tự đăng xuất ngay sang các tab DailyMeal khác khi token bị xóa ở 1 tab
+    function handleStorageChange(e) {
+      if (e.key === TOKEN_KEY && !e.newValue && userRef.current) {
+        authApi.clearLocalSession()
+        setUser(null)
+      }
+    }
+
+    window.addEventListener('dm:session-expired', handleSessionExpired)
+    window.addEventListener('storage', handleStorageChange)
+    return () => {
+      active = false
+      window.removeEventListener('dm:session-expired', handleSessionExpired)
+      window.removeEventListener('storage', handleStorageChange)
+    }
+  }, [forceExpireSession])
+
+  // 2. Hẹn giờ tự động đăng xuất đúng thời điểm `exp` của JWT (24h theo Backend) & kiểm tra ngay khi quay lại tab
+  useEffect(() => {
+    if (!user) return undefined
+
+    let timerId = null
+
+    const checkOrScheduleExpiry = () => {
+      const token = getAccessToken()
+      if (!token || isJwtExpired(token)) {
+        forceExpireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
+          openLogin: true,
+          showToast: true,
+        })
+        return
+      }
+
+      const expMs = getJwtExpirationMs(token)
+      if (expMs === null) return
+
+      const remainingMs = expMs - Date.now()
+      if (remainingMs <= 0) {
+        forceExpireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
+          openLogin: true,
+          showToast: true,
+        })
+        return
+      }
+
+      if (timerId) clearTimeout(timerId)
+      timerId = setTimeout(checkOrScheduleExpiry, Math.min(remainingMs, MAX_TIMEOUT_MS))
+    }
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        checkOrScheduleExpiry()
+      }
+    }
+
+    checkOrScheduleExpiry()
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+
+    return () => {
+      if (timerId) clearTimeout(timerId)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+    }
+  }, [user, forceExpireSession])
 
   /**
    * Thực hiện đăng nhập người dùng, lưu thông tin vào state toàn cục và đóng hộp thoại Auth.
@@ -115,9 +248,14 @@ export function AuthProvider({ children }) {
    * Đầu ra: Promise<void>
    */
   const logout = useCallback(async () => {
-    await authApi.logout()
-    setUser(null)
-  }, [])
+    const prevUser = user
+    try {
+      await authApi.logout()
+    } finally {
+      clearUserScopedStorage(prevUser)
+      setUser(null)
+    }
+  }, [user])
 
   /**
    * Đồng bộ lại thông tin người dùng mới nhất từ Server (`GET /api/v1/users/me`) hoặc phiên lưu trữ.

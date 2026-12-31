@@ -56,6 +56,48 @@ export function setRefreshToken(token) {
   }
 }
 
+/** Các endpoint công khai liên quan đến xác thực không kích hoạt sự kiện hết hạn phiên khi trả về 401. */
+const PUBLIC_AUTH_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/verify-otp',
+])
+
+/**
+ * Trích xuất mốc thời gian hết hạn (`exp`, tính theo milliseconds epoch) từ chuỗi JWT Access Token.
+ *
+ * @param {string} token - Chuỗi JWT do Backend FastAPI cấp.
+ * @returns {number | null} Mốc hết hạn theo ms, hoặc `null` nếu token không có trường `exp`.
+ */
+export function getJwtExpirationMs(token) {
+  if (!token || typeof token !== 'string') return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '='))
+    const payload = JSON.parse(json)
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Kiểm tra nhanh hạn sử dụng (`exp`) của chuỗi JWT phía client (không xác minh chữ ký).
+ *
+ * @param {string} token - Chuỗi JWT Access Token.
+ * @returns {boolean} `true` nếu không có token hoặc token đã quá hạn `exp`.
+ */
+export function isJwtExpired(token) {
+  if (!token || typeof token !== 'string') return true
+  const expMs = getJwtExpirationMs(token)
+  return expMs !== null && expMs <= Date.now()
+}
+
 /**
  * Gửi HTTP request bất đồng bộ tới Backend FastAPI (`/api/v1/...`).
  *
@@ -120,6 +162,18 @@ export async function http(path, { method = 'GET', body, params, headers, rawEnv
     const err = new Error(detailMsg)
     err.status = res.status
     err.payload = payload
+
+    // Nếu request bảo vệ bị từ chối 401 (trừ /users/me đang tự đồng bộ ngầm lúc khởi động) -> xóa phiên cũ và mở đăng nhập
+    if (
+      res.status === 401 &&
+      token &&
+      path !== '/users/me' &&
+      !PUBLIC_AUTH_PATHS.has(path) &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new CustomEvent('dm:session-expired', { detail: { message: detailMsg } }))
+    }
+
     throw err
   }
 
