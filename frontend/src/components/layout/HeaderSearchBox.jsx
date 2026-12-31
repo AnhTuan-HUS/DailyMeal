@@ -82,19 +82,25 @@ function renderHighlightedLabel(label, query) {
 
 /**
  * Thanh tìm kiếm thông minh kèm danh sách 10 món tìm gần nhất & gợi ý món ăn trực tiếp kèm ảnh thật.
- * Mọi thao tác tìm kiếm (chọn món gợi ý, bấm nút tìm kiếm hoặc nhấn Enter) đều điều hướng về
- * tab Khám phá món ăn (`/recipes?q=...`) thay vì chuyển sang Vào bếp.
+ * Hỗ trợ chế độ tìm trực tiếp tại trang Khám phá (`onSearch` + `variant="explore"`)
+ * hoặc điều hướng về `/recipes?q=...` qua `onNavigate`.
  *
  * @param {object} props
- * @param {string} [props.activeQuery=''] - Từ khóa tìm kiếm hiện tại trên URL (khi đang ở trang Khám phá).
- * @param {string} props.activePage - Mã trang hiện tại.
- * @param {(page: string, query?: string) => void} props.onNavigate - Hàm điều hướng trang kèm từ khóa.
+ * @param {string} [props.activeQuery=''] - Từ khóa tìm kiếm hiện tại.
+ * @param {string} [props.activePage='recipes'] - Mã trang hiện tại.
+ * @param {(page: string, query?: string) => void} [props.onNavigate] - Hàm điều hướng trang kèm từ khóa.
+ * @param {(query: string) => void} [props.onSearch] - Callback cập nhật từ khóa trực tiếp tại trang Khám phá.
+ * @param {string} [props.placeholder='Tìm kiếm món ăn, nguyên liệu...'] - Văn bản gợi ý trong ô nhập.
+ * @param {'header'|'explore'} [props.variant='header'] - Biến thể giao diện (dạng viên thuốc có nút tròn xanh ở Khám phá).
  * @returns {JSX.Element}
  */
 export default function HeaderSearchBox({
   activeQuery = '',
-  activePage,
+  activePage = 'recipes',
   onNavigate,
+  onSearch,
+  placeholder = 'Tìm kiếm món ăn, nguyên liệu...',
+  variant = 'header',
 }) {
   const { catalogDishes = [], registerDishInCache } = useApp()
   const [prevActiveQuery, setPrevActiveQuery] = useState(activeQuery)
@@ -163,8 +169,10 @@ export default function HeaderSearchBox({
     }))
   }, [trimmedQuery, catalogDishes])
 
-  const remoteSuggestions =
-    dropdownOpen && trimmedQuery && remoteState.query === trimmedQuery ? remoteState.items : []
+  const remoteSuggestions = useMemo(
+    () => (dropdownOpen && trimmedQuery && remoteState.query === trimmedQuery ? remoteState.items : []),
+    [dropdownOpen, trimmedQuery, remoteState]
+  )
   const loadingRemote = Boolean(dropdownOpen && trimmedQuery && remoteState.query !== trimmedQuery)
 
   // Gọi Backend `/api/v1/recipes?q=...&limit=10` (debounce 180ms) để lấy đủ món khớp từ toàn bộ DB dự án
@@ -217,6 +225,7 @@ export default function HeaderSearchBox({
       id: dish.id,
       query: stripDishEmoji(dish.name),
       img: dish.img || dish.image_url || '',
+      time: dish.time,
       isPopular: true,
       rawDish: dish,
     }))
@@ -249,6 +258,15 @@ export default function HeaderSearchBox({
     })
   }
 
+  /** Thực thi tìm kiếm bằng callback trực tiếp (nếu có) hoặc điều hướng sang trang Khám phá. */
+  function commitSearch(nextQuery) {
+    if (typeof onSearch === 'function') {
+      onSearch(nextQuery)
+    } else if (typeof onNavigate === 'function') {
+      onNavigate('recipes', nextQuery)
+    }
+  }
+
   /** Xử lý khi người dùng bấm nút Tìm kiếm bên phải hoặc nhấn Enter theo tên đang nhập. */
   function handleFormSubmit(e) {
     e.preventDefault()
@@ -267,10 +285,10 @@ export default function HeaderSearchBox({
     }
     setDropdownOpen(false)
     setActiveIndex(-1)
-    onNavigate('recipes', q)
+    commitSearch(q)
   }
 
-  /** Xử lý khi người dùng chọn 1 dòng trong danh sách gần nhất hoặc gợi ý món ăn: luôn mở kết quả tại Khám phá món ăn. */
+  /** Xử lý khi người dùng chọn 1 dòng trong danh sách gần nhất hoặc gợi ý món ăn: luôn lọc ngay tại Khám phá món ăn. */
   function handleSelectItem(item) {
     const label = item.name || item.query || ''
     const recipeId = item.id || item.recipeId || null
@@ -285,16 +303,17 @@ export default function HeaderSearchBox({
     setDropdownOpen(false)
     setActiveIndex(-1)
 
-    // Luôn hiển thị kết quả tại tab Khám phá món ăn (nếu đúng tên món sẽ lọc duy nhất món đó, không đẩy sang Vào bếp)
-    onNavigate('recipes', label)
+    commitSearch(label)
   }
 
   function handleClearText() {
     setSearchText('')
     setActiveIndex(-1)
     inputRef.current?.focus()
-    if (activePage === 'recipes' && activeQuery) {
-      onNavigate('recipes', '')
+    if (typeof onSearch === 'function') {
+      onSearch('')
+    } else if (activePage === 'recipes' && activeQuery) {
+      onNavigate?.('recipes', '')
     }
   }
 
@@ -324,31 +343,41 @@ export default function HeaderSearchBox({
     }
   }
 
+  const isExploreVariant = variant === 'explore'
+
   return (
-    <div className="topbar-search-box" ref={containerRef}>
+    <div
+      className={`topbar-search-box${isExploreVariant ? ' topbar-search-box--explore' : ''}`}
+      ref={containerRef}
+    >
       <form
-        className={`topbar-inline-search${dropdownOpen ? ' is-focused' : ''}`}
+        className={`topbar-inline-search${isExploreVariant ? ' topbar-inline-search--explore' : ''}${dropdownOpen ? ' is-focused' : ''}`}
         role="search"
-        aria-label="Tìm kiếm món ăn toàn trang"
+        aria-label="Tìm kiếm món ăn"
         onSubmit={handleFormSubmit}
       >
         <div className="topbar-search-input-part">
-          <Search size={17} strokeWidth={2} className="topbar-search-ico" aria-hidden="true" />
+          <Search size={18} strokeWidth={2} className="topbar-search-ico" aria-hidden="true" />
           <input
             ref={inputRef}
-            id="headerSearchInput"
+            id={isExploreVariant ? 'exploreSearchInput' : 'headerSearchInput'}
             type="text"
             autoComplete="off"
             value={searchText}
             onFocus={() => setDropdownOpen(true)}
             onChange={e => {
-              setSearchText(e.target.value)
+              const nextVal = e.target.value
+              setSearchText(nextVal)
               setDropdownOpen(true)
               setActiveIndex(-1)
+              // Khi dùng trực tiếp trên trang Khám phá, tự đồng bộ xóa bộ lọc nếu người dùng xóa trống ô tìm kiếm
+              if (typeof onSearch === 'function' && !nextVal.trim() && activeQuery) {
+                onSearch('')
+              }
             }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Tìm kiếm món ăn, nguyên liệu..."
-            aria-label="Tìm kiếm món ăn, nguyên liệu"
+            placeholder={placeholder}
+            aria-label={placeholder}
             aria-expanded={dropdownOpen}
             aria-autocomplete="list"
           />
@@ -412,6 +441,9 @@ export default function HeaderSearchBox({
 
                       <span className="topbar-sdrop-text">
                         {showingRecent ? label : renderHighlightedLabel(label, trimmedQuery)}
+                        {Number(item.time) > 0 && (
+                          <small className="topbar-sdrop-meta"> · {item.time} phút</small>
+                        )}
                       </span>
 
                       {item.img && (
@@ -456,7 +488,7 @@ export default function HeaderSearchBox({
                 const firstImg = mergedSuggestions[0]?.img || ''
                 saveToRecent({ query: trimmedQuery, recipeId: null, img: firstImg })
                 setDropdownOpen(false)
-                onNavigate('recipes', trimmedQuery)
+                commitSearch(trimmedQuery)
               }}
             >
               <Search size={14} strokeWidth={2.2} aria-hidden="true" />
