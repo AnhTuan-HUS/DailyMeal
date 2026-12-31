@@ -567,3 +567,59 @@ async def test_api_meal_plans_empty_day_servings_behavior(
     assert cleared["lunch"] == []
     assert cleared["dinner"] == []
     assert cleared["servings"] == 1
+
+
+@pytest.mark.asyncio
+async def test_meal_plan_service_caches_recipe_nutrition_per_request(
+    api_client, monkeypatch, temp_users, temp_recipes
+):
+    """Cùng 1 recipe xuất hiện nhiều ngày trong khoảng truy vấn chỉ tính dinh dưỡng đúng 1 lần."""
+    _, headers = await temp_users()
+    r1, r2, _ = temp_recipes
+
+    res_week = await api_client.put(
+        "/api/v1/meal-plans/week",
+        json={
+            "from_date": "2026-12-21",
+            "to_date": "2026-12-23",
+            "replace_range": True,
+            "days": [
+                {
+                    "plan_date": "2026-12-21",
+                    "servings": 2,
+                    "breakfast": [{"recipe_id": r1.recipe_id, "dish_role": "breakfast"}],
+                    "lunch": [{"recipe_id": r2.recipe_id, "dish_role": "main"}],
+                },
+                {
+                    "plan_date": "2026-12-22",
+                    "servings": 2,
+                    "breakfast": [{"recipe_id": r1.recipe_id, "dish_role": "breakfast"}],
+                },
+                {
+                    "plan_date": "2026-12-23",
+                    "servings": 2,
+                    "dinner": [{"recipe_id": r1.recipe_id, "dish_role": "main"}],
+                },
+            ],
+        },
+        headers=headers,
+    )
+    assert res_week.status_code == 200
+
+    call_counts: dict[int, int] = {}
+    orig_calc = meal_plan_service._calculate_recipe_nutrition
+
+    def _counting_calc(recipe, person_count=1):
+        call_counts[recipe.recipe_id] = call_counts.get(recipe.recipe_id, 0) + 1
+        return orig_calc(recipe, person_count=person_count)
+
+    monkeypatch.setattr(meal_plan_service, "_calculate_recipe_nutrition", _counting_calc)
+
+    res_get = await api_client.get(
+        "/api/v1/meal-plans",
+        params={"from_date": "2026-12-21", "to_date": "2026-12-23"},
+        headers=headers,
+    )
+    assert res_get.status_code == 200
+    assert len(res_get.json()["data"]["days"]) == 3
+    assert call_counts == {r1.recipe_id: 1, r2.recipe_id: 1}

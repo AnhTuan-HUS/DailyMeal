@@ -72,10 +72,23 @@ async def _validate_recipes_exist(db: AsyncSession, recipe_ids: List[int]) -> No
         )
 
 
-def _map_item_to_out(item: MealPlanItem) -> MealPlanSlotItemOut:
+def _map_item_to_out(
+    item: MealPlanItem,
+    nutrition_cache: Optional[Dict[int, Dict[str, float]]] = None,
+) -> MealPlanSlotItemOut:
     """Ánh xạ MealPlanItem ORM sang MealPlanSlotItemOut kèm 5 chỉ số macro (1 khẩu phần)."""
     recipe = item.recipe
-    nut = _calculate_recipe_nutrition(recipe, person_count=1) if recipe is not None else {}
+    if recipe is None:
+        nut: Dict[str, float] = {}
+    elif nutrition_cache is not None:
+        cached = nutrition_cache.get(item.recipe_id)
+        if cached is None:
+            cached = _calculate_recipe_nutrition(recipe, person_count=1)
+            nutrition_cache[item.recipe_id] = cached
+        nut = cached
+    else:
+        nut = _calculate_recipe_nutrition(recipe, person_count=1)
+
     return MealPlanSlotItemOut(
         recipe_id=item.recipe_id,
         dish_role=item.dish_role,
@@ -98,6 +111,7 @@ def _group_items_to_days(items: List[MealPlanItem]) -> List[MealPlanDayOut]:
     for item in items:
         grouped[item.plan_date].append(item)
 
+    nutrition_cache: Dict[int, Dict[str, float]] = {}
     days_out: List[MealPlanDayOut] = []
     for plan_date in sorted(grouped.keys()):
         day_items = grouped[plan_date]
@@ -108,7 +122,7 @@ def _group_items_to_days(items: List[MealPlanItem]) -> List[MealPlanDayOut]:
         }
         for item in day_items:
             if item.meal_type in slots:
-                slots[item.meal_type].append(_map_item_to_out(item))
+                slots[item.meal_type].append(_map_item_to_out(item, nutrition_cache))
 
         for meal_type in MEAL_TYPES:
             slots[meal_type].sort(key=lambda x: x.sort_order)
