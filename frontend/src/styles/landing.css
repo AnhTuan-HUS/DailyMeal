@@ -4,9 +4,10 @@
    ============================================================ */
 
 .lp-root {
-  /* Biến chiều cao header (đủ thoáng cho cụm logo lớn) và chiều cao khung nhìn thực sau khi bù trừ CSS zoom */
+  /* Biến chiều cao header, khung nhìn thực sau khi bù trừ CSS zoom và chiều cao chuẩn đồng nhất cho mọi phân vùng */
   --lp-header-h: 84px;
   --lp-viewport-h: calc(100vh / var(--ui-zoom, 1));
+  --lp-section-h: calc(var(--lp-viewport-h) - var(--lp-header-h));
   min-height: var(--lp-viewport-h);
   background: var(--cream);
   color: var(--ink);
@@ -17,6 +18,7 @@
 @supports (height: 100dvh) {
   .lp-root {
     --lp-viewport-h: calc(100dvh / var(--ui-zoom, 1));
+    --lp-section-h: calc(var(--lp-viewport-h) - var(--lp-header-h));
   }
 }
 
@@ -34,26 +36,30 @@
 }
 
 /* ---- Shared Section Header ---- */
+/* Hai tông nền cùng họ xanh thảo mộc - kem (#f5f7f2 ↔ #e4efe6): tách bạch rõ ràng mà vẫn hài hòa, dịu mắt */
 .lp-section {
-  padding: 64px 0;
-  /* Phủ trọn chiều cao khung nhìn dưới Header để mỗi phân vùng nằm gọn 1 màu nền và căn giữa tự nhiên */
-  min-height: calc(var(--lp-viewport-h) - var(--lp-header-h) + 2px);
+  background: #f5f7f2;
+  padding: 56px 0;
+  /* Mọi phân vùng (Tính năng, Giải pháp, Cách hoạt động, Gợi ý món, Kho món ăn) đồng nhất đúng bằng chiều cao box Kho món ăn (1 khung màn hình dưới Header) */
+  min-height: var(--lp-section-h);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  /* Bù trừ chiều cao header cố định khi cuộn theo neo (#features, #solutions, #how-it-works...) */
+  /* Bù trừ chiều cao header cố định khi cuộn theo neo (#features, #solutions, #how-it-works, #preview, #catalog) */
   scroll-margin-top: var(--lp-header-h);
 }
 
+/* Nền xanh thảo mộc dịu (giảm nhẹ độ đậm so với #d7ecdd) cùng đường chia mảnh đồng sắc để chuyển vùng êm mắt */
 .lp-section-tint {
-  background: #e9f0e4;
-  border-top: 1px solid #dce6d6;
-  border-bottom: 1px solid #dce6d6;
+  background: linear-gradient(180deg, #e2ede4 0%, #e7f0e8 52%, #e0ebe2 100%);
+  border-top: 1px solid #c9dccd;
+  border-bottom: 1px solid #c9dccd;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-/* Riêng mục 4 bước: đệm cân đối để khi bấm "Cách hoạt động", toàn bộ khối nằm gọn chính giữa màn hình như mẫu */
+/* Riêng mục 4 bước: đệm gọn để tổng chiều cao bằng đúng các box khác và nằm chính giữa màn hình */
 .lp-steps-section {
-  padding: 52px 0 56px;
+  padding: 44px 0 48px;
 }
 
 .lp-section-head {
@@ -303,31 +309,35 @@
 }
 
 /* ============================================================
-   2. Hero Section (Full-Bleed Editorial Banner + 5-Slide Carousel)
-   Lấp đầy gọn gàng khung nhìn đầu tiên (above-the-fold) để section
-   "Vì sao nên chọn DailyMeal?" nằm trọn phía dưới, không bị lòi mép.
+   2. Hero Section (Full-Bleed Editorial Band + 5-Slide Carousel)
+   Tràn viền 100% chiều ngang sát ngay dưới Header (đồng bộ băng CTA cuối trang),
+   lấp đầy trọn vẹn màn hình đầu tiên và tách ranh giới dứt khoát với mục Tính năng.
    ============================================================ */
 .lp-hero {
-  min-height: min(calc(var(--lp-viewport-h) - var(--lp-header-h)), 860px);
-  padding: 24px 0 32px;
-  display: flex;
-  align-items: center;
-  background: var(--cream);
+  width: 100%;
+  padding: 0;
+  background: #23201d;
 }
 
 .lp-hero-banner {
   position: relative;
-  /* Tự giãn theo chiều cao màn hình thực tế trong [500px, 680px] đồng bộ tỷ lệ 16:9 của 5 ảnh nền để không cắt mép món ăn */
-  min-height: clamp(500px, calc(var(--lp-viewport-h) - var(--lp-header-h) - 56px), 680px);
-  border-radius: 28px;
+  width: 100%;
+  /* Giãn trọn màn hình đầu tiên đồng nhất chiều cao chuẩn với các box bên dưới */
+  min-height: max(560px, var(--lp-section-h));
+  border-radius: 0;
   overflow: hidden;
   background: #23201d;
-  border: 1px solid rgba(28, 38, 32, 0.1);
-  box-shadow: 0 22px 54px rgba(24, 34, 28, 0.14);
   display: flex;
   align-items: center;
-  padding: clamp(48px, calc(var(--lp-viewport-h) * 0.075), 72px) 64px;
+  padding: clamp(52px, calc(var(--lp-viewport-h) * 0.08), 80px) 0;
   isolation: isolate;
+}
+
+.lp-hero-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
 }
 
 .lp-hero-slides {
@@ -538,10 +548,15 @@
 
 /* ============================================================
    3. Value Highlights — ĐIỂM SÁNG DAILYMEAL (2×2 Pastel Bento)
-   Thu gọn chiều dọc vừa vặn để hiển thị trọn vẹn tiêu đề + cả 4 thẻ trong 1 màn hình.
+   Đồng nhất kích thước 1 khung màn hình (--lp-section-h) như box Kho món ăn,
+   căn chính giữa theo chiều dọc để khi bấm "Tính năng" hiển thị trọn vẹn giữa màn hình.
    ============================================================ */
 .lp-highlights-section {
-  padding: 40px 0 46px;
+  background: #f5f7f2;
+  border-top: 1px solid #d7e3d8;
+  min-height: var(--lp-section-h);
+  padding: 36px 0 40px;
+  scroll-margin-top: var(--lp-header-h);
 }
 
 .lp-section-head--editorial {
@@ -916,8 +931,9 @@
   width: 54px;
   height: 54px;
   border-radius: 15px;
-  background: #f5fbf7;
-  border: 1px solid #cce3d4;
+  background: #ffffff;
+  border: 1px solid #bad8c3;
+  box-shadow: 0 4px 12px rgba(31, 95, 59, 0.08);
   color: var(--wine);
   display: grid;
   place-items: center;
@@ -940,7 +956,7 @@
   display: block;
   font-size: 13.8px;
   line-height: 1.45;
-  color: var(--muted);
+  color: #3a4c42;
   margin-top: 3px;
 }
 
@@ -1493,8 +1509,9 @@
   width: 54px;
   height: 54px;
   border-radius: 15px;
-  background: #f5fbf7;
-  border: 1px solid #cce3d4;
+  background: #ffffff;
+  border: 1px solid #bad8c3;
+  box-shadow: 0 4px 12px rgba(31, 95, 59, 0.08);
   color: var(--wine);
   display: grid;
   place-items: center;
@@ -1512,7 +1529,7 @@
   display: block;
   font-size: 13.8px;
   line-height: 1.48;
-  color: var(--muted);
+  color: #3a4c42;
   margin-top: 3px;
 }
 
@@ -1613,55 +1630,69 @@
 }
 
 /* ============================================================
-   8. Final CTA Full-Bleed Band & Footer
-   Tràn viền toàn khung với nền đá phiến tự nhiên đồng bộ ảnh món ăn
-   và ngôn ngữ thị giác Hero Banner (không phủ mảng xanh đậm lạc quẻ)
+   8. Khối kết trang hợp nhất: Final CTA + Footer trên 1 ảnh nền đá phiến tối liền khối
+   Không có đường ngăn cách giữa 2 phần, mâm cơm đặt ở góc trên phải để toàn bộ chữ trắng nổi bật
    ============================================================ */
-.lp-cta-banner {
+.lp-closing-band {
   position: relative;
   width: 100%;
   overflow: hidden;
-  background: #212527;
-  /* Chiều cao gọn 385px (giảm thêm ~115px ≈ 3cm) kết hợp ảnh 40% tỷ lệ 4:3 để giữ trọn khung mâm cơm */
-  min-height: 385px;
-  padding: 48px 0;
-  display: flex;
-  align-items: center;
+  /* Khớp chính xác tông đá phiến tối của ảnh nền để vùng chuyển tiếp hoàn toàn vô hình */
+  background: linear-gradient(180deg, #272a2c 0%, #222526 52%, #1d2020 100%);
+  color: #ffffff;
   isolation: isolate;
 }
 
-.lp-cta-media {
+.lp-closing-media {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
 }
 
-.lp-cta-bg-img {
+/* Neo ảnh mâm cơm gọn ở góc trên phải (cao 510px -> đáy bát nằm ở ~306px, luôn cách chữ Footer ~74px) */
+.lp-closing-bg-img {
   position: absolute;
   top: 0;
   right: 0;
-  width: 40%;
-  height: 100%;
-  object-fit: cover;
-  object-position: right center;
+  width: auto;
+  height: 510px;
+  max-width: none;
+  display: block;
+  transform-origin: right top;
   filter: saturate(1.05) contrast(1.03);
+  /* Hòa tan mềm biên trái và biên đáy vào nền đá phiến chung mà vẫn giữ nguyên độ nét các món ăn */
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.85) 26%, #000000 44%),
+    linear-gradient(180deg, #000000 0%, #000000 66%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.85) 26%, #000000 44%),
+    linear-gradient(180deg, #000000 0%, #000000 66%, transparent 100%);
+  mask-composite: intersect;
 }
 
-/* Hòa sắc mượt theo đúng tông đá phiến tối tự nhiên của ảnh mâm cơm, giữ trọn vẹn phần món ăn bên phải */
-.lp-cta-scrim {
+/* Lớp phủ nhẹ bên trái đảm bảo chữ CTA luôn nổi bật tuyệt đối */
+.lp-closing-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     90deg,
-    #1e2224 0%,
-    #24282b 32%,
-    #2c3034 55%,
-    rgba(44, 48, 52, 0.94) 61%,
-    rgba(48, 52, 56, 0.52) 66%,
-    rgba(48, 52, 56, 0.14) 71%,
-    rgba(48, 52, 56, 0) 76%
+    rgba(24, 27, 29, 0.45) 0%,
+    rgba(24, 27, 29, 0.18) 38%,
+    rgba(24, 27, 29, 0) 56%
   );
+}
+
+.lp-cta-banner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  background: transparent;
+  min-height: 360px;
+  padding: 52px 0 36px;
+  display: flex;
+  align-items: center;
 }
 
 .lp-cta-inner {
@@ -1686,7 +1717,7 @@
 
 .lp-cta-banner p {
   font-size: 16.5px;
-  color: rgba(240, 244, 241, 0.88);
+  color: #ffffff;
   line-height: 1.66;
   margin-top: 16px;
   max-width: 500px;
@@ -1752,10 +1783,12 @@
   outline-offset: 2px;
 }
 
+/* Neo theo cạnh phải đồng bộ ảnh mâm cơm để dòng chữ luôn nằm gọn bên trái lá húng, không chạm bát hay chữ Footer */
 .lp-cta-emote {
   position: absolute;
-  left: 56%;
-  bottom: 24px;
+  left: auto;
+  right: 500px;
+  bottom: 58px;
   z-index: 2;
   pointer-events: none;
   color: rgba(255, 255, 255, 0.92);
@@ -1799,21 +1832,22 @@
   flex-shrink: 0;
 }
 
-/* Footer đồng bộ nền sáng var(--cream) giống Header với toàn bộ chữ màu đen rõ nét */
+/* Footer hợp nhất hoàn toàn liền khối với CTA — bắt đầu hoàn toàn bên dưới cụm món ăn, không bị chữ đè lên ảnh */
 .lp-footer {
+  position: relative;
+  z-index: 2;
   margin-top: 0;
-  background: var(--cream);
-  border-top: 1px solid #d6e0d1;
-  color: #111814;
-  padding: 52px 0 28px;
+  background: transparent;
+  color: #ffffff;
+  padding: 20px 0 22px;
 }
 
 .lp-footer-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr 1fr;
   gap: 32px;
-  padding-bottom: 36px;
-  border-bottom: 1px solid #d6e0d1;
+  padding-bottom: 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .lp-footer-brand {
@@ -1825,7 +1859,7 @@
   margin-top: 12px;
   font-size: 13.5px;
   line-height: 1.62;
-  color: #111814;
+  color: rgba(255, 255, 255, 0.92);
   max-width: 310px;
 }
 
@@ -1834,7 +1868,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #111814;
+  color: #ffffff;
   margin-bottom: 14px;
 }
 
@@ -1851,14 +1885,19 @@
   background: transparent;
   padding: 0;
   text-align: left;
-  color: #111814;
+  color: #ffffff;
   font-size: 13.5px;
-  transition: color 0.16s ease;
+  transition: color 0.16s ease, opacity 0.16s ease;
 }
 
 .lp-footer-links a:hover,
 .lp-footer-links button:hover {
-  color: var(--wine);
+  color: #8de0b0;
+}
+
+.lp-footer :is(a, button):focus-visible {
+  outline: 2.5px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .lp-footer-bottom {
@@ -1867,9 +1906,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 22px;
+  padding-top: 18px;
   font-size: 12.5px;
-  color: #111814;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 /* ============================================================
@@ -1918,26 +1957,30 @@
   .lp-hero {
     min-height: auto;
     display: block;
-    padding: 24px 0 36px;
+    padding: 0;
   }
 
   .lp-hero-banner {
-    padding: 44px 36px 60px;
-    min-height: 460px;
+    padding: 48px 0 64px;
+    min-height: 480px;
+  }
+
+  .lp-closing-bg-img {
+    height: 430px;
   }
 
   .lp-cta-banner {
-    padding: 44px 0;
-    min-height: 360px;
+    padding: 44px 0 28px;
+    min-height: 330px;
   }
 
   .lp-cta-content {
-    max-width: 480px;
+    max-width: 460px;
   }
 
   .lp-cta-emote {
-    left: 53%;
-    bottom: 20px;
+    right: 425px;
+    bottom: 48px;
   }
 
   .lp-cta-emote-text {
@@ -1949,56 +1992,47 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .lp-cta-emote {
+    display: none;
+  }
+}
+
 @media (max-width: 920px) {
-  .lp-cta-banner {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0;
-    min-height: auto;
-    background: #24282b;
+  .lp-closing-bg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    opacity: 0.28;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
-  .lp-cta-inner {
-    order: 1;
-    max-width: none;
-    padding: 40px 28px 24px;
-    background: linear-gradient(180deg, #1e2224 0%, #262a2d 62%, #2c3034 100%);
+  .lp-closing-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(22, 26, 29, 0.52) 0%,
+      rgba(22, 26, 29, 0.78) 52%,
+      rgba(22, 26, 29, 0.94) 100%
+    );
+  }
+
+  .lp-cta-banner {
+    padding: 44px 0 24px;
+    min-height: auto;
   }
 
   .lp-cta-content {
     max-width: none;
   }
 
-  .lp-cta-media {
-    position: relative;
-    order: 2;
-    inset: auto;
-    height: 280px;
-  }
-
-  .lp-cta-bg-img {
-    width: 100%;
-    height: 100%;
-    object-position: right center;
-  }
-
-  .lp-cta-scrim {
-    background: linear-gradient(
-      180deg,
-      #2c3034 0%,
-      rgba(44, 48, 52, 0.78) 20%,
-      rgba(44, 48, 52, 0.24) 48%,
-      rgba(44, 48, 52, 0) 72%
-    );
-  }
-
   .lp-cta-emote {
-    left: 22px;
-    bottom: 22px;
+    display: none;
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .lp-nav,
   .lp-header-actions {
     display: none;
@@ -2029,12 +2063,12 @@
     padding: 56px 0;
   }
   .lp-hero {
-    padding: 18px 0 28px;
+    padding: 0;
   }
   .lp-hero-banner {
-    padding: 34px 22px 68px;
+    padding: 36px 0 68px;
     min-height: 440px;
-    border-radius: 22px;
+    border-radius: 0;
   }
   .lp-hero-desc {
     font-size: 15px;
@@ -2094,24 +2128,466 @@
   .lp-audience-card {
     aspect-ratio: 4 / 3;
   }
-  .lp-cta-inner {
-    padding: 32px 18px 20px;
+  .lp-cta-banner {
+    padding: 36px 0 20px;
   }
-  .lp-cta-media {
-    height: 240px;
+}
+
+/* ============================================================
+   9. Hệ thống Chuyển động & Vi tương tác Landing Page (60fps GPU-only)
+   - Thanh tiến trình cuộn & gạch chân mục đang xem trên Header
+   - Hiệu ứng vào trang Hero theo tầng + Ken Burns nhẹ trên ảnh mâm cơm
+   - Scroll-triggered staggered reveal (`[data-lp-reveal]`) + nét gạch phấn tự vẽ
+   - Vi tương tác sinh động trên nút bấm, thẻ Bento, 4 bước, bản xem trước và khối kết trang
+   ============================================================ */
+
+/* Header nổi bóng nhẹ khi cuộn xuống + thanh tiến trình cuộn xanh thảo mộc */
+.lp-header.is-scrolled {
+  background: rgba(245, 247, 242, 0.96);
+  box-shadow: 0 8px 26px rgba(20, 38, 28, 0.08);
+  border-bottom-color: rgba(46, 125, 82, 0.16);
+}
+
+.lp-scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--wine) 0%, #4ca973 65%, var(--rust) 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Gạch chân trượt mượt cho liên kết điều hướng trên Header */
+.lp-nav a {
+  position: relative;
+}
+
+.lp-nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--wine);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-nav a:hover::after,
+.lp-nav a.is-active::after {
+  transform: scaleX(1);
+}
+
+.lp-nav a.is-active {
+  color: var(--wine);
+}
+
+/* Vi tương tác nút bấm: lướt ánh sáng dịu + mũi tên trượt sang phải + nhấn nảy nhẹ */
+.lp-btn-primary,
+.lp-btn-cta-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lp-btn-primary::before,
+.lp-btn-cta-primary::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.lp-btn-primary:hover::before,
+.lp-btn-cta-primary:hover::before {
+  left: 145%;
+}
+
+.lp-btn-primary svg,
+.lp-btn-cta-primary svg {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-btn-primary:hover svg,
+.lp-btn-cta-primary:hover svg {
+  transform: translateX(4px);
+}
+
+.lp-btn-primary:active,
+.lp-btn-cta-primary:active,
+.lp-btn-cta-outline:active,
+.lp-hero-btn-outline:active {
+  transform: scale(0.975);
+}
+
+/* Hero Banner: xuất hiện nối tiếp theo tầng & hiệu ứng Ken Burns thu phóng chậm cho ảnh món ăn */
+@keyframes lpHeroRise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
   }
-  .lp-cta-emote {
-    left: 16px;
-    bottom: 16px;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
-  .lp-cta-emote-arrow {
-    width: 46px;
-    height: 34px;
-    margin-left: 58px;
+}
+
+@keyframes lpHeroKenBurns {
+  from {
+    transform: scale(1);
   }
-  .lp-cta-emote-text {
-    font-size: 17.5px;
+  to {
+    transform: scale(1.065);
   }
+}
+
+.lp-hero-h1 {
+  animation: lpHeroRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lp-hero-subhead {
+  animation: lpHeroRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.lp-hero-desc {
+  animation: lpHeroRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+}
+
+.lp-hero-ctas {
+  animation: lpHeroRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+
+.lp-hero-trust {
+  animation: lpHeroRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) 330ms both;
+}
+
+.lp-hero-slide.is-active {
+  animation: lpHeroKenBurns 9s ease-out forwards;
+}
+
+.lp-hero-btn-outline svg {
+  transition: transform 0.24s ease;
+}
+
+.lp-hero-btn-outline:hover svg {
+  transform: translateY(3px);
+}
+
+/* Hệ thống Scroll Reveal mượt mà (`[data-lp-reveal]`) */
+[data-lp-reveal] {
+  opacity: 0;
+  transition:
+    opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--lp-delay, 0ms),
+    transform 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--lp-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+[data-lp-reveal='up'] {
+  transform: translateY(26px);
+}
+
+[data-lp-reveal='left'] {
+  transform: translateX(-24px);
+}
+
+[data-lp-reveal='right'] {
+  transform: translateX(24px);
+}
+
+[data-lp-reveal='scale'] {
+  transform: translateY(18px) scale(0.95);
+}
+
+[data-lp-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* Nét gạch phấn cong & nhành 3 lá tự vẽ / bung nở khi tiêu đề đi vào khung nhìn */
+[data-lp-reveal] .lp-title-curve path,
+[data-lp-reveal] .lp-brush-underline path {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  transition: stroke-dashoffset 0.95s cubic-bezier(0.22, 1, 0.36, 1) 240ms;
+}
+
+[data-lp-reveal].is-revealed .lp-title-curve path,
+[data-lp-reveal].is-revealed .lp-brush-underline path {
+  stroke-dashoffset: 0;
+}
+
+[data-lp-reveal] .lp-leaf-sprig {
+  opacity: 0;
+  transform: scale(0.55) rotate(-18deg);
+  transform-origin: left bottom;
+  transition:
+    opacity 0.5s ease 420ms,
+    transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 420ms;
+}
+
+[data-lp-reveal].is-revealed .lp-leaf-sprig {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+/* Mục 3 — ĐIỂM SÁNG DAILYMEAL: Mâm tre bồng bềnh nhẹ, biểu tượng đổi món xoay mượt, đĩa 7 ngày nổi bật */
+@keyframes lpFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.lp-bento-tray-visual img {
+  animation: lpFloatSlow 4.8s ease-in-out infinite;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-bento-card:hover .lp-bento-tray-visual img {
+  animation-play-state: paused;
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.lp-donut-svg {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-bento-card:hover .lp-donut-svg {
+  transform: scale(1.05) rotate(6deg);
+}
+
+.lp-swap-row {
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.lp-swap-row:hover {
+  transform: translateX(3px);
+  box-shadow: 0 4px 12px rgba(31, 107, 67, 0.08);
+}
+
+.lp-swap-row:hover .lp-swap-tag svg {
+  transform: rotate(180deg);
+}
+
+.lp-swap-tag svg {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-swap-pill {
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.lp-swap-row:hover .lp-swap-pill:first-child {
+  background: #eaf5ed;
+  transform: translateX(2px);
+}
+
+.lp-weekly-day {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lp-weekly-day.is-active {
+  transform: translateY(-5px);
+}
+
+.lp-weekly-day.is-active .lp-weekly-dish-ring {
+  box-shadow: 0 8px 18px rgba(31, 107, 67, 0.24);
+}
+
+/* Mục 4 & 6 — Icon nổi nảy nhẹ khi di chuột vào từng dòng lợi ích */
+.lp-audience-hl-ico,
+.lp-feature-point-ico {
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.24s ease,
+    border-color 0.24s ease;
+}
+
+.lp-audience-highlights li:hover .lp-audience-hl-ico,
+.lp-feature-point:hover .lp-feature-point-ico {
+  transform: translateY(-3px) scale(1.06);
+  border-color: var(--wine);
+  box-shadow: 0 10px 20px rgba(31, 95, 59, 0.16);
+}
+
+/* Mục 5 — Quy trình 4 bước: đường nối tự vẽ từ trái sang phải + 4 mốc số bật nối tiếp & đồng bộ hover */
+[data-lp-reveal='timeline'] {
+  opacity: 1;
+  transform: none;
+}
+
+[data-lp-reveal='timeline'] .lp-steps-timeline-line {
+  transform: translateY(-50%) scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 120ms;
+}
+
+[data-lp-reveal='timeline'].is-revealed .lp-steps-timeline-line {
+  transform: translateY(-50%) scaleX(1);
+}
+
+[data-lp-reveal='timeline'] .lp-steps-timeline-node span {
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity 0.4s ease calc(140ms + var(--lp-node-idx, 0) * 140ms),
+    transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) calc(140ms + var(--lp-node-idx, 0) * 140ms),
+    box-shadow 0.24s ease,
+    background-color 0.24s ease;
+}
+
+[data-lp-reveal='timeline'].is-revealed .lp-steps-timeline-node span {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lp-steps-timeline-node.is-highlighted span {
+  transform: scale(1.18) !important;
+  background: var(--rust);
+  box-shadow: 0 0 0 7px rgba(217, 114, 54, 0.18), 0 8px 20px rgba(217, 114, 54, 0.32);
+}
+
+.lp-step-box:hover {
+  transform: translateY(-6px) scale(1.018);
+  border-color: #c2d7c8;
+  box-shadow: 0 18px 34px rgba(24, 56, 38, 0.1);
+}
+
+/* Mục 6 — Chuyển tab Bản xem trước: 3 thẻ món nảy lên mượt nối tiếp */
+@keyframes lpPreviewCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lp-preview-cards--animated .lp-preview-dish {
+  animation: lpPreviewCardPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--lp-card-idx, 0) * 75ms) both;
+}
+
+.lp-preview-dish {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+}
+
+.lp-preview-dish:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(22, 46, 32, 0.12);
+}
+
+.lp-preview-dish-img {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-preview-dish:hover .lp-preview-dish-img {
+  transform: scale(1.06);
+}
+
+/* Mục 7 — Lưới Bento Kho món ăn: hiệu ứng sáng lướt trên ảnh và nhịp nổi của thẻ thống kê */
+.lp-bento-dish::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  transform: translateX(-110%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.lp-bento-dish:hover::after {
+  transform: translateX(110%);
+}
+
+.lp-bento-stat {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+
+.lp-bento-stat:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 34px rgba(24, 68, 44, 0.22);
+}
+
+.lp-bento-stat-leaves {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-bento-stat:hover .lp-bento-stat-leaves {
+  transform: scale(1.07) rotate(-3deg);
+}
+
+/* Mục 8 — Khối kết trang hợp nhất: ảnh nền thở nhẹ + dòng chữ "Ăn ngon hơn, Sống vui hơn!" bồng bềnh & tim đập ấm áp */
+@keyframes lpEmoteFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes lpHeartPulse {
+  0%,
+  100% {
+    transform: rotate(8deg) scale(1);
+  }
+  40% {
+    transform: rotate(8deg) scale(1.18);
+  }
+  65% {
+    transform: rotate(8deg) scale(0.98);
+  }
+}
+
+@keyframes lpClosingBreath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.028);
+  }
+}
+
+.lp-closing-bg-img {
+  animation: lpClosingBreath 16s ease-in-out infinite;
+}
+
+.lp-cta-emote {
+  animation: lpEmoteFloat 4.2s ease-in-out infinite;
+}
+
+.lp-cta-emote-heart {
+  animation: lpHeartPulse 2.4s ease-in-out infinite;
 }
 
 /* ---- Reduced Motion ---- */
@@ -2121,6 +2597,23 @@
   .lp-root *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+  }
+
+  [data-lp-reveal],
+  [data-lp-reveal] .lp-leaf-sprig,
+  [data-lp-reveal='timeline'] .lp-steps-timeline-node span {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  [data-lp-reveal='timeline'] .lp-steps-timeline-line {
+    transform: translateY(-50%) scaleX(1) !important;
+  }
+
+  [data-lp-reveal] .lp-title-curve path,
+  [data-lp-reveal] .lp-brush-underline path {
+    stroke-dashoffset: 0 !important;
   }
 }

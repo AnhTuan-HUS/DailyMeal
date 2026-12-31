@@ -7,7 +7,7 @@
  *   4. Làm mới thực đơn mỗi ngày (dải thực đơn 7 ngày T2–CN có thể chọn xem)
  * Mỗi thẻ hỗ trợ hiệu ứng nổi và phóng nhẹ khi người dùng di chuột vào.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeftRight, RefreshCw } from 'lucide-react'
 import bambooTrayImg from '@/assets/landing-bamboo-tray.png'
 import dishThitKhoImg from '@/assets/landing-dish-thit-kho.jpg'
@@ -179,11 +179,25 @@ function NutritionDonutChart() {
  */
 export default function HighlightsShowcaseSection() {
   const [activeDay, setActiveDay] = useState('T2')
+  const [isWeeklyPaused, setIsWeeklyPaused] = useState(false)
+
+  // Tự động luân chuyển nổi bật qua 7 ngày T2–CN để dải thực đơn tuần sinh động; dừng ngay khi người dùng rê chuột/chọn
+  useEffect(() => {
+    if (isWeeklyPaused) return undefined
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    const timer = window.setInterval(() => {
+      setActiveDay(prev => {
+        const idx = WEEKLY_MENU_PREVIEW.findIndex(item => item.day === prev)
+        return WEEKLY_MENU_PREVIEW[(idx + 1) % WEEKLY_MENU_PREVIEW.length].day
+      })
+    }, 2600)
+    return () => window.clearInterval(timer)
+  }, [isWeeklyPaused])
 
   return (
     <section id="features" className="lp-section lp-highlights-section">
       <div className="lp-container">
-        <div className="lp-section-head lp-section-head--editorial">
+        <div className="lp-section-head lp-section-head--editorial" data-lp-reveal="up">
           <h2 className="lp-editorial-title lp-editorial-title--upper">
             ĐIỂM SÁNG{' '}
             <span className="lp-title-accent">
@@ -207,10 +221,10 @@ export default function HighlightsShowcaseSection() {
           <p className="lp-editorial-sub">Chốt nhanh • Chợ gọn • Nấu nhàn</p>
         </div>
 
-        {/* Lưới Bento 2×2 đồng bộ nền vàng kem ấm, tự nổi & phóng nhẹ khi di chuột */}
+        {/* Lưới Bento 2×2 xuất hiện nối tiếp theo nhịp cuộn, tự nổi & tương tác sinh động */}
         <div className="lp-highlights-bento">
           {/* Thẻ 1: Lên thực đơn nhanh chóng */}
-          <article className="lp-bento-card lp-bento-card--split">
+          <article className="lp-bento-card lp-bento-card--split" data-lp-reveal="up" style={{ '--lp-delay': '60ms' }}>
             <div className="lp-bento-card-copy">
               <h3>Lên thực đơn nhanh chóng</h3>
               <p>Gợi ý ngay mâm cơm chuẩn vị, tạm biệt nỗi lo hôm nay ăn gì.</p>
@@ -221,7 +235,7 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 2: Cân bằng dinh dưỡng gia đình */}
-          <article className="lp-bento-card lp-bento-card--split">
+          <article className="lp-bento-card lp-bento-card--split" data-lp-reveal="up" style={{ '--lp-delay': '140ms' }}>
             <div className="lp-bento-card-copy">
               <h3>Cân bằng dinh dưỡng gia đình</h3>
               <p>Kết hợp hài hòa đạm – rau – xơ cho bữa cơm luôn đủ chất.</p>
@@ -230,7 +244,7 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 3: Tùy chỉnh món ăn linh hoạt */}
-          <article className="lp-bento-card lp-bento-card--split lp-bento-card--swap">
+          <article className="lp-bento-card lp-bento-card--split lp-bento-card--swap" data-lp-reveal="up" style={{ '--lp-delay': '220ms' }}>
             <div className="lp-bento-card-copy">
               <h3>Tùy chỉnh món ăn linh hoạt</h3>
               <p>Đổi món tức thì theo sở thích mà vẫn cân đối cả bữa ăn.</p>
@@ -265,7 +279,13 @@ export default function HighlightsShowcaseSection() {
           </article>
 
           {/* Thẻ 4: Làm mới thực đơn mỗi ngày */}
-          <article className="lp-bento-card lp-bento-card--weekly">
+          <article
+            className="lp-bento-card lp-bento-card--weekly"
+            data-lp-reveal="up"
+            style={{ '--lp-delay': '300ms' }}
+            onMouseEnter={() => setIsWeeklyPaused(true)}
+            onMouseLeave={() => setIsWeeklyPaused(false)}
+          >
             <div className="lp-bento-card-copy">
               <h3>Làm mới thực đơn mỗi ngày</h3>
               <p>Thực đơn 7 ngày phong phú, giúp cơm nhà luôn mới mẻ, hấp dẫn.</p>

@@ -6,6 +6,7 @@
  *     Nhận mâm cơm gợi ý (Mẹt tre 3 món), Đổi món nếu cần (Thẻ hoán đổi 2 bát món),
  *     Chốt mâm (Thẻ xác nhận & gom giỏ đi chợ tự động).
  */
+import { useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Check, ShoppingCart } from 'lucide-react'
 import emblemImg from '@/assets/dailymeal-emblem.png'
 import wordmarkImg from '@/assets/dailymeal-wordmark.png'
@@ -141,10 +142,12 @@ function StepVisual({ stepNo }) {
  * @returns {JSX.Element} Section quy trình 4 bước.
  */
 export default function FourStepsSection() {
+  const [hoveredStep, setHoveredStep] = useState(null)
+
   return (
     <section id="how-it-works" className="lp-section lp-steps-section">
       <div className="lp-container">
-        <div className="lp-section-head lp-section-head--editorial">
+        <div className="lp-section-head lp-section-head--editorial" data-lp-reveal="up">
           <h2 className="lp-editorial-title">
             Chỉ với{' '}
             <span className="lp-title-accent">
@@ -170,20 +173,31 @@ export default function FourStepsSection() {
           </p>
         </div>
 
-        {/* Thanh mốc số 01 — 02 — 03 — 04 nối liền thẳng hàng phía trên 4 thẻ bước */}
-        <div className="lp-steps-timeline" aria-hidden="true">
+        {/* Thanh mốc số 01 — 02 — 03 — 04 tự vẽ nối liền theo nhịp cuộn & đồng bộ sáng khi rê chuột vào từng bước */}
+        <div className="lp-steps-timeline" aria-hidden="true" data-lp-reveal="timeline">
           <div className="lp-steps-timeline-line" />
-          {PROCESS_STEPS.map(({ stepNo }) => (
-            <div key={stepNo} className="lp-steps-timeline-node">
+          {PROCESS_STEPS.map(({ stepNo }, idx) => (
+            <div
+              key={stepNo}
+              className={`lp-steps-timeline-node ${hoveredStep === stepNo ? 'is-highlighted' : ''}`}
+              style={{ '--lp-node-idx': idx }}
+            >
               <span>{stepNo}</span>
             </div>
           ))}
         </div>
 
-        {/* 4 thẻ minh họa đồng bộ nền vàng kem ấm, tự nổi & phóng nhẹ khi di chuột */}
+        {/* 4 thẻ minh họa xuất hiện lần lượt, đồng bộ nổi bật với mốc số phía trên khi di chuột */}
         <div className="lp-steps-showcase">
-          {PROCESS_STEPS.map(({ stepNo, title, desc }) => (
-            <article key={stepNo} className="lp-step-box">
+          {PROCESS_STEPS.map(({ stepNo, title, desc }, idx) => (
+            <article
+              key={stepNo}
+              className="lp-step-box"
+              data-lp-reveal="up"
+              style={{ '--lp-delay': `${idx * 100}ms` }}
+              onMouseEnter={() => setHoveredStep(stepNo)}
+              onMouseLeave={() => setHoveredStep(null)}
+            >
               <span className="lp-step-box-mobile-num" aria-hidden="true">
                 {stepNo}
               </span>
