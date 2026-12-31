@@ -8,9 +8,9 @@
  *     thông số Tuổi · Giới tính · Vận động (kèm Chiều cao / Cân nặng nếu có), Mục tiêu & Khẩu vị / Dị ứng.
  *   - Đồng bộ trực tiếp với Backend `/api/v1/eating-profiles` và hỗ trợ nhắc cập nhật dinh dưỡng Issue #56.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertTriangle, Pencil, Plus, Trash2, Users } from 'lucide-react'
-import { useApp } from '@/context/AppContext'
+import { useFamilyPlan } from '@/context/FamilyPlanContext'
 import {
   getActivityLevelOption,
   getMissingNutritionLabels,
@@ -51,55 +51,50 @@ export default function FamilyPage() {
     addMember,
     updateMember,
     removeMember,
-    familySyncStatus,
-  } = useApp()
+  } = useFamilyPlan()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingMember, setEditingMember] = useState(null)
 
-  // Khi người dùng bấm vào một thành viên từ modal nhắc cập nhật dinh dưỡng (HomePage / PlanPage), mở thẳng form sửa thành viên đó
-  useEffect(() => {
-    if (focusedMemberId != null) {
-      const target = members.find(m => m.id === focusedMemberId)
-      if (target) {
-        setEditingMember(target)
-        setModalOpen(true)
-      }
-      setFocusedMemberId(null)
-    }
-  }, [focusedMemberId, members, setFocusedMemberId])
+  // Dẫn xuất trực tiếp thành viên được mở từ modal nhắc cập nhật dinh dưỡng (HomePage / PlanPage) mà không gọi setState trong effect
+  const focusedMember = useMemo(
+    () => (focusedMemberId != null ? members.find(m => m.id === focusedMemberId) || null : null),
+    [focusedMemberId, members]
+  )
+  const effectiveEditingMember = editingMember || focusedMember
+  const isModalOpen = modalOpen || Boolean(focusedMember)
 
-  /** Tóm tắt số lượng thành viên theo nhóm tuổi (VD: "Gia đình 4 thành viên · 2 Người lớn, 2 Trẻ em"). */
+  /** Tóm tắt gọn số lượng thành viên gia đình (VD: "Gia đình 3 thành viên"). */
   const familySummaryText = useMemo(() => {
     if (!members || members.length === 0) return ''
-    const childCount = members.filter(m => m.isChild).length
-    const elderlyCount = members.filter(m => !m.isChild && m.isElderly).length
-    const adultCount = Math.max(0, members.length - childCount - elderlyCount)
-    const breakdown = []
-    if (adultCount > 0) breakdown.push(`${adultCount} Người lớn`)
-    if (childCount > 0) breakdown.push(`${childCount} Trẻ em`)
-    if (elderlyCount > 0) breakdown.push(`${elderlyCount} Người cao tuổi`)
-    return `Gia đình ${members.length} thành viên${breakdown.length > 0 ? ` · ${breakdown.join(', ')}` : ''}`
+    return `Gia đình ${members.length} thành viên`
   }, [members])
 
   function handleOpenAdd() {
+    setFocusedMemberId(null)
     setEditingMember(null)
     setModalOpen(true)
   }
 
   function handleOpenEdit(member) {
+    setFocusedMemberId(null)
     setEditingMember(member)
     setModalOpen(true)
   }
 
+  function handleCloseModal() {
+    setModalOpen(false)
+    setEditingMember(null)
+    setFocusedMemberId(null)
+  }
+
   function handleSaveMember(cleanData) {
-    if (editingMember?.id) {
-      updateMember(editingMember.id, cleanData)
+    if (effectiveEditingMember?.id) {
+      updateMember(effectiveEditingMember.id, cleanData)
     } else {
       addMember(cleanData)
     }
-    setModalOpen(false)
-    setEditingMember(null)
+    handleCloseModal()
   }
 
   /** Xóa thành viên ngay lập tức, không hiện hộp thoại xác nhận hay thông báo nổi. */
@@ -129,9 +124,6 @@ export default function FamilyPage() {
       {members.length > 0 && (
         <div className="fm-summary-row">
           <span className="fm-summary-pill">{familySummaryText}</span>
-          {familySyncStatus === 'synced' && (
-            <span className="fm-sync-note">● Đã đồng bộ hồ sơ dinh dưỡng</span>
-          )}
         </div>
       )}
 
@@ -254,16 +246,11 @@ export default function FamilyPage() {
                   </button>
                 )}
 
-                {/* Mục tiêu, Món yêu thích & Dị ứng (đã bỏ dòng Khẩu vị thừa) */}
+                {/* Mục tiêu & Dị ứng */}
                 <div className="fm-card-details">
                   <p>
                     <strong>Mục tiêu:</strong> {goalText}
                   </p>
-                  {Array.isArray(m.likes) && m.likes.length > 0 && (
-                    <p>
-                      <strong>Thích ăn:</strong> {m.likes.join(', ')}
-                    </p>
-                  )}
                   {Array.isArray(m.allergies) && m.allergies.length > 0 && (
                     <p className="fm-allergy-line">
                       <strong>Dị ứng (tránh tuyệt đối):</strong>{' '}
@@ -277,16 +264,16 @@ export default function FamilyPage() {
         </div>
       )}
 
-      {/* Modal Thêm / Chỉnh sửa thành viên (không có avatar) */}
-      <MemberFormModal
-        open={modalOpen}
-        member={editingMember}
-        onClose={() => {
-          setModalOpen(false)
-          setEditingMember(null)
-        }}
-        onSubmit={handleSaveMember}
-      />
+      {/* Modal Thêm / Chỉnh sửa thành viên (mount có điều kiện để luôn khởi tạo form sạch) */}
+      {isModalOpen && (
+        <MemberFormModal
+          key={effectiveEditingMember?.id || 'new-member'}
+          open
+          member={effectiveEditingMember}
+          onClose={handleCloseModal}
+          onSubmit={handleSaveMember}
+        />
+      )}
     </section>
   )
 }

@@ -5,23 +5,15 @@
  *  - Ô nhập Tên hiển thị (tùy chọn — nếu bỏ trống tự động lấy tên theo Vai trò đã chọn).
  *  - Khối Thông tin tính nhu cầu dinh dưỡng (Năm sinh, Giới tính, 3 thẻ Mức độ vận động).
  *  - Mục Mục tiêu dinh dưỡng (nhập tay hoặc chọn nhanh từ gợi ý).
- *  - Ô nhập Thích ăn & Dị ứng / kiêng kèm gợi ý tra cứu từ `/api/v1/ingredients`.
+ *  - Ô nhập Dị ứng / kiêng kèm gợi ý tra cứu từ `/api/v1/ingredients`.
  */
 import { useEffect, useState } from 'react'
 import {
   Activity,
   Calendar,
   Check,
-  Flower2,
-  Glasses,
-  Heart,
-  Shield,
-  Smile,
-  Sun,
   Target,
   User,
-  UserCheck,
-  Users,
   X,
 } from 'lucide-react'
 import {
@@ -32,18 +24,19 @@ import {
   getCurrentYear,
   validateNutritionFields,
 } from '@/services/eatingProfilesApi'
+import FamilyRoleIcon from './FamilyRoleIcon'
 import TagInput from './TagInput'
 
-/** 8 vai trò trong gia đình dùng biểu tượng vector tối giản thay cho emoji hoạt hình. */
+/** 8 vai trò trong gia đình sử dụng bộ biểu tượng chân dung nét mảnh đồng bộ thiết kế DailyMeal. */
 const FAMILY_ROLE_CARDS = [
-  { id: 'ban-than', label: 'Bản thân', Icon: UserCheck, relationLabel: 'Bản thân', defaultSex: '' },
-  { id: 'bo', label: 'Bố', Icon: Shield, relationLabel: 'Bố', defaultSex: 'MALE' },
-  { id: 'me', label: 'Mẹ', Icon: Heart, relationLabel: 'Mẹ', defaultSex: 'FEMALE' },
-  { id: 'con-trai', label: 'Con trai', Icon: Smile, relationLabel: 'Con trai', defaultSex: 'MALE' },
-  { id: 'con-gai', label: 'Con gái', Icon: Flower2, relationLabel: 'Con gái', defaultSex: 'FEMALE' },
-  { id: 'ong', label: 'Ông', Icon: Glasses, relationLabel: 'Ông', defaultSex: 'MALE' },
-  { id: 'ba', label: 'Bà', Icon: Sun, relationLabel: 'Bà', defaultSex: 'FEMALE' },
-  { id: 'khac', label: 'Khác', Icon: Users, relationLabel: '', defaultSex: '' },
+  { id: 'ban-than', label: 'Bản thân', relationLabel: 'Bản thân', defaultSex: '' },
+  { id: 'bo', label: 'Bố', relationLabel: 'Bố', defaultSex: 'MALE' },
+  { id: 'me', label: 'Mẹ', relationLabel: 'Mẹ', defaultSex: 'FEMALE' },
+  { id: 'con-trai', label: 'Con trai', relationLabel: 'Con trai', defaultSex: 'MALE' },
+  { id: 'con-gai', label: 'Con gái', relationLabel: 'Con gái', defaultSex: 'FEMALE' },
+  { id: 'ong', label: 'Ông', relationLabel: 'Ông', defaultSex: 'MALE' },
+  { id: 'ba', label: 'Bà', relationLabel: 'Bà', defaultSex: 'FEMALE' },
+  { id: 'khac', label: 'Khác', relationLabel: '', defaultSex: '' },
 ]
 
 /** 3 thẻ mức độ vận động gửi lên Backend (`LIGHT` / `MODERATE` / `HEAVY`). */
@@ -73,7 +66,6 @@ const GOAL_SUGGESTIONS = [
   'Giảm cân lành mạnh, nhiều rau xanh',
 ]
 
-const LIKE_SUGGESTIONS = ['Thịt', 'Cá', 'Rau xanh', 'Trứng', 'Canh', 'Súp']
 const ALLERGY_SUGGESTIONS = ['Hải sản có vỏ', 'Đậu phộng', 'Sữa', 'Trứng', 'Gluten']
 
 function createInitialDraft(member) {
@@ -123,12 +115,6 @@ export default function MemberFormModal({ open, member = null, onClose, onSubmit
 
   const [draft, setDraft] = useState(() => createInitialDraft(member))
   const [fieldErrors, setFieldErrors] = useState({ birth_year: '', sex: '', activity_level: '' })
-
-  useEffect(() => {
-    if (!open) return
-    setDraft(createInitialDraft(member))
-    setFieldErrors({ birth_year: '', sex: '', activity_level: '' })
-  }, [open, member])
 
   useEffect(() => {
     if (!open) return undefined
@@ -226,14 +212,22 @@ export default function MemberFormModal({ open, member = null, onClose, onSubmit
           </button>
         </header>
 
-        <form className="fm-modal-form" onSubmit={handleSubmit}>
+        <form
+          className="fm-modal-form"
+          onSubmit={handleSubmit}
+          onKeyDown={e => {
+            // Tránh bấm Enter trong ô nhập liệu (như ô Dị ứng hoặc Năm sinh) gây gửi form ngoài ý muốn
+            if (e.key === 'Enter' && e.target?.tagName === 'INPUT') {
+              e.preventDefault()
+            }
+          }}
+        >
           <div className="fm-modal-body fm-modal-body--rda">
             {/* 1. Vai trò trong gia đình (lưới 4 cột × 2 hàng với icon vector tối giản) */}
             <div className="fm-field">
               <span>Vai trò trong gia đình</span>
               <div className="fm-role-grid" role="radiogroup" aria-label="Vai trò trong gia đình">
                 {FAMILY_ROLE_CARDS.map(card => {
-                  const RoleIcon = card.Icon
                   const active = draft.role === card.id
                   return (
                     <button
@@ -245,7 +239,7 @@ export default function MemberFormModal({ open, member = null, onClose, onSubmit
                       onClick={() => handleSelectRole(card)}
                     >
                       <span className="fm-role-ico-wrap" aria-hidden="true">
-                        <RoleIcon size={18} strokeWidth={2} />
+                        <FamilyRoleIcon roleId={card.id} size={23} />
                       </span>
                       <span className="fm-role-text">{card.label}</span>
                     </button>
@@ -392,21 +386,7 @@ export default function MemberFormModal({ open, member = null, onClose, onSubmit
               </div>
             </div>
 
-            {/* 5. Thích ăn */}
-            <div className="fm-field fm-field--tag">
-              <span>Thích ăn</span>
-              <TagInput
-                id="fm-likes"
-                value={draft.likes}
-                onChange={v => setDraft(p => ({ ...p, likes: v }))}
-                placeholder="Gõ rồi nhấn Enter, ví dụ: Cá"
-                suggestions={LIKE_SUGGESTIONS}
-                tone="like"
-                ingredientLookup
-              />
-            </div>
-
-            {/* 6. Dị ứng / kiêng */}
+            {/* 5. Dị ứng / kiêng */}
             <div className="fm-field fm-field--tag">
               <span>Dị ứng / kiêng</span>
               <TagInput
