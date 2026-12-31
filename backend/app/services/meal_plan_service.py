@@ -47,12 +47,12 @@ def _resolve_date_range(
     assert from_date is not None and to_date is not None
     if from_date > to_date:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="from_date phải nhỏ hơn hoặc bằng to_date",
         )
-    if (to_date - from_date).days > MAX_RANGE_DAYS:
+    if (to_date - from_date).days + 1 > MAX_RANGE_DAYS:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Khoảng ngày truy vấn không được vượt quá {MAX_RANGE_DAYS} ngày",
         )
     return from_date, to_date
@@ -190,9 +190,14 @@ async def upsert_day_meal_plan(
     days = _group_items_to_days(items)
     if days:
         return days[0]
+    if not meal_slots_to_replace and payload.servings is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Ngày này chưa có món ăn nào để cập nhật số người ăn (servings)",
+        )
     return MealPlanDayOut(
         plan_date=plan_date,
-        servings=payload.servings if payload.servings is not None else 1,
+        servings=1,
         breakfast=[],
         lunch=[],
         dinner=[],

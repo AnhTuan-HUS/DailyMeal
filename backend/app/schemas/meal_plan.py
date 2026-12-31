@@ -78,7 +78,7 @@ class MealPlanWeekUpsert(BaseModel):
     def validate_range(self):
         if self.from_date > self.to_date:
             raise ValueError("from_date phải nhỏ hơn hoặc bằng to_date")
-        if (self.to_date - self.from_date).days > 31:
+        if (self.to_date - self.from_date).days + 1 > 31:
             raise ValueError("Khoảng ngày không được vượt quá 31 ngày")
         seen_dates: set[date] = set()
         for day in self.days:

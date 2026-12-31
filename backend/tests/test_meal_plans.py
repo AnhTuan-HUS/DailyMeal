@@ -488,3 +488,82 @@ async def test_api_meal_plans_concurrent_day_upserts_are_serialized(
         assert len({row.servings for row in rows}) == 1
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_api_meal_plans_31_day_inclusive_boundary(api_client, temp_users):
+    """Kiểm tra biên off-by-one: 31 ngày inclusive được phép, 32 ngày inclusive trả 422 ở cả GET và PUT /week."""
+    _, headers = await temp_users()
+
+    # 31 ngày inclusive (2026-01-01..2026-01-31) -> 200 OK
+    res_get_31 = await api_client.get(
+        "/api/v1/meal-plans",
+        params={"from_date": "2026-01-01", "to_date": "2026-01-31"},
+        headers=headers,
+    )
+    assert res_get_31.status_code == 200
+
+    res_week_31 = await api_client.put(
+        "/api/v1/meal-plans/week",
+        json={"from_date": "2026-01-01", "to_date": "2026-01-31", "days": []},
+        headers=headers,
+    )
+    assert res_week_31.status_code == 200
+
+    # 32 ngày inclusive (2026-01-01..2026-02-01) -> 422
+    res_get_32 = await api_client.get(
+        "/api/v1/meal-plans",
+        params={"from_date": "2026-01-01", "to_date": "2026-02-01"},
+        headers=headers,
+    )
+    assert res_get_32.status_code == 422
+
+    res_week_32 = await api_client.put(
+        "/api/v1/meal-plans/week",
+        json={"from_date": "2026-01-01", "to_date": "2026-02-01", "days": []},
+        headers=headers,
+    )
+    assert res_week_32.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_api_meal_plans_empty_day_servings_behavior(
+    api_client, temp_users, temp_recipes
+):
+    """Chỉ gửi servings cho ngày trống phải trả 422; khi xóa hết món trong ngày trả servings=1."""
+    _, headers = await temp_users()
+    r1, _, _ = temp_recipes
+    day_str = "2026-12-27"
+
+    # Ngày trống + chỉ gửi servings -> 422
+    res_empty_servings = await api_client.put(
+        f"/api/v1/meal-plans/days/{day_str}",
+        json={"servings": 6},
+        headers=headers,
+    )
+    assert res_empty_servings.status_code == 422
+
+    # Thêm 1 món với servings=6 -> 200
+    res_add = await api_client.put(
+        f"/api/v1/meal-plans/days/{day_str}",
+        json={
+            "servings": 6,
+            "lunch": [{"recipe_id": r1.recipe_id, "dish_role": "main"}],
+        },
+        headers=headers,
+    )
+    assert res_add.status_code == 200
+    assert res_add.json()["data"]["servings"] == 6
+
+    # Xóa sạch món trong ngày -> 200 và servings quay về 1
+    res_clear = await api_client.put(
+        f"/api/v1/meal-plans/days/{day_str}",
+        json={"servings": 6, "lunch": []},
+        headers=headers,
+    )
+    assert res_clear.status_code == 200
+    cleared = res_clear.json()["data"]
+    assert cleared["breakfast"] == []
+    assert cleared["lunch"] == []
+    assert cleared["dinner"] == []
+    assert cleared["servings"] == 1
