@@ -88,6 +88,9 @@ class User(Base):
     meal_histories = relationship(
         "MealHistory", back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
+    meal_plan_items = relationship(
+        "MealPlanItem", back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
     favorites = relationship(
         "FavoriteRecipe", back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -226,6 +229,9 @@ class Recipe(Base):
     )
     in_meal_histories = relationship(
         "MealHistoryRecipe", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True
+    )
+    in_meal_plans = relationship(
+        "MealPlanItem", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True
     )
     favorited_by = relationship(
         "FavoriteRecipe", back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True
@@ -451,4 +457,38 @@ class FavoriteRecipe(Base):
 
     __table_args__ = (
         Index("idx_favorite_recipe_user", "user_id", created_at.desc()),
+    )
+
+
+class MealPlanItem(Base):
+    __tablename__ = "meal_plan_item"
+
+    plan_item_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
+    plan_date = Column(Date, nullable=False)
+    meal_type = Column(String(20), nullable=False)
+    recipe_id = Column(Integer, ForeignKey("recipe.recipe_id", ondelete="CASCADE"), nullable=False)
+    dish_role = Column(String(20), default="main", server_default=text("'main'"), nullable=False)
+    servings = Column(Integer, default=1, server_default=text("1"), nullable=False)
+    sort_order = Column(Integer, default=0, server_default=text("0"), nullable=False)
+    created_at = Column(DateTime, default=_utcnow_naive, server_default=func.now(), nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=_utcnow_naive,
+        onupdate=_utcnow_naive,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user = relationship("User", back_populates="meal_plan_items")
+    recipe = relationship("Recipe", back_populates="in_meal_plans")
+
+    __table_args__ = (
+        CheckConstraint("meal_type IN ('breakfast', 'lunch', 'dinner')", name="chk_meal_plan_meal_type"),
+        CheckConstraint("dish_role IN ('breakfast', 'main', 'soup', 'side')", name="chk_meal_plan_dish_role"),
+        CheckConstraint("servings BETWEEN 1 AND 20", name="chk_meal_plan_servings"),
+        CheckConstraint("sort_order >= 0", name="chk_meal_plan_sort_order"),
+        UniqueConstraint("user_id", "plan_date", "meal_type", "recipe_id", name="uq_meal_plan_user_date_meal_recipe"),
+        Index("idx_meal_plan_user_date_meal", "user_id", "plan_date", "meal_type", "sort_order"),
+        Index("idx_meal_plan_recipe_id", "recipe_id"),
     )

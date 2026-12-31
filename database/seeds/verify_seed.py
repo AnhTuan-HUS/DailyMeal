@@ -1,7 +1,7 @@
 """
 Verification script for DailyMeal database seeding
 Connects to PostgreSQL and checks:
-1. Table existence (21 tables)
+1. Table existence (22 tables)
 2. Row counts across all tables
 3. Relational integrity (Orphan records check)
 4. Data quality & business logic constraints (prices, unit conversions, recipes)
@@ -52,7 +52,7 @@ def load_env_config():
         "dbname": _get("POSTGRES_DB", "dailymeal_db"),
     }
 
-EXPECTED_TABLE_COUNT = 21
+EXPECTED_TABLE_COUNT = 22
 
 EXPECTED_MIN_COUNTS = {
     "role": 3,
@@ -95,7 +95,7 @@ def run_verification():
         print("          Hãy đảm bảo Docker container CSDL 'dailymeal-db' đang chạy.")
         return
 
-    # 1. Kiểm tra số lượng bảng (21 bảng)
+    # 1. Kiểm tra số lượng bảng (22 bảng)
     cur.execute("""
         SELECT table_name 
         FROM information_schema.tables 
