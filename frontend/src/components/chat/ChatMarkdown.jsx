@@ -73,14 +73,19 @@ export default function ChatMarkdown({ text }) {
       continue
     }
 
-    // Danh sách đánh số (1. , 2. )
+    // Danh sách đánh số (1. , 2. , 3. ) — giữ nguyên số thứ tự gốc từ nội dung trả lời để không bị reset về 1. sau danh sách con
     if (/^\d+[.)]\s+/.test(trimmed)) {
       const items = []
       while (idx < lines.length && /^\d+[.)]\s+/.test(lines[idx].trim())) {
-        items.push(lines[idx].trim().replace(/^\d+[.)]\s+/, ''))
+        const numMatch = lines[idx].trim().match(/^(\d+)[.)]\s+(.+)$/)
+        if (numMatch) {
+          items.push({ num: Number(numMatch[1]), text: numMatch[2] })
+        }
         idx += 1
       }
-      blocks.push({ type: 'ol', items })
+      if (items.length > 0) {
+        blocks.push({ type: 'ol', start: items[0].num, items })
+      }
       continue
     }
 
@@ -121,9 +126,11 @@ export default function ChatMarkdown({ text }) {
         }
         if (block.type === 'ol') {
           return (
-            <ol key={key} className="dmc-md-list is-ordered">
+            <ol key={key} start={block.start} className="dmc-md-list is-ordered">
               {block.items.map((item, iIdx) => (
-                <li key={`${key}-oli-${iIdx}`}>{renderInlineMarkdown(item, `${key}-oli-${iIdx}`)}</li>
+                <li key={`${key}-oli-${iIdx}`} value={item.num}>
+                  {renderInlineMarkdown(item.text, `${key}-oli-${iIdx}`)}
+                </li>
               ))}
             </ol>
           )

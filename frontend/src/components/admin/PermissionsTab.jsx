@@ -253,11 +253,11 @@ export default function PermissionsTab() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th style={{ width: 70 }}>ID</th>
+              <th style={{ width: 72 }}>ID</th>
               <th>Mã quyền hạn</th>
               <th>Mô tả</th>
-              <th style={{ width: 150 }}>Trạng thái</th>
-              <th style={{ width: 250 }}>Thao tác</th>
+              <th style={{ width: 155 }}>Trạng thái</th>
+              <th style={{ width: 250, textAlign: 'right' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -283,7 +283,7 @@ export default function PermissionsTab() {
                       </span>
                     </td>
                     <td>
-                      <div className="rbac-actions">
+                      <div className="rbac-actions" style={{ justifyContent: 'flex-end' }}>
                         <button
                           type="button"
                           className="mini-btn"
@@ -339,9 +339,11 @@ export default function PermissionsTab() {
               <h4 style={{ margin: 0 }}>
                 Chi tiết quyền hạn: <code>{detailPerm.permission_name}</code> (#{detailPerm.permission_id})
               </h4>
-              <p className="pf-muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
-                {detailLoading ? 'Đang đồng bộ từ máy chủ...' : 'Thông tin lấy trực tiếp từ cơ sở dữ liệu.'}
-              </p>
+              {detailLoading && (
+                <p className="pf-muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
+                  Đang tải thông tin chi tiết...
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -359,7 +361,7 @@ export default function PermissionsTab() {
               <strong>#{detailPerm.permission_id}</strong>
             </div>
             <div>
-              <span className="pf-muted">Mã quyền (snake_case)</span>
+              <span className="pf-muted">Mã quyền</span>
               <strong><code>{detailPerm.permission_name}</code></strong>
             </div>
             <div>
@@ -374,46 +376,53 @@ export default function PermissionsTab() {
         </div>
       )}
 
-      {/* Biểu mẫu Tạo mới / Cập nhật quyền hạn */}
-      <form className="panel admin-add rbac-form-card" onSubmit={handleSubmit} noValidate>
-        <div className="rbac-form-head">
-          <h4 style={{ margin: 0 }}>
-            {editingPerm
-              ? `Cập nhật quyền hạn #${editingPerm.permission_id}`
-              : 'Thêm quyền hạn mới'}
-          </h4>
+      {/* Biểu mẫu Tạo mới / Cập nhật quyền hạn cân đối toàn chiều rộng 2 cột */}
+      <form className="panel admin-form-card" onSubmit={handleSubmit} noValidate>
+        <div className="admin-form-head">
+          <div>
+            <span className="admin-form-kicker">
+              {editingPerm ? `CHỈNH SỬA #${editingPerm.permission_id}` : 'QUYỀN HẠN MỚI'}
+            </span>
+            <h4 className="admin-form-title">
+              {editingPerm
+                ? `Cập nhật quyền hạn #${editingPerm.permission_id}`
+                : 'Thêm quyền hạn mới'}
+            </h4>
+          </div>
           {editingPerm && (
-            <button type="button" className="btn-plan-outline" onClick={cancelEdit}>
-              Hủy sửa
+            <button type="button" className="btn-plan-outline rbac-icon-btn" onClick={cancelEdit}>
+              <X size={14} aria-hidden="true" /> Hủy sửa
             </button>
           )}
         </div>
 
-        <label className="rbac-field">
-          <span>Mã quyền hạn</span>
-          <input
-            id="perm-name"
-            placeholder="VD: view_reports, manage_menus (chữ thường, số và dấu _)"
-            value={form.permission_name}
-            onChange={e => {
-              setForm(f => ({ ...f, permission_name: e.target.value.toLowerCase() }))
-              if (formError) setFormError('')
-            }}
-          />
-        </label>
+        <div className="admin-grid-2">
+          <div className="admin-field">
+            <label htmlFor="perm-name">Mã quyền hạn *</label>
+            <input
+              id="perm-name"
+              placeholder="VD: view_reports, manage_menus"
+              value={form.permission_name}
+              onChange={e => {
+                setForm(f => ({ ...f, permission_name: e.target.value.toLowerCase() }))
+                if (formError) setFormError('')
+              }}
+            />
+          </div>
 
-        <label className="rbac-field">
-          <span>Mô tả quyền hạn</span>
-          <input
-            id="perm-desc"
-            placeholder="Mô tả chức năng được phép thực hiện"
-            value={form.description}
-            onChange={e => {
-              setForm(f => ({ ...f, description: e.target.value }))
-              if (formError) setFormError('')
-            }}
-          />
-        </label>
+          <div className="admin-field">
+            <label htmlFor="perm-desc">Mô tả quyền hạn</label>
+            <input
+              id="perm-desc"
+              placeholder="Mô tả chức năng được phép thực hiện"
+              value={form.description}
+              onChange={e => {
+                setForm(f => ({ ...f, description: e.target.value }))
+                if (formError) setFormError('')
+              }}
+            />
+          </div>
+        </div>
 
         {formError && (
           <div className="auth-error" role="alert">
@@ -421,19 +430,21 @@ export default function PermissionsTab() {
           </div>
         )}
 
-        <div className="rbac-form-actions">
+        <div className="admin-form-footer">
           <button
             id="perm-add"
             type="submit"
-            className="auth-submit pf-btn rbac-icon-btn"
+            className="admin-btn-primary"
             disabled={submitting}
           >
-            {editingPerm ? <Pencil size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-            {submitting
-              ? 'Đang lưu...'
-              : editingPerm
-                ? 'Lưu thay đổi'
-                : 'Thêm quyền hạn'}
+            {editingPerm ? <Pencil size={15} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            <span>
+              {submitting
+                ? 'Đang lưu...'
+                : editingPerm
+                  ? 'Lưu thay đổi'
+                  : 'Thêm quyền hạn'}
+            </span>
           </button>
         </div>
       </form>

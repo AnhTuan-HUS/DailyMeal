@@ -40,7 +40,7 @@ export default function DishTypesTab({ onShowRecipe }) {
   const [dishTypes, setDishTypes] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [settledKey, setSettledKey] = useState('')
   const [error, setError] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
 
@@ -68,8 +68,10 @@ export default function DishTypesTab({ onShowRecipe }) {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
+  const requestKey = `${debouncedQuery}::${reloadTick}`
+  const loading = settledKey !== requestKey
+
   const triggerReload = useCallback(() => {
-    setLoading(true)
     setError('')
     setReloadTick(t => t + 1)
   }, [])
@@ -77,7 +79,6 @@ export default function DishTypesTab({ onShowRecipe }) {
   // Tải danh sách loại món ăn từ `GET /api/v1/dish-types?q=...`
   useEffect(() => {
     let active = true
-    setLoading(true)
     dishTypesApi
       .list({ q: debouncedQuery })
       .then(items => {
@@ -90,12 +91,12 @@ export default function DishTypesTab({ onShowRecipe }) {
         setError(ex.message || 'Không thể tải danh mục loại món ăn.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setSettledKey(requestKey)
       })
     return () => {
       active = false
     }
-  }, [debouncedQuery, reloadTick])
+  }, [debouncedQuery, requestKey])
 
   // Danh sách gợi ý nhanh loại bỏ các tên đã tồn tại trong CSDL
   const availableSuggestions = useMemo(() => {
@@ -221,7 +222,7 @@ export default function DishTypesTab({ onShowRecipe }) {
             <Search size={15} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Tìm loại món ăn theo tên (VD: main, soup, Món chay)..."
+              placeholder="Tìm kiếm loại món ăn..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               aria-label="Tìm kiếm loại món ăn"
@@ -271,9 +272,9 @@ export default function DishTypesTab({ onShowRecipe }) {
               <thead>
                 <tr>
                   <th style={{ width: 76 }}>ID</th>
-                  <th>Tên loại món (`dish_type_name`)</th>
+                  <th>Mã loại món</th>
                   <th>Nhãn hiển thị</th>
-                  <th style={{ width: 250 }}>Thao tác</th>
+                  <th style={{ width: 245, textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -312,7 +313,7 @@ export default function DishTypesTab({ onShowRecipe }) {
                         </td>
                         <td>
                           {isConfirming ? (
-                            <div className="dt-inline-confirm">
+                            <div className="dt-inline-confirm" style={{ justifyContent: 'flex-end' }}>
                               <span>Xóa #{item.dish_type_id}?</span>
                               <button
                                 type="button"
@@ -333,7 +334,7 @@ export default function DishTypesTab({ onShowRecipe }) {
                               </button>
                             </div>
                           ) : (
-                            <div className="rbac-actions">
+                            <div className="rbac-actions" style={{ justifyContent: 'flex-end' }}>
                               <button
                                 type="button"
                                 className="mini-btn"
@@ -382,7 +383,7 @@ export default function DishTypesTab({ onShowRecipe }) {
                     <code>#{detailItem.dish_type_id}</code>
                   </h4>
                   <p className="pf-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
-                    Mã lưu CSDL: <code>{detailItem.dish_type_name}</code> · Hiện có{' '}
+                    Mã loại: <code>{detailItem.dish_type_name}</code> · Hiện có{' '}
                     <strong>{detailLoading ? '...' : detailRecipes.total}</strong> công thức đang gắn loại này
                   </p>
                 </div>
@@ -407,7 +408,7 @@ export default function DishTypesTab({ onShowRecipe }) {
 
               {detailLoading ? (
                 <p className="pf-muted" style={{ marginTop: 12, fontSize: 13 }}>
-                  Đang tải dữ liệu chi tiết từ máy chủ...
+                  Đang tải thông tin chi tiết...
                 </p>
               ) : (
                 <div className="dt-detail-recipes">
@@ -483,9 +484,6 @@ export default function DishTypesTab({ onShowRecipe }) {
               placeholder="VD: Món chay, Món xào, Tráng miệng..."
               autoComplete="off"
             />
-            <small className="pf-muted">
-              Tên không phân biệt hoa/thường khi kiểm tra trùng lặp. Hỗ trợ 1–100 ký tự.
-            </small>
           </div>
 
           {/* Gợi ý nhanh khi tạo loại món mới */}
@@ -519,28 +517,22 @@ export default function DishTypesTab({ onShowRecipe }) {
           <div className="dt-form-actions">
             <button
               type="submit"
-              className="primary dt-submit-btn"
+              className="admin-btn-primary dt-submit-btn"
               disabled={submitting}
             >
               {editingItem ? (
                 <>
-                  <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <Check size={16} strokeWidth={2.2} aria-hidden="true" />
                   <span>{submitting ? 'Đang lưu...' : 'Lưu cập nhật'}</span>
                 </>
               ) : (
                 <>
-                  <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
                   <span>{submitting ? 'Đang tạo...' : 'Thêm loại món ăn'}</span>
                 </>
               )}
             </button>
           </div>
-
-          <p className="dt-permission-note">
-            Thao tác thêm, sửa, xóa yêu cầu vai trò <strong>ADMIN</strong> hoặc{' '}
-            <strong>CONTENT_EDITOR</strong>. Loại món đang có công thức sử dụng sẽ được hệ thống
-            bảo vệ không cho xóa để tránh lỗi dữ liệu.
-          </p>
         </form>
       </div>
     </div>

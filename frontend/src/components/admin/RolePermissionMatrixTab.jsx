@@ -8,7 +8,7 @@
  *   - Gỡ từng quyền riêng lẻ (`DELETE /api/v1/roles/{role_id}/permissions/{permission_id}`)
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Lock, RefreshCw, RotateCcw, Save, Search } from 'lucide-react'
+import { Check, Grid3x3, Lock, RefreshCw, RotateCcw, Save, Search } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { ROLE_LABELS } from '@/services/authApi'
@@ -213,7 +213,7 @@ export default function RolePermissionMatrixTab() {
             <Search size={15} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Lọc nhanh quyền hạn trong ma trận..."
+              placeholder="Tìm quyền hạn trong ma trận..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               aria-label="Lọc quyền hạn trong ma trận"
@@ -227,6 +227,10 @@ export default function RolePermissionMatrixTab() {
         </div>
 
         <div className="rbac-toolbar-right">
+          <span className="rbac-stat-chip">
+            <Grid3x3 size={13} aria-hidden="true" />
+            {roles.length} vai trò · {permissions.length} quyền
+          </span>
           {dirtyRoleIds.length > 0 && (
             <>
               <button
