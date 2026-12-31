@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.rag import RagChunk
 from app.schemas.eating_profile import EatingProfileOut
-from app.services import eating_profile_service
+from app.schemas.meal_plan import MealPlanDayOut
+from app.services import eating_profile_service, meal_plan_service
 
 BASE_SYSTEM_PROMPT = """Bạn là trợ lý ẩm thực gia đình Việt của ứng dụng DailyMeal.
 
@@ -40,6 +41,38 @@ def _serialize_profiles(profiles: List[EatingProfileOut]) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+_MEAL_LABELS = (
+    ("breakfast", "Bữa sáng"),
+    ("lunch", "Bữa trưa"),
+    ("dinner", "Bữa tối"),
+)
+
+
+def _format_today_meal_plan(day_plan: MealPlanDayOut) -> str:
+    lines: List[str] = []
+    for field_name, label in _MEAL_LABELS:
+        items = getattr(day_plan, field_name)
+        if not items:
+            continue
+        dishes = ", ".join(
+            f"{item.recipe_name} ({round(item.calories)} kcal/người)"
+            for item in items
+        )
+        lines.append(f"- {label}: {dishes}")
+    if not lines:
+        return ""
+    header = (
+        f"\nThực đơn hôm nay ({day_plan.plan_date.isoformat()}, "
+        f"khẩu phần {day_plan.servings} người ăn) mà người dùng đã lên trong DailyMeal:\n"
+    )
+    footer = (
+        '\nKhi người dùng hỏi "hôm nay ăn gì", "thực đơn hôm nay của tôi là gì", '
+        "hoặc nhờ tính định lượng / đánh giá / đổi món trong thực đơn hôm nay, "
+        "hãy trả lời chính xác dựa trên danh sách và số người ăn trên.\n"
+    )
+    return header + "\n".join(lines) + footer
+
+
 class ChatContextBuilder:
     """
     Xây dựng System Prompt và ngữ cảnh cá nhân hóa cho chatbot.
@@ -54,21 +87,32 @@ class ChatContextBuilder:
         if db is None:
             return BASE_SYSTEM_PROMPT
 
+        parts: List[str] = [BASE_SYSTEM_PROMPT]
+
         profiles = await eating_profile_service.list_eating_profiles(db, user_id)
         if profile_ids:
             selected_ids = set(profile_ids)
             profiles = [p for p in profiles if p.profile_id in selected_ids]
 
-        if not profiles:
-            return BASE_SYSTEM_PROMPT
+        if profiles:
+            profiles_json = _serialize_profiles(profiles)
+            parts.append(
+                "\nHồ sơ ăn uống của gia đình người dùng (JSON, hãy ưu tiên tuân thủ khi gợi ý món ăn, "
+                "đặc biệt tuyệt đối tránh nguyên liệu dị ứng `ALLERGY` và điều chỉnh phù hợp theo độ tuổi/mức cay):\n"
+                f"{profiles_json}\n"
+            )
 
-        profiles_json = _serialize_profiles(profiles)
-        personalization_block = (
-            "\nHồ sơ ăn uống của gia đình người dùng (JSON, hãy ưu tiên tuân thủ khi gợi ý món ăn, "
-            "đặc biệt tuyệt đối tránh nguyên liệu dị ứng `ALLERGY` và điều chỉnh phù hợp theo độ tuổi/mức cay):\n"
-            f"{profiles_json}\n"
+        today_plan = await meal_plan_service.get_day_meal_plan(
+            db=db,
+            user_id=user_id,
+            plan_date=meal_plan_service.today_vn(),
         )
-        return BASE_SYSTEM_PROMPT + personalization_block
+        if today_plan is not None:
+            meal_plan_block = _format_today_meal_plan(today_plan)
+            if meal_plan_block:
+                parts.append(meal_plan_block)
+
+        return "".join(parts)
 
 
     def build_user_message_with_rag(
