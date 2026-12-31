@@ -10,7 +10,6 @@ import {
   Clock,
   Flame,
   Heart,
-  Plus,
 } from 'lucide-react'
 import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
 import homeShoppingFridgePhoto from '@/assets/home-shopping-fridge.jpg'
@@ -24,8 +23,8 @@ import { sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
 import BrandLogo from '@/components/common/BrandLogo'
-import MealSlotLogo from '@/components/common/MealSlotLogo'
 import EmptyMealStateCard from '@/components/plan/EmptyMealStateCard'
+import TodayMealShowcase from '@/components/home/TodayMealShowcase'
 import RecipeQuickViewModal from '@/components/recipe/RecipeQuickViewModal'
 
 const FULL_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
@@ -273,8 +272,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
       ? upcomingKey
       : HOME_MEAL_TABS.find(t => (todayMeals.byMeal[t.key] || []).length > 0)?.key || upcomingKey
   const activeMealKey = selectedMealTab || defaultMealKey
-  const activeMealItems = todayMeals.byMeal[activeMealKey] || []
-  const activeMealMeta = HOME_MEAL_TABS.find(t => t.key === activeMealKey) || HOME_MEAL_TABS[0]
 
   // KHU VỰC 03: Hiển thị đúng bộ món ảnh đẹp đã tuyển chọn theo từng loại món (dự phòng từ catalog khi đang nạp)
   const exploreDishes = useMemo(() => {
@@ -343,13 +340,6 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
     setQuickViewDish(dish)
   }
 
-  function openRecipeKey(e, dish) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      openQuickView(dish)
-    }
-  }
-
   return (
     <section id="page-home" ref={pageRef} className="ed-home">
       {/* ── KHU VỰC 2: HERO BANNER BAN ĐẦU (Ken Burns + Parallax + Stagger + Spotlight) ── */}
@@ -406,103 +396,17 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
             onManualPlan={handleManualPlanFromHome}
           />
         ) : (
-          <div className="hm-today-showcase">
-            {/* Thanh 3 tab chọn bữa: Bữa sáng · Bữa trưa · Bữa tối */}
-            <div className="hm-meal-tabs" role="tablist" aria-label="Chọn bữa ăn hôm nay">
-              {HOME_MEAL_TABS.map(tab => {
-                const count = (todayMeals.byMeal[tab.key] || []).length
-                const isActive = activeMealKey === tab.key
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`hm-meal-tab hm-meal-tab--${tab.tone}${isActive ? ' is-active' : ''}`}
-                    onClick={() => setSelectedMealTab(tab.key)}
-                  >
-                    <span className="hm-meal-tab-ico" aria-hidden="true">
-                      <MealSlotLogo meal={tab.key} size={40} />
-                    </span>
-                    <span className="hm-meal-tab-copy">
-                      <strong>{tab.label}</strong>
-                      <small>{count > 0 ? `${count} món` : 'Chưa có món'}</small>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Khung hiển thị món ăn của tab bữa đang chọn */}
-            <div className="hm-meal-panel" role="tabpanel" aria-label={`Danh sách món ${activeMealMeta.label}`}>
-              {activeMealItems.length === 0 ? (
-                <div className="hm-meal-empty">
-                  <p>Hôm nay bạn chưa chọn món nào cho <strong>{activeMealMeta.label}</strong>.</p>
-                  <button
-                    type="button"
-                    className="dm-empty-btn-secondary"
-                    onClick={() => handleFocusMealInPlan(activeMealKey)}
-                  >
-                    <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Thêm món vào {activeMealMeta.label}</span>
-                  </button>
-                </div>
-              ) : (
-                /* Thống nhất lưới 3 cột cố định từ trái sang phải cho mọi số lượng món (1, 2, 3+ món cùng kích thước thẻ) */
-                <div className="hm-dish-gallery hm-dish-gallery--cols-3">
-                  {activeMealItems.map((entry, idx) => {
-                    const dish = entry.dish
-                    const cleanName = stripDishEmoji(dish.name)
-                    const isSaved = saved.has(dish.id)
-                    return (
-                      <article
-                        key={`${activeMealKey}-${dish.id}-${idx}`}
-                        className="hm-dish-card"
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Xem công thức ${cleanName}`}
-                        onClick={() => openQuickView(dish)}
-                        onKeyDown={e => openRecipeKey(e, dish)}
-                      >
-                        <div className="hm-dish-media">
-                          <img
-                            src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                            alt={cleanName}
-                            loading="lazy"
-                            onError={e => {
-                              e.currentTarget.onerror = null
-                              e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className={`hm-heart-btn${isSaved ? ' is-saved' : ''}`}
-                            onClick={e => handleSaveDish(e, dish)}
-                            aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
-                          >
-                            <Heart size={20} strokeWidth={2} fill="currentColor" />
-                          </button>
-                        </div>
-                        <div className="hm-dish-body">
-                          <div className="hm-dish-metrics">
-                            <span>
-                              <Clock size={13} strokeWidth={2} aria-hidden="true" />
-                              {dish.time} phút
-                            </span>
-                            <span>
-                              <Flame size={13} strokeWidth={2} aria-hidden="true" />
-                              {dish.cal}
-                            </span>
-                          </div>
-                          <h5>{cleanName}</h5>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+          <TodayMealShowcase
+            mealTabs={HOME_MEAL_TABS}
+            todayMeals={todayMeals}
+            activeMealKey={activeMealKey}
+            onSelectMealTab={setSelectedMealTab}
+            saved={saved}
+            registerDishInCache={registerDishInCache}
+            onSaveDish={handleSaveDish}
+            onOpenQuickView={openQuickView}
+            onFocusMealInPlan={handleFocusMealInPlan}
+          />
         )}
       </section>
 
@@ -636,12 +540,8 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
               return (
                 <article
                   key={dish.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Xem công thức ${cleanName}`}
                   className="hm-explore-card"
                   onClick={() => openQuickView(dish)}
-                  onKeyDown={e => openRecipeKey(e, dish)}
                 >
                   <div className="hm-explore-media">
                     <img
@@ -659,15 +559,35 @@ export default function HomePage({ onNavigate, onShowRecipe }) {
                       onClick={e => handleSaveDish(e, dish)}
                       aria-label={isSaved ? 'Bỏ lưu món' : 'Lưu món'}
                     >
-                      <Heart size={22} strokeWidth={2} fill="currentColor" />
+                      <Heart size={20} strokeWidth={2} fill="currentColor" />
                     </button>
                   </div>
+                  {/* Thân thẻ trắng đồng bộ hoàn toàn kích thước & bố cục với thẻ món Bữa cơm hôm nay */}
                   <div className="hm-explore-body">
-                    <span className="hm-explore-time">
-                      <Clock size={12.5} strokeWidth={2} aria-hidden="true" />
-                      <span>{dish.time} phút</span>
-                    </span>
-                    <h4>{cleanName}</h4>
+                    <div className="hm-dish-metrics hm-dish-metrics--v2">
+                      <span>
+                        <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                        {dish.time} phút
+                      </span>
+                      {dish.cal && (
+                        <span>
+                          <Flame size={13} strokeWidth={2} aria-hidden="true" />
+                          {dish.cal}
+                        </span>
+                      )}
+                    </div>
+                    <h4>
+                      <button
+                        type="button"
+                        className="hm-card-title-btn"
+                        onClick={e => {
+                          e.stopPropagation()
+                          openQuickView(dish)
+                        }}
+                      >
+                        {cleanName}
+                      </button>
+                    </h4>
                   </div>
                 </article>
               )
