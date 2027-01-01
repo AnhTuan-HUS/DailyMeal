@@ -13,6 +13,8 @@
  *   - `shoppingListsApi.js`: Danh sách đi chợ & cộng dồn tủ lạnh (`/api/v1/shopping-lists/*`)
  *   - `recommendationsApi.js`: Gợi ý món ăn lẻ & mâm cơm 3 món cân bằng (`/api/v1/recommendations/*`)
  *   - `reportsApi.js`: Thống kê dinh dưỡng & chi phí từ lịch sử bữa ăn (`/api/v1/reports/nutrition`)
+ *   - `mealHistoryApi.js`: Lịch sử bữa ăn đã nấu (`/api/v1/meal-history`)
+ *   - `mealPlansApi.js`: Kế hoạch thực đơn ngày & tuần kèm số người ăn (`/api/v1/meal-plans`)
  *   - `chatApi.js`: Trợ lý Chatbot AI (SSE stream & lịch sử phiên Redis `/api/v1/chat/*`)
  */
 
@@ -61,8 +63,6 @@ export {
   normalizeEatingProfile,
   buildEatingProfileCreatePayload,
   buildEatingProfileUpdatePayload,
-  loadMockEatingProfiles,
-  saveMockEatingProfiles,
 } from './eatingProfilesApi'
 
 export {
@@ -96,5 +96,13 @@ export {
 } from './recommendationsApi'
 
 export { reportsApi } from './reportsApi'
+
+export { mealHistoryApi, normalizeMealHistoryRecord } from './mealHistoryApi'
+
+export {
+  mealPlansApi,
+  buildMealPlanSlotPayload,
+  mapPlanSlotItemToLiteDish,
+} from './mealPlansApi'
 
 export { chatApi, isValidChatSessionId } from './chatApi'

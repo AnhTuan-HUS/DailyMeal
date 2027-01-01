@@ -329,7 +329,7 @@ export default function ForgotPasswordModal({
                   setEmail(e.target.value)
                   if (error) setError('')
                 }}
-                placeholder="Nhập email của bạn (ví dụ: thuha.nguyen@gmail.com)"
+                placeholder="Nhập email của bạn"
                 autoComplete="email"
                 autoFocus
                 required

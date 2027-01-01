@@ -1,0 +1,71 @@
+/**
+ * @file styles/modules/tokens.css
+ * @description Bien mau toan cuc (Design Tokens), font chu va reset co ban.
+ */
+/* ============================================================
+   DailyMeal — Global Design Tokens & Base Styles
+   Palette: Sunlit Warm Ivory & Fresh Botanical Leaf
+   ============================================================ */
+
+:root {
+  /* Palette */
+  --wine:   #2e7d52;
+  --wine2:  #236341;
+  --wine3:  #479b6b;
+  --rust:   #d97236;
+  --cream:  #f2f4ec;
+  --paper:  #ffffff;
+  --paper-warm: #fafaf7;
+  --sand:   #e9efe3;
+  --ink:    #1c2620;
+  --ink-soft: #4e5b52;
+  --muted:  #56635b;
+  --line:   #dde4d8;
+  --line-soft: rgba(28, 38, 32, 0.1);
+  --green:  #3d8f61;
+
+  /* Shadows — chỉ dùng cho lớp nổi (modal, dropdown, toast, chatbot) */
+  --shadow-card: 0 1px 2px rgba(28, 38, 32, 0.04);
+  --shadow-hover: 0 8px 20px rgba(28, 38, 32, 0.08);
+
+  /* Type Scale — Đồng bộ 100% font Be Vietnam Pro toàn ứng dụng */
+  --font-sans:  'Be Vietnam Pro', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: var(--font-sans);
+  --type-hero: clamp(34px, 3.5vw, 50px);
+  --type-h1: clamp(28px, 2.8vw, 38px);
+  --type-h2: clamp(22px, 2.1vw, 28px);
+
+  /* Spacing rhythm */
+  --section-gap: 28px;
+}
+
+/* ---- Reset ---- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #c5d5c6 transparent;
+}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #cad8ca;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover { background: #a8bfa9; }
+body {
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; cursor: pointer; }
+input, textarea { cursor: text; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+ul, ol { padding-left: 1.2em; }
+li { padding: 3px 0; }
+

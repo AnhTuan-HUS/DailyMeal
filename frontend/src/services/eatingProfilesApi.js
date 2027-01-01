@@ -61,7 +61,6 @@ export const ACTIVITY_LEVEL_OPTIONS = [
 
 const UI_META_STORAGE_KEY = 'dm_eating_profile_ui_meta_v1'
 const NUTRITION_OVERLAY_STORAGE_KEY = 'dm_eating_profile_nutrition_overlay_v1'
-const MOCK_PROFILES_STORAGE_KEY = 'dm_eating_profiles_mock_v1'
 
 /**
  * Lấy năm dương lịch hiện tại làm ngưỡng trên hợp lệ cho `birth_year`.
@@ -490,20 +489,6 @@ export function buildEatingProfileUpdatePayload(data) {
   }
 
   return payload
-}
-
-/** Tải danh sách hồ sơ ăn uống mock cục bộ (dùng khi chưa đăng nhập hoặc API chưa sẵn sàng). */
-export function loadMockEatingProfiles(seedMembers = []) {
-  const saved = readJsonStorage(MOCK_PROFILES_STORAGE_KEY, null)
-  if (Array.isArray(saved) && saved.length > 0) {
-    return saved.map(item => normalizeEatingProfile(item, { useOverlay: false, source: 'mock' }))
-  }
-  return seedMembers.map(item => normalizeEatingProfile(item, { useOverlay: false, source: 'mock' }))
-}
-
-/** Lưu danh sách hồ sơ mock cục bộ vào localStorage. */
-export function saveMockEatingProfiles(profiles) {
-  writeJsonStorage(MOCK_PROFILES_STORAGE_KEY, profiles)
 }
 
 function assertValidProfileId(profileId) {

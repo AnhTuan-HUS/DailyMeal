@@ -50,6 +50,7 @@ export default function TagInput({
   function handleKeyDown(e) {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault()
+      e.stopPropagation()
       add(draft)
     } else if (e.key === 'Backspace' && !draft && value.length) {
       onChange(value.slice(0, -1))

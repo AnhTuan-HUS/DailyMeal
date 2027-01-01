@@ -1,16 +1,37 @@
 /**
  * @file pages/ProfilePage.jsx
  * @description Trang Hồ sơ của tôi (Personal Profile Page).
- * Cho phép cập nhật ảnh đại diện, họ và tên (đồng bộ trực tiếp với Backend API) cùng các trường
- * thông tin cá nhân và thông tin nấu ăn bổ sung (số điện thoại, ngày sinh, giới tính, nghề nghiệp,
- * khu vực, địa chỉ chi tiết, vai trò nấu ăn, thời gian rảnh).
- * Chức năng Đổi mật khẩu đã được tách riêng sang trang Cài đặt tài khoản (`SettingsPage`).
+ * Cho phép cập nhật ảnh đại diện, họ và tên (đồng bộ `PUT /api/v1/users/{id}`),
+ * khối Thông tin tính nhu cầu dinh dưỡng (Năm sinh, Giới tính, Mức độ vận động, Mục tiêu dinh dưỡng,
+ * Dị ứng / kiêng — đồng bộ trực tiếp với hồ sơ ăn uống `eating_profile` của bản thân để tính RDA
+ * và gợi ý thực đơn giống hệt Quản lý gia đình) cùng thông tin nấu ăn bổ sung.
  */
-import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, ChevronDown } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  Activity,
+  Calendar,
+  Camera,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Target,
+  User,
+} from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useFamilyPlan } from '@/context/FamilyPlanContext'
 import { useToast } from '@/context/ToastContext'
 import { authApi } from '@/services/authApi'
+import {
+  ACTIVITY_LEVEL_OPTIONS,
+  DEFAULT_ACTIVITY_LEVEL,
+  MIN_BIRTH_YEAR,
+  SEX_OPTIONS,
+  computeAgeFromBirthYear,
+  getCurrentYear,
+  isSelfProfile,
+  validateNutritionFields,
+} from '@/services/eatingProfilesApi'
+import TagInput from '@/components/family/TagInput'
 import { getInitials } from '@/utils/user'
 
 const COOKING_ROLE_OPTIONS = [
@@ -27,6 +48,16 @@ const COOKING_TIME_OPTIONS = [
   'Trên 60 phút / bữa',
 ]
 
+const GOAL_SUGGESTIONS = [
+  'Duy trì cân nặng, ăn lành mạnh',
+  'Năng lượng cao, đủ đạm, tăng cơ',
+  'Phát triển chiều cao, bổ sung Canxi',
+  'Thanh đạm, ít dầu mỡ, tốt cho tim mạch',
+  'Giảm cân lành mạnh, nhiều rau xanh',
+]
+
+const ALLERGY_SUGGESTIONS = ['Hải sản có vỏ', 'Đậu phộng', 'Sữa', 'Trứng', 'Gluten']
+
 /** Trả về khóa lưu trữ thông tin cá nhân mở rộng theo từng tài khoản trong `localStorage`. */
 function getProfileStorageKey(userId) {
   return `dm_profile_extra_v1_${userId || 'guest'}`
@@ -42,74 +73,121 @@ function formatJoinDate(rawDate) {
   return `${dd}/${mm}/${yyyy}`
 }
 
-/** Đọc dữ liệu hồ sơ mở rộng đã lưu của người dùng từ `localStorage`. */
-function loadSavedExtra(user) {
+/** Trích xuất năm sinh từ chuỗi `YYYY-MM-DD` (nếu có dữ liệu cũ) hoặc số năm sinh. */
+function extractBirthYearStr(rawYear, fallbackBirthDate) {
+  if (Number.isInteger(Number(rawYear)) && Number(rawYear) >= MIN_BIRTH_YEAR) {
+    return String(Number(rawYear))
+  }
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(String(fallbackBirthDate || '').trim())
+  if (m && Number(m[1]) >= MIN_BIRTH_YEAR) return m[1]
+  return ''
+}
+
+/**
+ * Tạo trạng thái biểu mẫu hồ sơ cá nhân kết hợp giữa dữ liệu Backend (`user`, `selfMember` từ `eating_profile`)
+ * và dữ liệu phụ trợ cục bộ (`cookingRole`, `cookingTime`, `localAvatar`).
+ */
+function buildProfileState(user, selfMember) {
   const defaults = {
-    phone: '',
-    birthDate: '',
-    gender: 'FEMALE',
-    occupation: '',
-    city: '',
-    address: '',
+    fullName: user?.fullName || '',
+    birth_year: '',
+    sex: '',
+    activity_level: DEFAULT_ACTIVITY_LEVEL,
+    goal: '',
+    allergies: [],
     cookingRole: COOKING_ROLE_OPTIONS[0],
     cookingTime: COOKING_TIME_OPTIONS[1],
     localAvatar: '',
     joinedDate: formatJoinDate(user?.createdAt || user?.created_at),
   }
+
+  let savedLocal = {}
   try {
     const raw = localStorage.getItem(getProfileStorageKey(user?.id))
-    if (!raw) return defaults
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object') {
-      return { ...defaults, ...parsed }
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') savedLocal = parsed
     }
   } catch {
     // Bỏ qua nếu dữ liệu lưu cũ không hợp lệ
   }
-  return defaults
-}
 
-/** Kiểm tra số điện thoại Việt Nam cơ bản (9–11 chữ số). */
-function isValidPhone(value) {
-  const digits = String(value || '').replace(/\D/g, '')
-  return digits.length >= 9 && digits.length <= 11
+  // Ưu tiên dữ liệu dinh dưỡng thật từ hồ sơ ăn uống `eating_profile` của bản thân (nếu đã có trên DB)
+  const birthYearStr = extractBirthYearStr(
+    selfMember?.birth_year ?? savedLocal.birth_year,
+    savedLocal.birthDate
+  )
+  const resolvedSex = selfMember?.sex || savedLocal.sex || ''
+  const resolvedActivity =
+    selfMember?.activity_level || savedLocal.activity_level || DEFAULT_ACTIVITY_LEVEL
+  const resolvedGoal =
+    typeof selfMember?.goal === 'string' && selfMember.goal.trim()
+      ? selfMember.goal
+      : savedLocal.goal || ''
+  const resolvedAllergies = Array.isArray(selfMember?.allergies) && selfMember.allergies.length > 0
+    ? selfMember.allergies
+    : Array.isArray(savedLocal.allergies)
+      ? savedLocal.allergies
+      : []
+
+  return {
+    ...defaults,
+    birth_year: birthYearStr,
+    sex: resolvedSex,
+    activity_level: resolvedActivity,
+    goal: resolvedGoal,
+    allergies: resolvedAllergies,
+    cookingRole: savedLocal.cookingRole || defaults.cookingRole,
+    cookingTime: savedLocal.cookingTime || defaults.cookingTime,
+    localAvatar: savedLocal.localAvatar || defaults.localAvatar,
+    joinedDate: savedLocal.joinedDate || defaults.joinedDate,
+  }
 }
 
 /**
- * Hiển thị trang Hồ sơ của tôi với biểu mẫu 2 cột hiện đại (đã bỏ huy hiệu Premium,
- * bỏ nhãn Chủ hộ / Người nấu chính và tách chức năng Đổi mật khẩu sang Cài đặt tài khoản).
+ * Hiển thị trang Hồ sơ của tôi tích hợp đầy đủ khối tính nhu cầu dinh dưỡng cá nhân
+ * (Năm sinh, Giới tính, Mức độ vận động, Mục tiêu dinh dưỡng, Dị ứng / kiêng) đồng bộ 2 chiều
+ * với hồ sơ ăn uống "Bản thân" trong Quản lý gia đình.
  *
  * @returns {JSX.Element}
  */
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth()
+  const { members, addMember, updateMember } = useFamilyPlan()
   const toast = useToast()
   const fileInputRef = useRef(null)
+  const currentYear = getCurrentYear()
 
-  const [savedSnapshot, setSavedSnapshot] = useState(() => ({
-    fullName: user?.fullName || '',
-    ...loadSavedExtra(user),
-  }))
-  const [form, setForm] = useState(() => ({
-    fullName: user?.fullName || '',
-    ...loadSavedExtra(user),
-  }))
+  // Tìm hồ sơ ăn uống của chính bản thân trong danh sách gia đình để đồng bộ tính toán dinh dưỡng RDA
+  const selfMember = members.find(m => isSelfProfile(m, user?.fullName)) || null
+  const syncSignature = [
+    user?.id ?? 'guest',
+    user?.fullName ?? '',
+    selfMember?.id ?? 'none',
+    selfMember?.birth_year ?? '',
+    selfMember?.sex ?? '',
+    selfMember?.activity_level ?? '',
+    selfMember?.goal ?? '',
+    Array.isArray(selfMember?.allergies) ? selfMember.allergies.join(',') : '',
+  ].join('|')
+
+  const [prevSyncSignature, setPrevSyncSignature] = useState(syncSignature)
+  const [savedSnapshot, setSavedSnapshot] = useState(() => buildProfileState(user, selfMember))
+  const [form, setForm] = useState(() => buildProfileState(user, selfMember))
   const [loadingSave, setLoadingSave] = useState(false)
   const [loadingAvatar, setLoadingAvatar] = useState(false)
-  const [errors, setErrors] = useState({ fullName: '', phone: '' })
+  const [errors, setErrors] = useState({ fullName: '', birth_year: '', sex: '', activity_level: '' })
 
-  // Đồng bộ lại state khi chuyển tài khoản hoặc sau khi refreshUser
-  useEffect(() => {
-    const next = {
-      fullName: user?.fullName || '',
-      ...loadSavedExtra(user),
-    }
+  // Đồng bộ lại biểu mẫu ngay trong lúc render khi chuyển tài khoản hoặc hồ sơ bản thân vừa nạp từ Backend
+  if (syncSignature !== prevSyncSignature) {
+    setPrevSyncSignature(syncSignature)
+    const next = buildProfileState(user, selfMember)
     setSavedSnapshot(next)
     setForm(next)
-  }, [user?.id, user?.fullName])
+  }
 
   const displayAvatar = user?.avatarUrl || form.localAvatar || ''
-  const phoneVerified = isValidPhone(form.phone)
+  const previewAge = computeAgeFromBirthYear(form.birth_year)
 
   function updateField(key, value) {
     setForm(prev => ({ ...prev, [key]: value }))
@@ -122,8 +200,8 @@ export default function ProfilePage() {
     if (!loadingAvatar) fileInputRef.current?.click()
   }
 
-  /** Xử lý tải ảnh đại diện mới (ưu tiên API backend, dự phòng hiển thị cục bộ nếu server chưa hỗ trợ upload file). */
-  async function handleAvatarFileChange(e) {
+  /** Đọc và lưu ảnh đại diện mới cục bộ trên trình duyệt (Backend chưa mở endpoint upload file nhị phân). */
+  function handleAvatarFileChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -140,16 +218,10 @@ export default function ProfilePage() {
     }
 
     setLoadingAvatar(true)
-    try {
-      await authApi.uploadAvatar(file)
-      await refreshUser()
-      toast('Đã cập nhật ảnh đại diện thành công!')
-    } catch {
-      // Dự phòng đọc ảnh cục bộ để người dùng vẫn đổi được ảnh xem trước ngay lập tức
-      const reader = new FileReader()
-      reader.onload = () => {
-        const dataUrl = typeof reader.result === 'string' ? reader.result : ''
-        if (!dataUrl) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (dataUrl) {
         setForm(prev => {
           const updated = { ...prev, localAvatar: dataUrl }
           try {
@@ -160,62 +232,122 @@ export default function ProfilePage() {
           setSavedSnapshot(updated)
           return updated
         })
-        toast('Đã cập nhật ảnh đại diện trên thiết bị!')
+        toast('Đã cập nhật ảnh đại diện trên trình duyệt này.')
       }
-      reader.readAsDataURL(file)
-    } finally {
       setLoadingAvatar(false)
       e.target.value = ''
     }
+    reader.onerror = () => {
+      toast('Không thể đọc tệp hình ảnh đã chọn.')
+      setLoadingAvatar(false)
+      e.target.value = ''
+    }
+    reader.readAsDataURL(file)
   }
 
   /** Khôi phục biểu mẫu về trạng thái đã lưu gần nhất. */
   function handleCancelChanges() {
     setForm(savedSnapshot)
-    setErrors({ fullName: '', phone: '' })
+    setErrors({ fullName: '', birth_year: '', sex: '', activity_level: '' })
     toast('Đã hủy các thay đổi chưa lưu')
   }
 
-  /** Kiểm tra hợp lệ, cập nhật họ tên lên Backend API và lưu toàn bộ thông tin cá nhân. */
+  /**
+   * Kiểm tra hợp lệ, cập nhật họ tên lên Backend (`PUT /api/v1/users/{id}`),
+   * đồng bộ thông tin dinh dưỡng cá nhân sang bảng `eating_profile` (hồ sơ "Bản thân")
+   * để hệ thống tính toán RDA & gợi ý thực đơn giống như trong Quản lý gia đình.
+   */
   async function handleSaveProfile(e) {
     e.preventDefault()
     const cleanedName = form.fullName.trim()
-    const cleanedPhone = form.phone.trim()
+    const nextErr = { fullName: '', birth_year: '', sex: '', activity_level: '' }
 
-    const nextErr = { fullName: '', phone: '' }
     if (!cleanedName || cleanedName.length < 2) {
       nextErr.fullName = 'Họ và tên phải có ít nhất 2 ký tự'
     }
-    if (cleanedPhone && !isValidPhone(cleanedPhone)) {
-      nextErr.phone = 'Số điện thoại cần từ 9 đến 11 chữ số'
+
+    const parsedYear = form.birth_year === '' ? null : Number(form.birth_year)
+    const hasAnyNutritionInput = Boolean(
+      form.birth_year ||
+        form.sex ||
+        form.goal.trim() ||
+        form.allergies.length > 0 ||
+        selfMember
+    )
+
+    if (hasAnyNutritionInput) {
+      const validation = validateNutritionFields({
+        birth_year: parsedYear,
+        sex: form.sex,
+        activity_level: form.activity_level || DEFAULT_ACTIVITY_LEVEL,
+      })
+      nextErr.birth_year = validation.errors.birth_year
+      nextErr.sex = validation.errors.sex
+      nextErr.activity_level = validation.errors.activity_level
     }
 
-    if (nextErr.fullName || nextErr.phone) {
+    if (nextErr.fullName || nextErr.birth_year || nextErr.sex || nextErr.activity_level) {
       setErrors(nextErr)
       return
     }
 
     setLoadingSave(true)
     try {
-      // Cập nhật họ tên lên Backend nếu tài khoản có ID và tên thay đổi
-      if (user?.id && cleanedName !== user.fullName) {
+      // 1. Cập nhật họ tên tài khoản lên Backend nếu có thay đổi
+      const nameChangedOnServer = Boolean(user?.id && cleanedName !== user.fullName)
+      if (nameChangedOnServer) {
         await authApi.updateProfile(user.id, { fullName: cleanedName })
         await refreshUser()
+      }
+
+      // 2. Đồng bộ trực tiếp sang hồ sơ ăn uống "Bản thân" (`eating_profile`) để tính nhu cầu dinh dưỡng thật
+      let syncedNutritionProfile = false
+      if (hasAnyNutritionInput && parsedYear !== null && form.sex) {
+        const computedAge = computeAgeFromBirthYear(parsedYear)
+        const isChild = typeof computedAge === 'number' ? computedAge < 12 : false
+        const isElderly = typeof computedAge === 'number' ? !isChild && computedAge >= 60 : false
+        const nutritionPayload = {
+          name: selfMember?.name || cleanedName || 'Bản thân',
+          role: 'ban-than',
+          relationLabel: 'Bản thân',
+          birth_year: parsedYear,
+          age: computedAge,
+          sex: form.sex,
+          activity_level: form.activity_level || DEFAULT_ACTIVITY_LEVEL,
+          goal: form.goal.trim(),
+          isChild,
+          isElderly,
+          spiceLevel: Number.isFinite(Number(selfMember?.spiceLevel)) ? Number(selfMember.spiceLevel) : 2,
+          likes: Array.isArray(selfMember?.likes) ? selfMember.likes : [],
+          allergies: form.allergies,
+          cannotEat: Array.isArray(selfMember?.cannotEat) ? selfMember.cannotEat : [],
+          dislikes: Array.isArray(selfMember?.dislikes) ? selfMember.dislikes : [],
+        }
+
+        if (selfMember?.id) {
+          updateMember(selfMember.id, nutritionPayload)
+        } else {
+          addMember(nutritionPayload)
+        }
+        syncedNutritionProfile = true
       }
 
       const persisted = {
         ...form,
         fullName: cleanedName,
-        phone: cleanedPhone,
-        occupation: form.occupation.trim(),
-        city: form.city.trim(),
-        address: form.address.trim(),
+        goal: form.goal.trim(),
       }
       localStorage.setItem(getProfileStorageKey(user?.id), JSON.stringify(persisted))
       setForm(persisted)
       setSavedSnapshot(persisted)
-      setErrors({ fullName: '', phone: '' })
-      toast('Đã lưu thông tin hồ sơ thành công!')
+      setErrors({ fullName: '', birth_year: '', sex: '', activity_level: '' })
+      toast(
+        syncedNutritionProfile
+          ? 'Đã lưu hồ sơ cá nhân và cập nhật thông tin tính nhu cầu dinh dưỡng!'
+          : nameChangedOnServer
+            ? 'Đã cập nhật họ tên và lưu thông tin hồ sơ!'
+            : 'Đã lưu thông tin hồ sơ cá nhân.'
+      )
     } catch (ex) {
       toast(ex.message || 'Không thể lưu thông tin hồ sơ')
     } finally {
@@ -225,13 +357,23 @@ export default function ProfilePage() {
 
   return (
     <section id="page-profile" className="pf2-page">
-      {/* Tiêu đề trang (đã bỏ huy hiệu Thành viên Premium) */}
+      {/* Tiêu đề trang */}
       <header className="pf2-head">
         <h1 className="pf2-title">Hồ sơ của tôi</h1>
-        <p className="pf2-subtitle">Quản lý thông tin cá nhân và tài khoản của bạn</p>
+        <p className="pf2-subtitle">Quản lý thông tin cá nhân và nhu cầu dinh dưỡng của bạn</p>
       </header>
 
-      <form className="pf2-card" onSubmit={handleSaveProfile} noValidate>
+      <form
+        className="pf2-card"
+        onSubmit={handleSaveProfile}
+        onKeyDown={e => {
+          // Tránh bấm Enter trong ô Dị ứng hoặc Năm sinh làm gửi biểu mẫu ngoài ý muốn
+          if (e.key === 'Enter' && e.target?.tagName === 'INPUT') {
+            e.preventDefault()
+          }
+        }}
+        noValidate
+      >
         {/* Hàng đại diện người dùng (đã bỏ nhãn Chủ hộ / Người nấu chính) */}
         <div className="pf2-avatar-bar">
           <div className="pf2-avatar-wrap">
@@ -279,7 +421,7 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* Lưới 2 cột thông tin cá nhân */}
+        {/* Lưới 2 cột thông tin tài khoản: Họ tên · Email */}
         <div className="pf2-grid">
           <div className="pf2-field">
             <label htmlFor="pf2-fullname">Họ và tên</label>
@@ -295,32 +437,6 @@ export default function ProfilePage() {
             />
             {errors.fullName && (
               <span className="pf-field-error" role="alert">{errors.fullName}</span>
-            )}
-          </div>
-
-          <div className="pf2-field">
-            <label htmlFor="pf2-phone">Số điện thoại</label>
-            <div className="pf2-input-icon-wrap">
-              <input
-                id="pf2-phone"
-                type="tel"
-                className={errors.phone ? 'is-invalid' : ''}
-                value={form.phone}
-                onChange={e => updateField('phone', e.target.value)}
-                placeholder="VD: 0987 654 321"
-                maxLength={15}
-              />
-              {phoneVerified && (
-                <CheckCircle2
-                  size={18}
-                  strokeWidth={2.2}
-                  className="pf2-verified-ico"
-                  aria-label="Số điện thoại hợp lệ"
-                />
-              )}
-            </div>
-            {errors.phone && (
-              <span className="pf-field-error" role="alert">{errors.phone}</span>
             )}
           </div>
 
@@ -344,75 +460,144 @@ export default function ProfilePage() {
               />
             </div>
           </div>
+        </div>
 
-          <div className="pf2-field">
-            <label htmlFor="pf2-birthdate">Ngày sinh</label>
-            <input
-              id="pf2-birthdate"
-              type="date"
-              value={form.birthDate}
-              onChange={e => updateField('birthDate', e.target.value)}
-            />
-          </div>
+        {/* Khối Thông tin tính nhu cầu dinh dưỡng, Mục tiêu & Dị ứng (đồng bộ trực tiếp Quản lý gia đình) */}
+        <div className="pf2-nutrition-stack">
+          {/* Hình 1: Năm sinh, Giới tính, Mức độ vận động */}
+          <div className="fm-rda-card">
+            <div className="fm-rda-head">
+              <strong>Thông tin tính nhu cầu dinh dưỡng</strong>
+            </div>
 
-          <div className="pf2-field">
-            <span className="pf2-field-label">Giới tính</span>
-            <div className="pf2-radio-group" role="radiogroup" aria-label="Giới tính">
-              {[
-                { value: 'MALE', label: 'Nam' },
-                { value: 'FEMALE', label: 'Nữ' },
-              ].map(opt => (
-                <label
-                  key={opt.value}
-                  className={`pf2-radio-opt${form.gender === opt.value ? ' is-checked' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="pf2-gender"
-                    value={opt.value}
-                    checked={form.gender === opt.value}
-                    onChange={() => updateField('gender', opt.value)}
-                  />
-                  <span className="pf2-radio-dot" aria-hidden="true" />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
+            <div className="fm-rda-row">
+              <label className="fm-field">
+                <span className="fm-label-ico">
+                  <Calendar size={14} strokeWidth={2.1} aria-hidden="true" />
+                  <span>Năm sinh <em>*</em></span>
+                  {previewAge !== null && <strong className="fm-age-hint">({previewAge} tuổi)</strong>}
+                </span>
+                <input
+                  id="pf2-birth-year"
+                  type="text"
+                  inputMode="numeric"
+                  className="fm-input-lg"
+                  value={form.birth_year}
+                  onChange={e => {
+                    const clean = e.target.value.replace(/[^\d]/g, '').slice(0, 4)
+                    updateField('birth_year', clean)
+                  }}
+                  placeholder={`VD: 1994 (${MIN_BIRTH_YEAR}–${currentYear})`}
+                />
+                {errors.birth_year ? (
+                  <small className="fm-field-err">{errors.birth_year}</small>
+                ) : (
+                  <small className="fm-field-help">
+                    Nhập năm sinh từ {MIN_BIRTH_YEAR} đến {currentYear} để hệ thống tự tính tuổi.
+                  </small>
+                )}
+              </label>
+
+              <div className="fm-field">
+                <span className="fm-label-ico">
+                  <User size={14} strokeWidth={2.1} aria-hidden="true" />
+                  <span>Giới tính <em>*</em></span>
+                </span>
+                <div className="fm-sex-group" role="radiogroup" aria-label="Giới tính">
+                  {SEX_OPTIONS.map(opt => {
+                    const active = form.sex === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`fm-sex-btn${active ? ' is-active' : ''}`}
+                        onClick={() => updateField('sex', opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {errors.sex && <small className="fm-field-err">{errors.sex}</small>}
+              </div>
+            </div>
+
+            <div className="fm-field">
+              <span className="fm-label-ico">
+                <Activity size={14} strokeWidth={2.1} aria-hidden="true" />
+                <span>Mức độ vận động</span>
+              </span>
+              <div className="fm-act-grid" role="radiogroup" aria-label="Mức độ vận động">
+                {ACTIVITY_LEVEL_OPTIONS.map(card => {
+                  const active = (form.activity_level || DEFAULT_ACTIVITY_LEVEL) === card.value
+                  return (
+                    <button
+                      key={card.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`fm-act-card${active ? ' is-active' : ''}`}
+                      onClick={() => updateField('activity_level', card.value)}
+                    >
+                      <div className="fm-act-top">
+                        <strong>{card.label}</strong>
+                        <span className={`fm-act-radio${active ? ' is-active' : ''}`} aria-hidden="true">
+                          {active && <Check size={12} strokeWidth={3} />}
+                        </span>
+                      </div>
+                      <small>{card.desc}</small>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="pf2-field">
-            <label htmlFor="pf2-occupation">Nghề nghiệp</label>
+          {/* Hình 2: Mục tiêu dinh dưỡng */}
+          <div className="fm-field">
+            <span className="fm-label-ico">
+              <Target size={14} strokeWidth={2.1} aria-hidden="true" />
+              <span>Mục tiêu dinh dưỡng</span>
+            </span>
             <input
-              id="pf2-occupation"
+              id="pf2-goal"
               type="text"
-              value={form.occupation}
-              onChange={e => updateField('occupation', e.target.value)}
-              placeholder="VD: Nhân viên văn phòng"
-              maxLength={80}
+              className="fm-input-lg"
+              value={form.goal}
+              onChange={e => updateField('goal', e.target.value)}
+              placeholder="VD: Duy trì cân nặng, tăng cơ, ăn thanh đạm..."
+              maxLength={160}
             />
+            <div className="fm-goal-pills">
+              {GOAL_SUGGESTIONS.map(sug => {
+                const isActive = form.goal.trim().toLowerCase() === sug.toLowerCase()
+                return (
+                  <button
+                    key={sug}
+                    type="button"
+                    className={`fm-goal-pill${isActive ? ' is-active' : ''}`}
+                    onClick={() => updateField('goal', isActive ? '' : sug)}
+                  >
+                    {sug}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          <div className="pf2-field">
-            <label htmlFor="pf2-city">Thành phố / Khu vực</label>
-            <input
-              id="pf2-city"
-              type="text"
-              value={form.city}
-              onChange={e => updateField('city', e.target.value)}
-              placeholder="VD: Cầu Giấy, Hà Nội"
-              maxLength={80}
-            />
-          </div>
-
-          <div className="pf2-field">
-            <label htmlFor="pf2-address">Địa chỉ chi tiết</label>
-            <input
-              id="pf2-address"
-              type="text"
-              value={form.address}
-              onChange={e => updateField('address', e.target.value)}
-              placeholder="Số nhà, ngõ, đường, phường/xã..."
-              maxLength={140}
+          {/* Hình 3: Dị ứng / kiêng (tra cứu từ danh mục nguyên liệu thật trong DB) */}
+          <div className="fm-field fm-field--tag">
+            <span>Dị ứng / kiêng</span>
+            <TagInput
+              id="pf2-allergies"
+              value={form.allergies}
+              onChange={v => updateField('allergies', v)}
+              placeholder="Không có thì để trống"
+              suggestions={ALLERGY_SUGGESTIONS}
+              tone="danger"
+              ingredientLookup
             />
           </div>
         </div>

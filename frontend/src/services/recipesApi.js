@@ -300,16 +300,28 @@ export const dishTypesApi = {
  * Nhóm API Công thức món ăn — Kết nối đầy đủ 5 API của `backend/app/api/v1/endpoints/recipes.py`.
  */
 export const recipesApi = {
-  /** Tra cứu, tìm kiếm, lọc và phân trang công thức món ăn (`GET /api/v1/recipes`). */
+  /**
+   * Tra cứu, tìm kiếm, lọc và phân trang công thức món ăn (`GET /api/v1/recipes`).
+   * Tự động quy đổi tham số cũ `max_time` sang `max_cook_time` để khớp hợp đồng Backend.
+   *
+   * @param {Record<string, any>} [params] - Bộ lọc truy vấn danh sách công thức.
+   * @returns {Promise<{ items: Array, rawItems: Array, meta: object }>}
+   */
   async list(params = {}) {
-    const envelope = await http('/recipes', { params, rawEnvelope: true })
+    const queryParams = { ...params }
+    if (queryParams.max_time !== undefined && queryParams.max_cook_time === undefined) {
+      queryParams.max_cook_time = queryParams.max_time
+    }
+    delete queryParams.max_time
+
+    const envelope = await http('/recipes', { params: queryParams, rawEnvelope: true })
     const rawItems = Array.isArray(envelope?.data) ? envelope.data : []
     return {
       items: rawItems.map(normalizeRecipe),
       rawItems,
       meta: envelope?.meta || {
-        page: Number(params.page) || 1,
-        limit: Number(params.limit) || 20,
+        page: Number(queryParams.page) || 1,
+        limit: Number(queryParams.limit) || 20,
         total_items: rawItems.length,
         total_pages: 1,
       },

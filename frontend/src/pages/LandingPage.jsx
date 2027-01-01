@@ -4,7 +4,7 @@
  * Bố cục phân vùng xen kẽ sáng – dịu mắt gồm: Hero Banner, 4 tiêu chí nổi bật, Đối tượng phù hợp,
  * Quy trình 4 bước, Bản xem trước gợi ý món trực tiếp từ CSDL, Kho công thức Bento và CTA đăng ký.
  */
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowRight,
@@ -16,29 +16,30 @@ import { useAuth } from '@/context/AuthContext'
 import { useApp } from '@/context/AppContext'
 import { recipesApi } from '@/services'
 import BrandLogo from '@/components/common/BrandLogo'
+import RecipeQuickViewModal from '@/components/recipe/RecipeQuickViewModal'
+import HighlightsShowcaseSection from '@/components/landing/HighlightsShowcaseSection'
+import FourStepsSection from '@/components/landing/FourStepsSection'
+import {
+  BotanicalLeafSprig,
+  StatBotanicalWatermark,
+  TerracottaBrushUnderline,
+  WarmDoubleBrushUnderline,
+} from '@/components/landing/EditorialDecorations'
 import {
   AudienceHomemakerEmblem,
   AudienceOfficeEmblem,
   AudienceStudentEmblem,
-  BalancedNutritionEmblem,
-  FastMenuEmblem,
   FeatureNutritionShieldEmblem,
   FeatureRecipeBookEmblem,
   FeatureSmartCartEmblem,
-  FlexibleSwapEmblem,
-  FreshWeeklyMenuEmblem,
-  StepConfirmMealEmblem,
-  StepMealTrayEmblem,
-  StepOpenAppEmblem,
-  StepSwapDishEmblem,
 } from '@/components/landing/FeatureEmblems'
 import dishFallback from '@/assets/dish-fallback.svg'
-import heroMealImg from '@/assets/landing-hero-meal.jpg'
-import heroSlide2Img from '@/assets/landing-hero-slide-2.jpg'
-import heroSlide3Img from '@/assets/landing-hero-slide-3.jpg'
-import heroSlide4Img from '@/assets/landing-hero-slide-4.jpg'
-import heroSlide5Img from '@/assets/landing-hero-slide-5.jpg'
-import ctaFeastImg from '@/assets/landing-cta-feast.jpg'
+import heroSlide1Img from '@/assets/landing-hero-wide-1-mam-com.jpg'
+import heroSlide2Img from '@/assets/landing-hero-wide-2-canh-cua.jpg'
+import heroSlide3Img from '@/assets/landing-hero-wide-3-banh-chung.jpg'
+import heroSlide4Img from '@/assets/landing-hero-wide-4-pho-bo.jpg'
+import heroSlide5Img from '@/assets/landing-hero-wide-5-banh-mi.jpg'
+import closingFeastImg from '@/assets/landing-closing-feast.jpg'
 import audienceHomemakerImg from '@/assets/audience-homemaker.jpg'
 import audienceStudentImg from '@/assets/audience-student.jpg'
 import audienceOfficeImg from '@/assets/audience-office.jpg'
@@ -46,59 +47,51 @@ import audienceOfficeImg from '@/assets/audience-office.jpg'
 const CURRENT_YEAR = new Date().getFullYear()
 const HERO_AUTOPLAY_MS = 5000
 
+/**
+ * Bộ 5 ảnh nền góc rộng 2.4:1 (1824×760) luân chuyển ở Hero Banner full-bleed (Box 1):
+ * 1. Mâm cơm gia đình truyền thống
+ * 2. Mâm cơm canh cua cá kho tộ
+ * 3. Bánh chưng & củ kiệu truyền thống
+ * 4. Phở bò truyền thống Việt Nam
+ * 5. Bánh mì thịt Việt Nam
+ * Khớp tỷ lệ màn hình tràn viền để toàn bộ mâm cơm/món ăn bên phải hiển thị trọn vẹn 100%
+ * không bị cắt mép trên/dưới, còn mặt bàn gỗ kéo dài liền mạch sang trái cho cụm chữ tiêu đề.
+ */
 const HERO_SLIDES = [
   {
-    src: heroMealImg,
-    alt: 'Mâm cơm gia đình Việt gồm thịt kho trứng, canh chua cá và rau xào tỏi',
-    label: 'Mâm cơm gia đình Việt',
-    position: 'center 54%',
+    src: heroSlide1Img,
+    alt: 'Mâm cơm gia đình Việt truyền thống gồm tôm rim thịt, đậu phụ rán vàng, rau muống luộc, cà pháo và canh rau muống',
+    label: 'Mâm cơm gia đình truyền thống',
+    position: 'right center',
+    scrimTone: 'dark-wood',
   },
   {
     src: heroSlide2Img,
-    alt: 'Mỳ Ý sốt cà chua kem thảo mộc béo ngậy chuẩn vị nhà nấu',
-    label: 'Mỳ Ý sốt cà chua kem',
+    alt: 'Mâm cơm nhà Việt với canh cua mồng tơi, cá kho tộ, sườn rim mặn ngọt, mực xào cà chua và rau luộc',
+    label: 'Mâm cơm canh cua cá kho tộ',
     position: 'right center',
+    scrimTone: 'dark-wood',
   },
   {
     src: heroSlide3Img,
-    alt: 'Bữa ăn cân bằng dinh dưỡng gồm ức gà nướng, hạt diêm mạch, khoai lang, bơ và súp rau củ',
-    label: 'Bữa ăn cân bằng dinh dưỡng',
+    alt: 'Bánh chưng xanh truyền thống cắt miếng nhân đỗ xanh thịt mỡ ăn kèm củ kiệu muối chua',
+    label: 'Bánh chưng củ kiệu truyền thống',
     position: 'right center',
+    scrimTone: 'forest-wood',
   },
   {
     src: heroSlide4Img,
-    alt: 'Tô cơm ức gà nướng mật ong ăn kèm ớt chuông xào, rau xanh và sốt kem thảo mộc',
-    label: 'Gà nướng sốt kem thảo mộc',
+    alt: 'Tô phở bò truyền thống Việt Nam đầy đặn hành lá dùng kèm chanh ớt và giấm tỏi',
+    label: 'Phở bò truyền thống Việt Nam',
     position: 'right center',
+    scrimTone: 'warm-wood',
   },
   {
     src: heroSlide5Img,
-    alt: 'Ức gà áp chảo thảo mộc dùng kèm khoai tây nghiền, măng tây và cà rốt nướng',
-    label: 'Ức gà áp chảo măng tây',
+    alt: 'Bánh mì thịt Việt Nam vỏ giòn rụm kẹp thịt xá xíu, chả lụa, rau mùi, dưa leo và đồ chua',
+    label: 'Bánh mì thịt Việt Nam',
     position: 'right center',
-  },
-]
-
-const HIGHLIGHTS = [
-  {
-    Emblem: FastMenuEmblem,
-    title: 'Lên thực đơn nhanh chóng',
-    desc: 'Không còn mất thời gian suy nghĩ hôm nay ăn gì. DailyMeal giúp bạn dễ dàng lựa chọn những món ăn phù hợp cho bữa cơm gia đình.',
-  },
-  {
-    Emblem: FlexibleSwapEmblem,
-    title: 'Tùy chỉnh món ăn linh hoạt',
-    desc: 'Dễ dàng thay đổi món theo sở thích mà vẫn đảm bảo sự cân đối cho cả bữa ăn.',
-  },
-  {
-    Emblem: BalancedNutritionEmblem,
-    title: 'Cân bằng dinh dưỡng gia đình',
-    desc: 'Kết hợp hài hòa các món ăn, mang đến những bữa cơm đa dạng và cân bằng dinh dưỡng.',
-  },
-  {
-    Emblem: FreshWeeklyMenuEmblem,
-    title: 'Làm mới thực đơn mỗi ngày',
-    desc: 'Khám phá thực đơn 7 ngày với nhiều món ăn phong phú, giúp bữa cơm gia đình luôn mới mẻ và hấp dẫn.',
+    scrimTone: 'dark-wood',
   },
 ]
 
@@ -121,60 +114,124 @@ const AUDIENCE_CARDS = [
   },
 ]
 
-const STEPS = [
-  {
-    stepNo: '01',
-    Emblem: StepOpenAppEmblem,
-    title: 'Mở ứng dụng',
-    desc: 'Chọn khẩu vị, số thành viên và nguyên liệu cần tránh.',
-  },
-  {
-    stepNo: '02',
-    Emblem: StepMealTrayEmblem,
-    title: 'Nhận mâm cơm gợi ý',
-    desc: 'Gợi ý ngay mâm cơm đủ món mặn, canh và rau cân bằng dinh dưỡng.',
-  },
-  {
-    stepNo: '03',
-    Emblem: StepSwapDishEmblem,
-    title: 'Đổi món nếu cần',
-    desc: 'Linh hoạt thay đổi tối đa 3 lần theo nguyên liệu sẵn có chỉ với một chạm.',
-  },
-  {
-    stepNo: '04',
-    Emblem: StepConfirmMealEmblem,
-    title: 'Chốt mâm',
-    desc: 'Xác nhận thực đơn, tự động gom giỏ đi chợ theo quầy và bắt đầu nấu ăn.',
-  },
+/**
+ * Các chủ đề thực tế trong CSDL (`dish_type_id` 1..4) kèm danh sách `featuredIds`
+ * đã được tuyển chọn trực tiếp từ bảng `recipe` (ảnh thật sắc nét, không dính watermark,
+ * đúng nhóm món). Nếu môi trường CSDL khác không có đủ ID, hệ thống tự động dự phòng
+ * sang `GET /api/v1/recipes?dish_type_id=...`.
+ */
+const PREVIEW_TOPICS = [
+  { key: 'main',   label: 'Món mặn',         dishTypeId: 1, featuredIds: [836, 925, 1356] },
+  { key: 'soup',   label: 'Món canh',        dishTypeId: 2, featuredIds: [143, 60, 110] },
+  { key: 'side',   label: 'Món rau & phụ',   dishTypeId: 3, featuredIds: [2242, 1828, 2387] },
+  { key: 'staple', label: 'Cơm / Bún / Phở', dishTypeId: 4, featuredIds: [983, 628, 980] },
 ]
 
 /**
- * Các chủ đề thực tế trong CSDL (`dish_type_id` 1..4).
- * Mỗi chủ đề gồm đúng 3 `recipe_id` thật lấy trực tiếp từ PostgreSQL,
- * đại diện các nguyên liệu/nhóm món khác nhau (không trùng lặp).
+ * 3 món ăn nổi bật, đa dạng sắc màu cho lưới Bento "2.500+ Món ăn đa dạng"
+ * (Bí đỏ hấp chả cá, Xôi thịt kho trứng, Bún đậu hũ sốt nước tương chua cay — không trùng tab Gợi ý món).
  */
-const PREVIEW_TOPICS = [
-  { key: 'main',   label: 'Món mặn',         ids: [15, 925, 1366] },
-  { key: 'soup',   label: 'Món canh',        ids: [47, 99, 76] },
-  { key: 'side',   label: 'Món rau & phụ',   ids: [618, 1832, 2197] },
-  { key: 'staple', label: 'Cơm / Bún / Phở', ids: [980, 982, 984] },
-]
+const SHOWCASE_FEATURED_IDS = [299, 984, 1827]
 
-/** 3 món tiêu biểu từ CSDL cho lưới Bento Kho công thức (ảnh sáng, sắc nét, đa dạng nguyên liệu, không trùng PREVIEW_TOPICS). */
-const SHOWCASE_IDS = [926, 2210, 696]
+/**
+ * Tải song song danh sách món ăn tuyển chọn theo `featuredIds`; nếu thiếu so với số lượng cần thiết
+ * sẽ tự động bổ sung từ nguồn dự phòng `fallbackLoader` để không bao giờ hiển thị trống hoặc lỗi 404.
+ *
+ * @param {number[]} featuredIds - Mảng `recipe_id` ưu tiên hiển thị.
+ * @param {() => Promise<Array<object>>} fallbackLoader - Hàm nạp dự phòng khi CSDL thiếu ID.
+ * @param {number} [count=3] - Số món cần trả về.
+ * @returns {Promise<Array<object>>}
+ */
+async function loadCuratedRecipes(featuredIds, fallbackLoader, count = 3) {
+  const results = await Promise.allSettled(featuredIds.map(id => recipesApi.get(id)))
+  const curated = results
+    .filter(r => r.status === 'fulfilled' && r.value?.id)
+    .map(r => r.value)
+
+  if (curated.length >= count) {
+    return curated.slice(0, count)
+  }
+
+  try {
+    const fallbackItems = await fallbackLoader()
+    const excludeIds = new Set(curated.map(d => d.id))
+    const extra = pickFeaturedRecipes(fallbackItems, count - curated.length, excludeIds)
+    return [...curated, ...extra].slice(0, count)
+  } catch {
+    return curated
+  }
+}
+
+/**
+ * Chọn tối đa `count` món ăn khác biệt nhau từ một danh sách, ưu tiên món có ảnh thật sắc nét
+ * (không dùng ảnh fallback) và tránh trùng tiền tố tên món.
+ *
+ * @param {Array<object>} pool - Danh sách món ăn ứng viên.
+ * @param {number} count - Số lượng món cần chọn.
+ * @param {Set<number|string>} [excludeIds] - Tập ID món cần tránh lặp lại.
+ * @returns {Array<object>}
+ */
+function pickFeaturedRecipes(pool, count = 3, excludeIds = new Set()) {
+  if (!Array.isArray(pool) || pool.length === 0) return []
+  const withRealImage = pool.filter(d => d?.id && d.img && !String(d.img).includes('dish-fallback'))
+  const fallbackPool = pool.filter(d => d?.id && (!d.img || String(d.img).includes('dish-fallback')))
+  const ordered = [...withRealImage, ...fallbackPool]
+
+  const picked = []
+  const seenIds = new Set(excludeIds)
+  const seenPrefixes = new Set()
+
+  for (const dish of ordered) {
+    if (picked.length >= count) break
+    const prefix = String(dish.name || '')
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .join(' ')
+    if (!seenIds.has(dish.id) && (!prefix || !seenPrefixes.has(prefix))) {
+      picked.push(dish)
+      seenIds.add(dish.id)
+      if (prefix) seenPrefixes.add(prefix)
+    }
+  }
+
+  // Bổ sung nếu danh sách ưu tiên chưa đủ số lượng yêu cầu (vẫn tôn trọng `excludeIds`)
+  if (picked.length < count) {
+    for (const dish of ordered) {
+      if (picked.length >= count) break
+      if (!excludeIds.has(dish.id) && !picked.some(item => item.id === dish.id)) {
+        picked.push(dish)
+      }
+    }
+  }
+
+  return picked
+}
 
 export default function LandingPage() {
   const { openAuth } = useAuth()
-  const { catalogDishes, dishCache, totalRecipesCount } = useApp()
+  const { catalogDishes, totalRecipesCount } = useApp()
 
+  const rootRef = useRef(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [heroSlide, setHeroSlide] = useState({ index: 0, tick: 0 })
   const [previewTab, setPreviewTab] = useState('main')
-  const [dbRecipesById, setDbRecipesById] = useState({})
+  const [previewByTopic, setPreviewByTopic] = useState({})
+  const [showcasePool, setShowcasePool] = useState([])
+  // Món ăn đang xem nhanh công thức ngay trên LandingPage (tránh bật màn hình đăng nhập ngoài ý muốn)
+  const [previewingDish, setPreviewingDish] = useState(null)
+  // Trạng thái cuộn phục vụ thanh tiến trình đầu trang, bóng Header và đánh dấu mục đang xem
+  const [headerScrolled, setHeaderScrolled] = useState(false)
+  const [scrollProgress, setScrollProgress] = useState(0)
+  const [activeNavSection, setActiveNavSection] = useState('')
+  // Số đếm tăng dần mượt mà cho thẻ thống kê "2.500+ Món ăn đa dạng" khi cuộn tới mục Kho món ăn
+  const [animatedStatCount, setAnimatedStatCount] = useState(null)
 
-  // Tự động luân chuyển 5 ảnh món ăn sau mỗi 5 giây; khi người dùng chọn chấm bất kỳ,
-  // đồng hồ 5 giây được khởi động lại và tiếp tục chuyển sang món kế tiếp.
+  // Tự động luân chuyển 5 ảnh món ăn sau mỗi 5 giây; tôn trọng tùy chọn giảm chuyển động
+  // của hệ điều hành và khởi động lại bộ đếm khi người dùng chủ động chọn chấm bất kỳ.
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
     const timer = window.setTimeout(() => {
       setHeroSlide(prev => ({
         index: (prev.index + 1) % HERO_SLIDES.length,
@@ -188,62 +245,244 @@ export default function LandingPage() {
     setHeroSlide(prev => ({ index: idx, tick: prev.tick + 1 }))
   }
 
-  const displayTotal = useMemo(() => {
+  // Giá trị số mục tiêu (tối thiểu 2.500) phục vụ cả hiển thị chuẩn lẫn hiệu ứng đếm tăng dần
+  const targetTotalCount = useMemo(() => {
     const count = totalRecipesCount > 0 ? totalRecipesCount : catalogDishes.length
-    return count > 0 ? count.toLocaleString('vi-VN') : '2.400'
+    return count > 2500 ? count : 2500
   }, [totalRecipesCount, catalogDishes.length])
+
+  const displayTotal = useMemo(
+    () => (animatedStatCount !== null ? animatedStatCount : targetTotalCount).toLocaleString('vi-VN'),
+    [animatedStatCount, targetTotalCount]
+  )
+
+  // 1. Theo dõi tiến trình cuộn trang (rAF) để vẽ thanh tiến trình mảnh dưới Header & nâng bóng Header
+  useEffect(() => {
+    let rafId = 0
+    const updateScroll = () => {
+      rafId = 0
+      const scrollY = window.scrollY || window.pageYOffset || 0
+      setHeaderScrolled(scrollY > 24)
+      const docEl = document.documentElement
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight)
+      setScrollProgress(Math.max(0, Math.min(1, scrollY / maxScroll)))
+    }
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScroll)
+    }
+    updateScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
+
+  // 2. Kích hoạt hiệu ứng xuất hiện mượt theo lượt (`[data-lp-reveal]`) + đánh dấu mục đang xem trên thanh điều hướng
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return undefined
+
+    const revealEls = Array.from(root.querySelectorAll('[data-lp-reveal]'))
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
+      revealEls.forEach(el => el.classList.add('is-revealed'))
+      return undefined
+    }
+
+    const revealObserver = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed')
+            revealObserver.unobserve(entry.target)
+          }
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+    )
+    revealEls.forEach(el => revealObserver.observe(el))
+
+    // Quan sát 5 phân vùng chính để làm nổi bật liên kết điều hướng tương ứng trên Header
+    const sectionIds = ['features', 'solutions', 'how-it-works', 'preview', 'catalog']
+    const sections = sectionIds.map(id => document.getElementById(id)).filter(Boolean)
+    const navObserver = new IntersectionObserver(
+      entries => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
+        if (visible[0]?.target?.id) {
+          setActiveNavSection(visible[0].target.id)
+        } else if ((window.scrollY || 0) < 220) {
+          setActiveNavSection('')
+        }
+      },
+      { threshold: [0.22, 0.45, 0.65], rootMargin: '-84px 0px -30% 0px' }
+    )
+    sections.forEach(sec => navObserver.observe(sec))
+
+    return () => {
+      revealObserver.disconnect()
+      navObserver.disconnect()
+    }
+  }, [])
+
+  // 3. Hiệu ứng đếm tăng dần mượt mà cho con số "2.500+" khi người dùng cuộn tới phân vùng Kho món ăn
+  useEffect(() => {
+    const catalogEl = document.getElementById('catalog')
+    if (!catalogEl) return undefined
+    if (
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return undefined
+    }
+
+    let rafId = 0
+    let started = false
+    const observer = new IntersectionObserver(
+      entries => {
+        if (started || !entries.some(e => e.isIntersecting)) return
+        started = true
+        observer.disconnect()
+
+        const duration = 1050
+        const startAt = performance.now()
+        const startVal = Math.max(0, Math.round(targetTotalCount * 0.2))
+        const tick = now => {
+          const progress = Math.min(1, (now - startAt) / duration)
+          const eased = 1 - Math.pow(1 - progress, 3)
+          setAnimatedStatCount(Math.round(startVal + (targetTotalCount - startVal) * eased))
+          if (progress < 1) {
+            rafId = window.requestAnimationFrame(tick)
+          }
+        }
+        rafId = window.requestAnimationFrame(tick)
+      },
+      { threshold: 0.25 }
+    )
+    observer.observe(catalogEl)
+
+    return () => {
+      observer.disconnect()
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [targetTotalCount])
 
   const activeTopic = useMemo(
     () => PREVIEW_TOPICS.find(t => t.key === previewTab) || PREVIEW_TOPICS[0],
     [previewTab]
   )
 
-  // Tải trực tiếp đúng các recipe_id đại diện từ API CSDL cho chủ đề đang chọn và khu Kho công thức
+  // Nạp món tuyển chọn sắc nét từ CSDL cho tab đang mở (có cache theo tab + tự fallback nếu thiếu ID)
   useEffect(() => {
-    const neededIds = Array.from(new Set([...activeTopic.ids, ...SHOWCASE_IDS])).filter(
-      id => !dbRecipesById[id] && !dishCache[id]
-    )
-    if (neededIds.length === 0) return
+    if (previewByTopic[activeTopic.key]) return undefined
 
     let active = true
-    Promise.allSettled(neededIds.map(id => recipesApi.get(id))).then(results => {
-      if (!active) return
-      const fetched = {}
-      results.forEach(res => {
-        if (res.status === 'fulfilled' && res.value?.id) {
-          fetched[res.value.id] = res.value
-        }
+    loadCuratedRecipes(
+      activeTopic.featuredIds,
+      async () => {
+        const { items } = await recipesApi.list({
+          dish_type_id: activeTopic.dishTypeId,
+          page: 1,
+          limit: 12,
+        })
+        return items
+      },
+      3
+    )
+      .then(picked => {
+        if (!active) return
+        setPreviewByTopic(prev => ({ ...prev, [activeTopic.key]: picked }))
       })
-      if (Object.keys(fetched).length > 0) {
-        setDbRecipesById(prev => ({ ...prev, ...fetched }))
-      }
-    })
+      .catch(() => {
+        if (!active) return
+        setPreviewByTopic(prev => ({ ...prev, [activeTopic.key]: [] }))
+      })
+
     return () => {
       active = false
     }
-  }, [activeTopic, dbRecipesById, dishCache])
+  }, [activeTopic, previewByTopic])
 
-  const previewRecipes = useMemo(
-    () => activeTopic.ids.map(id => dbRecipesById[id] || dishCache[id]).filter(Boolean),
-    [activeTopic, dbRecipesById, dishCache]
-  )
+  // Nạp 3 món tuyển chọn đặc sắc cho lưới Bento "2.500+ Món ăn đa dạng" (tự fallback sang danh sách CSDL nếu thiếu)
+  useEffect(() => {
+    let active = true
+    loadCuratedRecipes(
+      SHOWCASE_FEATURED_IDS,
+      async () => {
+        const { items } = await recipesApi.list({ page: 1, limit: 24 })
+        return items
+      },
+      3
+    )
+      .then(items => {
+        if (active && Array.isArray(items) && items.length > 0) {
+          setShowcasePool(items)
+        }
+      })
+      .catch(() => {
+        // Fallback tự động sang `catalogDishes` ở useMemo phía dưới
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const previewRecipes = useMemo(() => {
+    const cached = previewByTopic[activeTopic.key]
+    // Chưa nạp xong: trả mảng rỗng để hiển thị khung skeleton mượt, tránh nhấp nháy món mặc định cũ
+    if (cached === undefined) return []
+    if (Array.isArray(cached) && cached.length > 0) return cached
+    const localPool = catalogDishes.filter(
+      d => Number(d.dish_type_id ?? d.dishTypeId) === activeTopic.dishTypeId
+    )
+    return pickFeaturedRecipes(localPool.length > 0 ? localPool : catalogDishes, 3)
+  }, [activeTopic, previewByTopic, catalogDishes])
 
   const showcaseRecipes = useMemo(() => {
-    const curated = SHOWCASE_IDS.map(id => dbRecipesById[id] || dishCache[id]).filter(Boolean)
-    if (curated.length === 3) return curated
-    const withImage = catalogDishes.filter(d => d.img && !String(d.img).includes('dish-fallback'))
-    return (withImage.length >= 3 ? withImage : catalogDishes).slice(0, 3)
-  }, [dbRecipesById, dishCache, catalogDishes])
+    if (showcasePool.length >= 3) return showcasePool.slice(0, 3)
+    const usedInPreview = new Set(previewRecipes.map(d => d.id))
+    const fallbackPicked = pickFeaturedRecipes(catalogDishes, 3, usedInPreview)
+    return fallbackPicked.length === 3 ? fallbackPicked : pickFeaturedRecipes(catalogDishes, 3)
+  }, [showcasePool, catalogDishes, previewRecipes])
 
   function handleOpenAuth(mode) {
     setMobileMenuOpen(false)
     openAuth(mode)
   }
 
+  /**
+   * Cuộn mượt tới đúng phân vùng mục tiêu qua `scrollIntoView` (kết hợp `scroll-margin-top`
+   * và `min-height` theo `--lp-viewport-h` để luôn căn chuẩn ngay dưới Header trên mọi tỷ lệ `zoom`).
+   *
+   * @param {import('react').MouseEvent} e - Sự kiện click trên liên kết neo.
+   * @param {string} sectionId - ID phân vùng cần cuộn tới (không gồm dấu `#`).
+   */
+  function handleScrollToSection(e, sectionId) {
+    const target = document.getElementById(sectionId)
+    if (!target) return
+    e.preventDefault()
+    setMobileMenuOpen(false)
+
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+    if (window.history?.replaceState) {
+      window.history.replaceState(null, '', `#${sectionId}`)
+    }
+  }
+
   return (
-    <div className="lp-root">
-      {/* 1. Sticky Navigation Header */}
-      <header className="lp-header">
+    <div ref={rootRef} className="lp-root">
+      {/* 1. Sticky Navigation Header kèm thanh tiến trình cuộn & đánh dấu mục đang xem */}
+      <header className={`lp-header ${headerScrolled ? 'is-scrolled' : ''}`}>
         <div className="lp-container lp-header-inner">
           <button
             type="button"
@@ -255,10 +494,41 @@ export default function LandingPage() {
           </button>
 
           <nav className="lp-nav" aria-label="Điều hướng trang giới thiệu">
-            <a href="#features">Tính năng</a>
-            <a href="#how-it-works">Cách hoạt động</a>
-            <a href="#preview">Gợi ý món</a>
-            <a href="#catalog">Kho món ăn</a>
+            <a
+              href="#features"
+              className={activeNavSection === 'features' ? 'is-active' : ''}
+              onClick={e => handleScrollToSection(e, 'features')}
+            >
+              Tính năng
+            </a>
+            <a
+              href="#solutions"
+              className={activeNavSection === 'solutions' ? 'is-active' : ''}
+              onClick={e => handleScrollToSection(e, 'solutions')}
+            >
+              Giải pháp
+            </a>
+            <a
+              href="#how-it-works"
+              className={activeNavSection === 'how-it-works' ? 'is-active' : ''}
+              onClick={e => handleScrollToSection(e, 'how-it-works')}
+            >
+              Cách hoạt động
+            </a>
+            <a
+              href="#preview"
+              className={activeNavSection === 'preview' ? 'is-active' : ''}
+              onClick={e => handleScrollToSection(e, 'preview')}
+            >
+              Gợi ý món
+            </a>
+            <a
+              href="#catalog"
+              className={activeNavSection === 'catalog' ? 'is-active' : ''}
+              onClick={e => handleScrollToSection(e, 'catalog')}
+            >
+              Kho món ăn
+            </a>
           </nav>
 
           <div className="lp-header-actions">
@@ -294,10 +564,11 @@ export default function LandingPage() {
 
         <div className={`lp-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}>
           <div className="lp-mobile-links">
-            <a href="#features" onClick={() => setMobileMenuOpen(false)}>Tính năng</a>
-            <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>Cách hoạt động</a>
-            <a href="#preview" onClick={() => setMobileMenuOpen(false)}>Gợi ý món</a>
-            <a href="#catalog" onClick={() => setMobileMenuOpen(false)}>Kho món ăn</a>
+            <a href="#features" onClick={e => handleScrollToSection(e, 'features')}>Tính năng</a>
+            <a href="#solutions" onClick={e => handleScrollToSection(e, 'solutions')}>Giải pháp</a>
+            <a href="#how-it-works" onClick={e => handleScrollToSection(e, 'how-it-works')}>Cách hoạt động</a>
+            <a href="#preview" onClick={e => handleScrollToSection(e, 'preview')}>Gợi ý món</a>
+            <a href="#catalog" onClick={e => handleScrollToSection(e, 'catalog')}>Kho món ăn</a>
           </div>
           <div className="lp-mobile-auth">
             <button type="button" className="lp-btn-outline" onClick={() => handleOpenAuth('login')}>
@@ -308,31 +579,41 @@ export default function LandingPage() {
             </button>
           </div>
         </div>
+        {/* Thanh tiến trình cuộn trang mượt bằng transform scaleX (GPU-only) */}
+        <div
+          className="lp-scroll-progress"
+          aria-hidden="true"
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
       </header>
 
       <main>
-        {/* 2. Hero Section */}
+        {/* 2. Hero Section — Full-Bleed tràn viền 100% giống băng CTA cuối trang */}
         <section className="lp-hero">
-          <div className="lp-container">
-            <div className="lp-hero-banner">
-              <div className="lp-hero-slides">
-                {HERO_SLIDES.map((slide, idx) => {
-                  const isActive = heroSlide.index === idx
-                  return (
-                    <img
-                      key={slide.label}
-                      src={slide.src}
-                      alt={slide.alt}
-                      className={`lp-hero-slide ${isActive ? 'is-active' : ''}`}
-                      style={{ objectPosition: slide.position }}
-                      aria-hidden={!isActive}
-                      loading={idx === 0 ? 'eager' : 'lazy'}
-                    />
-                  )
-                })}
-                <div className="lp-hero-scrim" aria-hidden="true" />
-              </div>
+          <div className="lp-hero-banner">
+            <div className="lp-hero-slides">
+              {HERO_SLIDES.map((slide, idx) => {
+                const isActive = heroSlide.index === idx
+                return (
+                  <img
+                    key={slide.label}
+                    src={slide.src}
+                    alt={slide.alt}
+                    className={`lp-hero-slide ${isActive ? 'is-active' : ''}`}
+                    style={{ objectPosition: slide.position }}
+                    aria-hidden={!isActive}
+                    loading="eager"
+                  />
+                )
+              })}
+              <div
+                className="lp-hero-scrim"
+                data-tone={HERO_SLIDES[heroSlide.index]?.scrimTone || 'dark-wood'}
+                aria-hidden="true"
+              />
+            </div>
 
+            <div className="lp-container lp-hero-inner">
               <div className="lp-hero-content">
                 <h1 className="lp-hero-h1">Hôm nay ăn gì?</h1>
                 <p className="lp-hero-subhead">Để DailyMeal chọn giúp bạn!</p>
@@ -351,7 +632,11 @@ export default function LandingPage() {
                     Bắt đầu miễn phí
                     <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
                   </button>
-                  <a href="#features" className="lp-hero-btn-outline">
+                  <a
+                    href="#features"
+                    className="lp-hero-btn-outline"
+                    onClick={e => handleScrollToSection(e, 'features')}
+                  >
                     Tìm hiểu thêm
                     <ArrowDown size={16} strokeWidth={2} aria-hidden="true" />
                   </a>
@@ -372,63 +657,50 @@ export default function LandingPage() {
                   </span>
                 </div>
               </div>
+            </div>
 
-              <div
-                className="lp-hero-dots"
-                role="group"
-                aria-label="Chọn hình ảnh món ăn giới thiệu"
-              >
-                {HERO_SLIDES.map((slide, idx) => {
-                  const isActive = heroSlide.index === idx
-                  return (
-                    <button
-                      key={slide.label}
-                      type="button"
-                      className={`lp-hero-dot ${isActive ? 'is-active' : ''}`}
-                      aria-label={`Món ăn ${idx + 1}: ${slide.label}`}
-                      aria-pressed={isActive}
-                      onClick={() => handleSelectHeroSlide(idx)}
-                    />
-                  )
-                })}
-              </div>
+            <div
+              className="lp-hero-dots"
+              role="group"
+              aria-label="Chọn hình ảnh món ăn giới thiệu"
+            >
+              {HERO_SLIDES.map((slide, idx) => {
+                const isActive = heroSlide.index === idx
+                return (
+                  <button
+                    key={slide.label}
+                    type="button"
+                    className={`lp-hero-dot ${isActive ? 'is-active' : ''}`}
+                    aria-label={`Món ăn ${idx + 1}: ${slide.label}`}
+                    aria-pressed={isActive}
+                    onClick={() => handleSelectHeroSlide(idx)}
+                  />
+                )
+              })}
             </div>
           </div>
         </section>
 
-        {/* 3. Value Highlights */}
-        <section id="features" className="lp-section">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2>Vì sao nên chọn DailyMeal?</h2>
-              <p>
-                Tối giản mọi bước chuẩn bị từ khâu nghĩ món, đi chợ đến lúc đứng bếp để bữa cơm nhà
-                luôn nhẹ nhàng và trọn vị.
-              </p>
-            </div>
+        {/* 3. Value Highlights — ĐIỂM SÁNG DAILYMEAL (Lưới Bento 2×2 pastel) */}
+        <HighlightsShowcaseSection />
 
-            <div className="lp-highlights-grid">
-              {HIGHLIGHTS.map(({ Emblem, title, desc }) => (
-                <article key={title} className="lp-highlight-card">
-                  <div className="lp-highlight-emblem" aria-hidden="true">
-                    <Emblem size={26} />
-                  </div>
-                  <h3>{title}</h3>
-                  <p>{desc}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 4. Target Audience */}
-        <section className="lp-section lp-section-tint">
+        {/* 4. Target Audience — Giải pháp cho mọi bữa ăn trong gia đình */}
+        <section id="solutions" className="lp-section lp-section-tint">
           <div className="lp-container lp-audience-grid">
-            <div className="lp-audience-copy">
-              <h2 className="lp-h2">Giải pháp cho mọi bữa ăn trong gia đình</h2>
+            <div className="lp-audience-copy" data-lp-reveal="left">
+              <h2 className="lp-h2 lp-h2--decorated">
+                Giải pháp cho{' '}
+                <span className="lp-h2-accent">
+                  mọi bữa ăn
+                  <WarmDoubleBrushUnderline className="lp-brush-underline--full" />
+                  <BotanicalLeafSprig />
+                </span>
+                <br />
+                trong gia đình
+              </h2>
 
               <ul className="lp-audience-highlights">
-                <li>
+                <li data-lp-reveal="up" style={{ '--lp-delay': '80ms' }}>
                   <span className="lp-audience-hl-ico" aria-hidden="true">
                     <AudienceHomemakerEmblem size={26} />
                   </span>
@@ -437,7 +709,7 @@ export default function LandingPage() {
                     <span>Cần đổi vị mỗi ngày cho bữa cơm gia đình</span>
                   </div>
                 </li>
-                <li>
+                <li data-lp-reveal="up" style={{ '--lp-delay': '170ms' }}>
                   <span className="lp-audience-hl-ico" aria-hidden="true">
                     <AudienceStudentEmblem size={26} />
                   </span>
@@ -446,7 +718,7 @@ export default function LandingPage() {
                     <span>Cần công thức định lượng rõ từng bước</span>
                   </div>
                 </li>
-                <li>
+                <li data-lp-reveal="up" style={{ '--lp-delay': '260ms' }}>
                   <span className="lp-audience-hl-ico" aria-hidden="true">
                     <AudienceOfficeEmblem size={26} />
                   </span>
@@ -467,10 +739,15 @@ export default function LandingPage() {
               </button>
             </div>
 
-            {/* Bộ 3 khung ảnh đời sống toàn phần cân đối với cột nội dung bên trái */}
+            {/* Bộ 3 khung ảnh đời sống toàn phần xuất hiện nối tiếp theo nhịp cuộn */}
             <div className="lp-audience-cards">
-              {AUDIENCE_CARDS.map(({ id, img, alt }) => (
-                <figure key={id} className="lp-audience-card">
+              {AUDIENCE_CARDS.map(({ id, img, alt }, idx) => (
+                <figure
+                  key={id}
+                  className="lp-audience-card"
+                  data-lp-reveal="up"
+                  style={{ '--lp-delay': `${idx * 110}ms` }}
+                >
                   <img src={img} alt={alt} loading="lazy" />
                 </figure>
               ))}
@@ -478,45 +755,21 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 5. 4-Step Process */}
-        <section id="how-it-works" className="lp-section">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2>Chỉ với 4 bước đơn giản</h2>
-              <p>Từ lúc mở ứng dụng tới khi chốt xong mâm cơm cả nhà chỉ mất vài chục giây.</p>
-            </div>
-
-            <div className="lp-steps-grid">
-              {STEPS.map(({ stepNo, Emblem, title, desc }, idx) => (
-                <Fragment key={title}>
-                  <article className="lp-step-card">
-                    <div className="lp-step-ico" aria-hidden="true">
-                      <Emblem size={25} />
-                      <span className="lp-step-num">{stepNo}</span>
-                    </div>
-                    <h3>{title}</h3>
-                    <p>{desc}</p>
-                  </article>
-                  {idx < STEPS.length - 1 && (
-                    <div className="lp-step-arrow" aria-hidden="true">
-                      <ArrowRight size={20} strokeWidth={2} />
-                    </div>
-                  )}
-                </Fragment>
-              ))}
-            </div>
-          </div>
-        </section>
+        {/* 5. 4-Step Process — Chỉ với 4 bước đơn giản (Mốc số xanh + 4 thẻ pastel minh họa) */}
+        <FourStepsSection />
 
         {/* 6. Interactive Live Product Preview (Nền xanh dịu — tách rõ với bước 4) */}
         <section id="preview" className="lp-section lp-section-tint">
           <div className="lp-container lp-preview-grid">
-            <div className="lp-preview-shell" aria-label="Bản xem trước tương tác kho món ăn DailyMeal">
+            <div
+              className="lp-preview-shell"
+              aria-label="Bản xem trước tương tác kho món ăn DailyMeal"
+              data-lp-reveal="left"
+            >
               <div className="lp-preview-bar">
                 <span className="lp-preview-brand">
                   <BrandLogo size="preview" />
                 </span>
-                <span className="lp-preview-live">{displayTotal}+ công thức trực tuyến</span>
               </div>
 
               <div className="lp-preview-tabs" role="tablist" aria-label="Chọn chủ đề món ăn">
@@ -534,14 +787,15 @@ export default function LandingPage() {
                 ))}
               </div>
 
-              <div className="lp-preview-cards">
+              <div key={activeTopic.key} className="lp-preview-cards lp-preview-cards--animated">
                 {previewRecipes.length > 0
-                  ? previewRecipes.map(dish => (
+                  ? previewRecipes.map((dish, idx) => (
                       <button
                         key={dish.id}
                         type="button"
                         className="lp-preview-dish"
-                        onClick={() => handleOpenAuth('register')}
+                        style={{ '--lp-card-idx': idx }}
+                        onClick={() => setPreviewingDish(dish)}
                       >
                         <img
                           className="lp-preview-dish-img"
@@ -557,8 +811,8 @@ export default function LandingPage() {
                         </div>
                       </button>
                     ))
-                  : activeTopic.ids.map(id => (
-                      <div key={id} className="lp-preview-dish lp-preview-skeleton" aria-hidden="true">
+                  : [0, 1, 2].map(idx => (
+                      <div key={idx} className="lp-preview-dish lp-preview-skeleton" aria-hidden="true">
                         <div className="lp-preview-dish-img" />
                         <div className="lp-preview-dish-body">
                           <div className="lp-skel-line" />
@@ -569,11 +823,22 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="lp-preview-copy">
-              <h2 className="lp-h2">Gợi ý thông minh, phù hợp với bạn</h2>
+            <div className="lp-preview-copy" data-lp-reveal="right">
+              <h2 className="lp-h2 lp-h2--decorated">
+                Gợi ý thông minh,
+                <br />
+                <span className="lp-h2-accent">
+                  phù hợp{' '}
+                  <span className="lp-h2-underlined">
+                    với bạn
+                    <WarmDoubleBrushUnderline className="lp-brush-underline--tail" />
+                  </span>
+                  <BotanicalLeafSprig />
+                </span>
+              </h2>
 
               <div className="lp-feature-points">
-                <div className="lp-feature-point">
+                <div className="lp-feature-point" data-lp-reveal="up" style={{ '--lp-delay': '80ms' }}>
                   <div className="lp-feature-point-ico" aria-hidden="true">
                     <FeatureRecipeBookEmblem size={26} />
                   </div>
@@ -582,7 +847,7 @@ export default function LandingPage() {
                     <span>Định lượng nguyên liệu rõ ràng và hướng dẫn từng bước trực quan.</span>
                   </div>
                 </div>
-                <div className="lp-feature-point">
+                <div className="lp-feature-point" data-lp-reveal="up" style={{ '--lp-delay': '170ms' }}>
                   <div className="lp-feature-point-ico" aria-hidden="true">
                     <FeatureNutritionShieldEmblem size={26} />
                   </div>
@@ -591,7 +856,7 @@ export default function LandingPage() {
                     <span>Cảnh báo tự động với các nguyên liệu dị ứng của thành viên gia đình.</span>
                   </div>
                 </div>
-                <div className="lp-feature-point">
+                <div className="lp-feature-point" data-lp-reveal="up" style={{ '--lp-delay': '260ms' }}>
                   <div className="lp-feature-point-ico" aria-hidden="true">
                     <FeatureSmartCartEmblem size={26} />
                   </div>
@@ -617,11 +882,20 @@ export default function LandingPage() {
         {/* 7. Live Recipe Catalog Showcase (Nền kem sáng — xen kẽ nhịp điệu sau vùng Gợi ý món) */}
         <section id="catalog" className="lp-section">
           <div className="lp-container lp-catalog-grid">
-            <div>
-              <h2 className="lp-h2">Khám phá hàng nghìn món ngon từ truyền thống đến hiện đại</h2>
+            <div data-lp-reveal="left">
+              <h2 className="lp-h2 lp-h2--decorated lp-h2--catalog">
+                Khám phá{' '}
+                <span className="lp-h2-accent">
+                  hàng nghìn món ngon
+                  <TerracottaBrushUnderline />
+                  <BotanicalLeafSprig />
+                </span>
+                <br />
+                từ truyền thống đến hiện đại
+              </h2>
               <p className="lp-lead">
-                Từ mâm cơm gia đình thân quen như thịt kho, canh chua, rau xào đến các món đổi vị
-                cuối tuần — tất cả đều có định lượng và hướng dẫn rõ ràng.
+                Từ mâm cơm gia đình thân quen đến các món đổi vị cuối tuần — tất cả đều có định
+                lượng và hướng dẫn rõ ràng.
               </p>
               <div style={{ marginTop: 26 }}>
                 <button
@@ -636,12 +910,15 @@ export default function LandingPage() {
             </div>
 
             <div className="lp-bento-grid">
-              {showcaseRecipes.map(dish => (
+              {showcaseRecipes.map((dish, idx) => (
                 <button
-                  key={dish.id}
+                  key={`showcase-slot-${idx}`}
                   type="button"
                   className="lp-bento-dish"
-                  onClick={() => handleOpenAuth('register')}
+                  data-lp-reveal="scale"
+                  style={{ '--lp-delay': `${idx * 90}ms` }}
+                  aria-label={`Xem công thức ${dish.name}`}
+                  onClick={() => setPreviewingDish(dish)}
                 >
                   <img
                     src={dish.img || dishFallback}
@@ -651,14 +928,11 @@ export default function LandingPage() {
                       e.currentTarget.src = dishFallback
                     }}
                   />
-                  <div className="lp-bento-scrim">
-                    <strong>{dish.name}</strong>
-                    <span>{dish.time || 30} phút · {dish.servings || 3} người</span>
-                  </div>
                 </button>
               ))}
 
-              <div className="lp-bento-stat">
+              <div className="lp-bento-stat" data-lp-reveal="scale" style={{ '--lp-delay': '270ms' }}>
+                <StatBotanicalWatermark />
                 <div className="lp-bento-stat-num">{displayTotal}+</div>
                 <div className="lp-bento-stat-label">Món ăn đa dạng</div>
                 <div className="lp-bento-stat-sub">
@@ -669,139 +943,156 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 8. Final CTA Full-Bleed Band (Tràn viền toàn khung, không bọc box bo góc thừa) */}
-        <section className="lp-cta-banner" aria-label="Bắt đầu sử dụng DailyMeal">
-          <div className="lp-cta-media" aria-hidden="true">
-            <img
-              src={ctaFeastImg}
-              alt=""
-              className="lp-cta-bg-img"
-              loading="lazy"
-            />
-            <div className="lp-cta-scrim" />
-          </div>
-
-          <div className="lp-container lp-cta-inner">
-            <div className="lp-cta-content">
-              <h2>Hôm nay ăn gì? Đã có DailyMeal lo!</h2>
-              <p>
-                Đăng ký miễn phí ngay hôm nay để nhận thực đơn cân bằng, danh sách đi chợ gọn gàng
-                và hàng nghìn công thức nấu ăn chuẩn vị gia đình Việt.
-              </p>
-              <div className="lp-cta-actions">
-                <button
-                  type="button"
-                  id="lp-cta-register"
-                  className="lp-btn-cta-primary"
-                  onClick={() => handleOpenAuth('register')}
-                >
-                  Đăng ký miễn phí
-                  <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  id="lp-cta-login"
-                  className="lp-btn-cta-outline"
-                  onClick={() => handleOpenAuth('login')}
-                >
-                  Đăng nhập
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="lp-cta-emote" aria-hidden="true">
-            <svg
-              className="lp-cta-emote-arrow"
-              viewBox="0 0 64 46"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M8 41C13 24 27 14 54 15"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-              <path
-                d="M45 8L55.5 15.2L44.5 23"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <div className="lp-cta-emote-text">
-              <span>Ăn ngon hơn,</span>
-              <span className="lp-cta-emote-line2">
-                Sống vui hơn!
-                <svg
-                  className="lp-cta-emote-heart"
-                  viewBox="0 0 28 26"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    d="M14 23.2C14 23.2 3.2 16.4 2.6 9.3C2.2 4.8 5.8 2 9.5 2.4C11.9 2.7 13.4 4.5 14 6.2C14.6 4.5 16.4 2.4 19 2.4C22.7 2.4 25.8 5.4 25.4 9.6C24.7 16.5 14 23.2 14 23.2Z"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-            </div>
-          </div>
-        </section>
       </main>
 
-      {/* Footer */}
-      <footer className="lp-footer">
-        <div className="lp-container">
-          <div className="lp-footer-grid">
-            <div>
-              <div className="lp-footer-brand">
-                <BrandLogo size="header" theme="light" />
-              </div>
-              <p className="lp-footer-desc">
-                Trợ lý bữa ăn thông minh giúp gia đình Việt lên thực đơn cân bằng, đi chợ gọn nhẹ và
-                vào bếp vui hơn mỗi ngày.
-              </p>
-            </div>
-
-            <div className="lp-footer-col">
-              <h4>Khám phá</h4>
-              <div className="lp-footer-links">
-                <a href="#features">Điểm nổi bật</a>
-                <a href="#how-it-works">Cách hoạt động</a>
-                <a href="#preview">Gợi ý món ăn</a>
-                <a href="#catalog">Kho công thức</a>
-              </div>
-            </div>
-
-            <div className="lp-footer-col">
-              <h4>Tài khoản</h4>
-              <div className="lp-footer-links">
-                <button type="button" onClick={() => handleOpenAuth('login')}>Đăng nhập</button>
-                <button type="button" onClick={() => handleOpenAuth('register')}>Đăng ký miễn phí</button>
-              </div>
-            </div>
-
-            <div className="lp-footer-col">
-              <h4>Liên hệ</h4>
-              <div className="lp-footer-links">
-                <a href="mailto:dailymeal.noreply@gmail.com">dailymeal.noreply@gmail.com</a>
-                <span>Thứ 2 – Chủ nhật · 08:00 – 21:00</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="lp-footer-bottom">
-            <span>© {CURRENT_YEAR} DailyMeal — Bữa cơm ngon, hạnh phúc hơn.</span>
-            <span>Thiết kế tối ưu cho bữa cơm gia đình Việt</span>
-          </div>
+      {/* 8. Khối kết trang hợp nhất: 1 ảnh nền đá phiến tối liền khối bao trùm cả CTA + Footer, không đường cắt ngăn cách */}
+      <div className="lp-closing-band">
+        <div className="lp-closing-media" aria-hidden="true">
+          <img
+            src={closingFeastImg}
+            alt=""
+            className="lp-closing-bg-img"
+            loading="lazy"
+          />
+          <div className="lp-closing-scrim" />
         </div>
-      </footer>
+
+        <section className="lp-cta-banner" aria-label="Bắt đầu sử dụng DailyMeal">
+          <div className="lp-container lp-cta-inner">
+              <div className="lp-cta-content" data-lp-reveal="up">
+                <h2>
+                  Hôm nay ăn gì?
+                  <br />
+                  Đã có DailyMeal lo!
+                </h2>
+                <p>
+                  Đăng ký miễn phí ngay hôm nay để nhận thực đơn cân bằng, danh sách đi chợ gọn gàng
+                  và hàng nghìn công thức nấu ăn chuẩn vị gia đình Việt.
+                </p>
+                <div className="lp-cta-actions">
+                  <button
+                    type="button"
+                    id="lp-cta-register"
+                    className="lp-btn-cta-primary"
+                    onClick={() => handleOpenAuth('register')}
+                  >
+                    Đăng ký miễn phí
+                    <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    id="lp-cta-login"
+                    className="lp-btn-cta-outline"
+                    onClick={() => handleOpenAuth('login')}
+                  >
+                    Đăng nhập
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lp-cta-emote" aria-hidden="true">
+              <svg
+                className="lp-cta-emote-arrow"
+                viewBox="0 0 64 46"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M8 41C13 24 27 14 54 15"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M45 8L55.5 15.2L44.5 23"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <div className="lp-cta-emote-text">
+                <span>Ăn ngon hơn,</span>
+                <span className="lp-cta-emote-line2">
+                  Sống vui hơn!
+                  <svg
+                    className="lp-cta-emote-heart"
+                    viewBox="0 0 28 26"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M14 23.2C14 23.2 3.2 16.4 2.6 9.3C2.2 4.8 5.8 2 9.5 2.4C11.9 2.7 13.4 4.5 14 6.2C14.6 4.5 16.4 2.4 19 2.4C22.7 2.4 25.8 5.4 25.4 9.6C24.7 16.5 14 23.2 14 23.2Z"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Footer hợp nhất cùng nền tối & chữ trắng sắc nét */}
+          <footer className="lp-footer">
+            <div className="lp-container">
+              <div className="lp-footer-grid">
+                <div>
+                  <div className="lp-footer-brand">
+                    <BrandLogo size="header" theme="dark" />
+                  </div>
+                  <p className="lp-footer-desc">
+                    Trợ lý bữa ăn thông minh giúp gia đình Việt lên thực đơn cân bằng, đi chợ gọn nhẹ và
+                    vào bếp vui hơn mỗi ngày.
+                  </p>
+                </div>
+
+                <div className="lp-footer-col">
+                  <h4>Khám phá</h4>
+                  <div className="lp-footer-links">
+                    <a href="#features" onClick={e => handleScrollToSection(e, 'features')}>Điểm nổi bật</a>
+                    <a href="#solutions" onClick={e => handleScrollToSection(e, 'solutions')}>Giải pháp</a>
+                    <a href="#how-it-works" onClick={e => handleScrollToSection(e, 'how-it-works')}>Cách hoạt động</a>
+                    <a href="#preview" onClick={e => handleScrollToSection(e, 'preview')}>Gợi ý món ăn</a>
+                    <a href="#catalog" onClick={e => handleScrollToSection(e, 'catalog')}>Kho công thức</a>
+                  </div>
+                </div>
+
+                <div className="lp-footer-col">
+                  <h4>Tài khoản</h4>
+                  <div className="lp-footer-links">
+                    <button type="button" onClick={() => handleOpenAuth('login')}>Đăng nhập</button>
+                    <button type="button" onClick={() => handleOpenAuth('register')}>Đăng ký miễn phí</button>
+                  </div>
+                </div>
+
+                <div className="lp-footer-col">
+                  <h4>Liên hệ</h4>
+                  <div className="lp-footer-links">
+                    <a href="mailto:dailymeal.noreply@gmail.com">dailymeal.noreply@gmail.com</a>
+                    <span>Thứ 2 – Chủ nhật · 08:00 – 21:00</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lp-footer-bottom">
+                <span>© {CURRENT_YEAR} DailyMeal — Bữa cơm ngon, hạnh phúc hơn.</span>
+                <span>Thiết kế tối ưu cho bữa cơm gia đình Việt</span>
+              </div>
+            </div>
+          </footer>
+        </div>
+
+      {/* Hộp thoại xem nhanh công thức khi khách bấm vào ảnh món ăn trên trang giới thiệu */}
+      <RecipeQuickViewModal
+        recipeId={previewingDish?.id || null}
+        initialDish={previewingDish}
+        guestMode
+        onClose={() => setPreviewingDish(null)}
+        onStartCook={() => handleOpenAuth('register')}
+      />
     </div>
   )
 }

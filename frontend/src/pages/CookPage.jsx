@@ -19,23 +19,28 @@ import {
   Clock,
   Flame,
   ListChecks,
+  Minus,
   Pause,
   Play,
   Plus,
   RotateCcw,
-  Search,
   ShoppingBasket,
   Sparkles,
-  Utensils,
+  Users,
   X,
 } from 'lucide-react'
 import { dishes as fallbackDishes } from '@/data/dishes'
 import { recipesApi } from '@/services'
 import { stripDishEmoji } from '@/services/recipesApi'
 import { useApp } from '@/context/AppContext'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { getDishAllergyMatches } from '@/utils/allergies'
+import { getLocalDateStr } from '@/utils/date'
 import { getSlotDishIds } from '@/utils/mealPlan'
+import { fetchTodayNutritionMap } from '@/utils/recipeNutrition'
+import { buildScaledIngredientEntries, clampServings, getScaledRawIngredients } from '@/utils/servings'
+import { getScopedStorageKey, getUserScopeId } from '@/utils/userStorage'
 import dishFallback from '@/assets/dish-fallback.svg'
 
 const COOK_EXTRA_DISHES_STORAGE_KEY = 'dm_cook_extra_dishes_v1'
@@ -126,9 +131,15 @@ const UNIT_CONVERSIONS = [
   { name: '1 Nhúm gia vị', value: '~1 – 2 gram', note: 'Kẹp giữa 2 đầu ngón tay' },
 ]
 
-function loadExtraCookDishes() {
+/**
+ * Đọc danh sách món nấu thêm ngoài thực đơn đã lưu theo đúng phạm vi `userScope`.
+ *
+ * @param {string} userScope - Định danh phạm vi người dùng.
+ * @returns {Array<object>}
+ */
+function loadExtraCookDishes(userScope) {
   try {
-    const raw = localStorage.getItem(COOK_EXTRA_DISHES_STORAGE_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(COOK_EXTRA_DISHES_STORAGE_KEY, userScope))
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
@@ -141,18 +152,18 @@ function loadExtraCookDishes() {
   return []
 }
 
-function saveExtraCookDishes(list) {
+/**
+ * Lưu danh sách món nấu thêm theo đúng phạm vi `userScope` để tránh rò rỉ giữa các tài khoản.
+ *
+ * @param {Array<object>} list - Danh sách món nấu thêm.
+ * @param {string} userScope - Định danh phạm vi người dùng.
+ */
+function saveExtraCookDishes(list, userScope) {
   try {
-    localStorage.setItem(COOK_EXTRA_DISHES_STORAGE_KEY, JSON.stringify(list))
+    localStorage.setItem(getScopedStorageKey(COOK_EXTRA_DISHES_STORAGE_KEY, userScope), JSON.stringify(list))
   } catch {
     // Bỏ qua lỗi ghi storage
   }
-}
-
-function formatQtyNum(val) {
-  const num = Number(val)
-  if (!Number.isFinite(num)) return ''
-  return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)))
 }
 
 function normalizeIngName(raw) {
@@ -162,14 +173,9 @@ function normalizeIngName(raw) {
     .trim()
 }
 
-function buildPrepIngredients(dish, fridgeItems, groceryIngredients, groceryChecked) {
+function buildPrepIngredients(dish, fridgeItems, groceryIngredients, groceryChecked, targetServings) {
   if (!dish) return []
-  const rawList =
-    Array.isArray(dish.rawIngredients) && dish.rawIngredients.length > 0
-      ? dish.rawIngredients
-      : Array.isArray(dish.ingredients)
-        ? dish.ingredients
-        : []
+  const scaledEntries = buildScaledIngredientEntries(dish, targetServings)
 
   const lowerFridge = (fridgeItems || []).map(f => String(f || '').toLowerCase().trim()).filter(Boolean)
   const groceryLower = (groceryIngredients || []).map((item, idx) => ({
@@ -177,27 +183,8 @@ function buildPrepIngredients(dish, fridgeItems, groceryIngredients, groceryChec
     isBought: groceryChecked?.has(idx),
   }))
 
-  return rawList.map((entry, idx) => {
-    let name = ''
-    let qtyLabel = ''
-    let displayText = ''
-
-    if (typeof entry === 'string') {
-      displayText = entry.trim()
-      const m = displayText.match(/^([\d.,/]+\s*\S+)\s+(.+)$/)
-      if (m) {
-        qtyLabel = m[1].trim()
-        name = m[2].trim()
-      } else {
-        name = displayText
-      }
-    } else if (entry && typeof entry === 'object') {
-      name = String(entry.ingredient_name || entry.name || '').trim()
-      const q = formatQtyNum(entry.quantity)
-      const u = String(entry.unit || '').trim()
-      qtyLabel = [q, u].filter(Boolean).join(' ')
-      displayText = [qtyLabel, name].filter(Boolean).join(' ')
-    }
+  return scaledEntries.map(entry => {
+    const { idx, name, qtyLabel, displayText } = entry
 
     const norm = (name || normalizeIngName(displayText)).toLowerCase()
     const inFridge =
@@ -264,14 +251,24 @@ function extractRealSteps(dish) {
   }))
 }
 
-export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
+export default function CookPage({
+  activeRecipeId,
+  cookSource = 'plan',
+  cookDateKey = null,
+  cookTriggerKey = 0,
+  onShowRecipe,
+  onNavigate,
+}) {
   const toast = useToast()
+  const { user } = useAuth()
+  const userScope = getUserScopeId(user)
   const {
     catalogDishes,
     dishCache,
     registerDishInCache,
     savedDishes,
     weekPlan,
+    getDayServings,
     fridgeItems,
     ingredients,
     checked,
@@ -282,8 +279,10 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   // Hỗ trợ công cụ phụ (Cứu món & Mẹo bếp) ngoài luồng Studio chính
   const [studioUtility, setStudioUtility] = useState('studio') // 'studio' | 'rescue'
 
-  // Món thêm ngoài thực đơn để nấu hôm nay (lưu bền trong localStorage)
-  const [extraCookDishes, setExtraCookDishes] = useState(() => loadExtraCookDishes())
+  // Món thêm ngoài thực đơn để nấu hôm nay (cô lập theo từng tài khoản trong localStorage)
+  const [extraCookDishes, setExtraCookDishes] = useState(() => loadExtraCookDishes(userScope))
+  // Khử trùng ghi nhận lịch sử nấu ăn nếu người dùng quay lại bước cuối trong cùng phiên nấu
+  const recordedCookDishRef = useRef(null)
 
   // Món ăn hôm nay từ Thực đơn tuần (Meal Planner)
   const [todayIndex] = useState(() => (new Date().getDay() + 6) % 7)
@@ -326,10 +325,20 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     fallbackDishes[0]?.id ||
     null
 
-  const [prevActiveId, setPrevActiveId] = useState(activeRecipeId)
+  const [prevNavSignature, setPrevNavSignature] = useState(
+    () => `${activeRecipeId || ''}|${cookSource}|${cookDateKey || ''}|${cookTriggerKey}`
+  )
   const [selectedDishId, setSelectedDishId] = useState(defaultDishId)
+  // Chế độ khẩu phần 1 chiều (Thực đơn -> Vào bếp):
+  // - Mở từ "Khám phá món ăn" -> mặc định 1 người.
+  // - Mở từ "Vào bếp / Thực đơn" -> nhận đúng số người đang đặt ở Thực đơn.
+  // - Mọi thao tác bấm (- / +) tại Vào bếp chỉ lưu cục bộ trong `localCookServingsOverride`, KHÔNG ghi ngược về Thực đơn.
+  const [isExploreServingsMode, setIsExploreServingsMode] = useState(cookSource === 'explore')
+  const [localCookServingsOverride, setLocalCookServingsOverride] = useState(null)
+  const [planServingsDateKey, setPlanServingsDateKey] = useState(() => cookDateKey || getLocalDateStr())
   const [fetchedDish, setFetchedDish] = useState(null)
   const [settledDishId, setSettledDishId] = useState(null)
+  const [realKcalMap, setRealKcalMap] = useState({})
   const loadingDetail = Boolean(
     selectedDishId &&
       settledDishId !== selectedDishId &&
@@ -343,16 +352,8 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const [prepChecked, setPrepChecked] = useState({})
 
   // Tiện ích giao diện trong lúc nấu
-  const [isLargeText, setIsLargeText] = useState(false)
-  const [showIngDrawer, setShowIngDrawer] = useState(false)
   const [showStepsDrawer, setShowStepsDrawer] = useState(false)
   const [brokenStepImgs, setBrokenStepImgs] = useState({})
-
-  // Modal tìm và thêm món từ kho công thức
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [pickerQuery, setPickerQuery] = useState('')
-  const [searchResults, setSearchResults] = useState([])
-  const [searching, setSearching] = useState(false)
 
   const selectedDish = useMemo(() => {
     if (!selectedDishId) return null
@@ -372,20 +373,27 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
   const timerTouchedDishIdRef = useRef(null)
   const timerRef = useRef(null)
 
-  // Đồng bộ khi chuyển món từ trang khác (URL /cook?recipe=ID) — luôn reset toàn bộ bước & nguyên liệu về từ đầu
-  if (activeRecipeId && activeRecipeId !== prevActiveId) {
-    setPrevActiveId(activeRecipeId)
-    setSelectedDishId(activeRecipeId)
+  // Đồng bộ khi chuyển trang/món từ bên ngoài (Khám phá món ăn vs Thực đơn vs bấm trực tiếp tab Vào bếp)
+  const currentNavSignature = `${activeRecipeId || ''}|${cookSource}|${cookDateKey || ''}|${cookTriggerKey}`
+  if (currentNavSignature !== prevNavSignature) {
+    setPrevNavSignature(currentNavSignature)
+    const nextDishId = activeRecipeId || defaultDishId
+    if (nextDishId) setSelectedDishId(nextDishId)
+    setIsExploreServingsMode(cookSource === 'explore')
+    setLocalCookServingsOverride(null)
+    if (cookSource !== 'explore') {
+      // Mở từ Thực đơn hoặc bấm trực tiếp tab Vào bếp -> lấy theo số người đang đặt ở Thực đơn
+      setPlanServingsDateKey(cookDateKey || getLocalDateStr())
+    }
     setStudioUtility('studio')
     setStudioMode('prep')
     setCurrentStepIdx(0)
     setDoneSteps({})
     setPrepChecked({})
     setBrokenStepImgs({})
-    setShowIngDrawer(false)
     setShowStepsDrawer(false)
     setIsTimerRunning(false)
-    const cached = dishCache[activeRecipeId]
+    const cached = nextDishId ? dishCache[nextDishId] : null
     if (cached) setTimerSeconds((cached.time || 20) * 60)
   }
 
@@ -414,6 +422,40 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     }
   }, [selectedDishId, registerDishInCache])
 
+  // Nạp năng lượng kcal thực từ bảng nguyên liệu PostgreSQL cho món đang chọn (có cache, đồng bộ Trang chủ)
+  useEffect(() => {
+    if (!selectedDish?.id) return undefined
+    let active = true
+    fetchTodayNutritionMap([selectedDish], registerDishInCache)
+      .then(map => {
+        if (!active || !map) return
+        const info = map[selectedDish.id]
+        if (info?.kcal > 0) {
+          setRealKcalMap(prev =>
+            prev[selectedDish.id] === info.kcal ? prev : { ...prev, [selectedDish.id]: info.kcal }
+          )
+        }
+      })
+      .catch(() => {
+        // Dùng fallback `selectedDish.cal` nếu mạng gián đoạn
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedDish, registerDishInCache])
+
+  // Giới hạn chiều cao khung Chuẩn bị nấu đúng bằng 1 màn hình dưới Topbar:
+  // kéo qua thanh chọn món là chạm đáy trang (như hình mẫu), chỉ cột Nguyên liệu & Các bước bên phải cuộn độc lập
+  const isPrepViewportLocked = Boolean(studioUtility === 'studio' && studioMode === 'prep' && selectedDish)
+  useEffect(() => {
+    if (!isPrepViewportLocked) return undefined
+    const body = document.body
+    body.classList.add('dm-cook-prep-view')
+    return () => {
+      body.classList.remove('dm-cook-prep-view')
+    }
+  }, [isPrepViewportLocked])
+
   // Bộ đếm Timer chạy từng giây
   useEffect(() => {
     if (!isTimerRunning) {
@@ -434,77 +476,10 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     return () => clearInterval(timerRef.current)
   }, [isTimerRunning, selectedDish?.name, toast])
 
-  // Đồng bộ danh sách món thêm ngoài thực đơn vào localStorage
+  // Đồng bộ danh sách món thêm ngoài thực đơn vào localStorage theo đúng tài khoản hiện hành
   useEffect(() => {
-    saveExtraCookDishes(extraCookDishes)
-  }, [extraCookDishes])
-
-  // Đóng modal Thêm món khi nhấn phím Escape
-  useEffect(() => {
-    if (!pickerOpen) return undefined
-    function onKeyEsc(e) {
-      if (e.key === 'Escape') setPickerOpen(false)
-    }
-    document.addEventListener('keydown', onKeyEsc)
-    return () => document.removeEventListener('keydown', onKeyEsc)
-  }, [pickerOpen])
-
-  // Tìm công thức từ API (tên món & nguyên liệu) khi mở modal Thêm món cần nấu
-  useEffect(() => {
-    if (!pickerOpen) return undefined
-    const q = pickerQuery.trim()
-    if (!q) return undefined
-    let active = true
-    const lower = q.toLowerCase()
-    const localMatches = catalogDishes.filter(d => {
-      const nameHit = d.name?.toLowerCase().includes(lower)
-      const ingHit = Array.isArray(d.ingredients)
-        ? d.ingredients.some(ing => String(ing || '').toLowerCase().includes(lower))
-        : false
-      return nameHit || ingHit
-    })
-
-    const t = setTimeout(() => {
-      setSearching(true)
-      recipesApi
-        .list({ q, limit: 12 })
-        .then(({ items }) => {
-          if (!active) return
-          const mergedMap = new Map()
-          ;(items || []).forEach(item => {
-            if (item?.id) mergedMap.set(item.id, item)
-          })
-          localMatches.forEach(item => {
-            if (item?.id && !mergedMap.has(item.id) && mergedMap.size < 14) {
-              mergedMap.set(item.id, item)
-            }
-          })
-          setSearchResults(Array.from(mergedMap.values()))
-        })
-        .catch(() => {
-          if (!active) return
-          setSearchResults(localMatches.slice(0, 12))
-        })
-        .finally(() => {
-          if (active) setSearching(false)
-        })
-    }, 220)
-    return () => {
-      active = false
-      clearTimeout(t)
-    }
-  }, [pickerOpen, pickerQuery, catalogDishes])
-
-  // Danh sách món của Thực đơn hôm nay (gồm món trong kế hoạch ngày + món người dùng thêm)
-  const todayDishIds = useMemo(
-    () => new Set(todayAndExtraDishes.map(d => d.id)),
-    [todayAndExtraDishes]
-  )
-
-  const modalDefaultDishes = useMemo(
-    () => catalogDishes.filter(d => d?.id && !todayDishIds.has(d.id)).slice(0, 8),
-    [catalogDishes, todayDishIds]
-  )
+    saveExtraCookDishes(extraCookDishes, userScope)
+  }, [extraCookDishes, userScope])
 
   const stripDishes = useMemo(
     () =>
@@ -515,9 +490,23 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     [todayAndExtraDishes]
   )
 
+  // Số người ăn hiển thị theo luồng 1 chiều (Thực đơn -> Vào bếp):
+  // - Mở từ "Khám phá món ăn" -> mặc định 1 người.
+  // - Mở từ tab "Vào bếp" / "Lên thực đơn" -> lấy đúng số người đang cài ở Thực đơn.
+  // - Chỉnh (- / +) trong Vào bếp chỉ áp dụng cục bộ cho món đang nấu, KHÔNG sửa số người bên Lên thực đơn.
+  const [todayDateKey] = useState(() => getLocalDateStr())
+  const effectivePlanDateKey = planServingsDateKey || todayDateKey
+  const baseCookServings = isExploreServingsMode ? 1 : getDayServings(effectivePlanDateKey)
+  const cookServings = localCookServingsOverride ?? baseCookServings
+
+  /** Cập nhật số người ăn cục bộ tại trang Vào bếp (không ghi ngược về tab Lên thực đơn). */
+  function handleChangeCookServings(nextCount) {
+    setLocalCookServingsOverride(clampServings(nextCount, 1))
+  }
+
   const prepIngredients = useMemo(
-    () => buildPrepIngredients(selectedDish, fridgeItems, ingredients, checked),
-    [selectedDish, fridgeItems, ingredients, checked]
+    () => buildPrepIngredients(selectedDish, fridgeItems, ingredients, checked, cookServings),
+    [selectedDish, fridgeItems, ingredients, checked, cookServings]
   )
 
   const realSteps = useMemo(() => extractRealSteps(selectedDish), [selectedDish])
@@ -544,23 +533,17 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       ? Math.round(((studioMode === 'done' ? realSteps.length : Math.max(doneCount, safeStepIdx + 1)) / realSteps.length) * 100)
       : 0
 
-  function handlePickerQueryChange(nextVal) {
-    setPickerQuery(nextVal)
-    if (!nextVal.trim()) {
-      setSearchResults([])
-      setSearching(false)
-    }
-  }
-
-  /** Chọn một món để nấu — luôn đặt lại toàn bộ nguyên liệu và các bước thực hiện về ban đầu. */
+  /** Chọn một món để nấu — luôn đặt lại nguyên liệu, khẩu phần tạm và các bước thực hiện về ban đầu. */
   function handleSelectDish(dish) {
     if (!dish?.id) return
+    setLocalCookServingsOverride(null)
+    if (dish.isPlanned) {
+      // Chọn món thuộc thanh Thực đơn hôm nay -> nhận đúng số người ăn đang cài ở Thực đơn hôm nay
+      setIsExploreServingsMode(false)
+      setPlanServingsDateKey(todayDateKey)
+    }
     setStudioUtility('studio')
     setSelectedDishId(dish.id)
-    setPickerOpen(false)
-    setPickerQuery('')
-    setSearchResults([])
-    setShowIngDrawer(false)
     setShowStepsDrawer(false)
     setBrokenStepImgs({})
     setIsTimerRunning(false)
@@ -570,31 +553,9 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     setCurrentStepIdx(0)
     setDoneSteps({})
     setPrepChecked({})
+    recordedCookDishRef.current = null
 
     if (onShowRecipe) onShowRecipe(dish.id)
-  }
-
-  function handleAddAndCookDish(dish) {
-    if (!dish?.id) return
-    registerDishInCache(dish)
-    const alreadyInToday = todayPlannedDishes.some(d => d.id === dish.id)
-    if (!alreadyInToday) {
-      setExtraCookDishes(prev => {
-        if (prev.some(d => d.id === dish.id)) return prev
-        const summary = {
-          id: dish.id,
-          name: dish.name,
-          time: dish.time,
-          img: dish.img,
-          category: dish.category,
-          servings: dish.servings,
-          desc: dish.desc,
-        }
-        return [summary, ...prev]
-      })
-      toast(`Đã thêm "${stripDishEmoji(dish.name)}" vào danh sách cần nấu hôm nay`)
-    }
-    handleSelectDish(dish)
   }
 
   function handleRemoveExtraDish(dishId) {
@@ -626,11 +587,15 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       return
     }
     setStudioMode('cooking')
-    setShowIngDrawer(false)
     setShowStepsDrawer(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  /**
+   * Đánh dấu hoàn thành bước nấu hiện tại và chuyển sang bước kế tiếp.
+   * Không ghi lẻ từng món ngay trong ngày vào Lịch sử mâm cơm — toàn bộ các bữa có món
+   * trong thực đơn hôm nay sẽ được tự động tổng hợp và lưu theo từng bữa Sáng / Trưa / Tối sau 00:00.
+   */
   function handleCompleteAndNext() {
     const idx = safeStepIdx
     setDoneSteps(prev => ({ ...prev, [idx]: true }))
@@ -638,6 +603,13 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
       setIsTimerRunning(false)
       setStudioMode('done')
       window.scrollTo({ top: 0, behavior: 'smooth' })
+
+      if (selectedDish?.id && recordedCookDishRef.current !== selectedDish.id) {
+        recordedCookDishRef.current = selectedDish.id
+        toast(
+          `Hoàn thành "${stripDishEmoji(selectedDish.name)}"! Thực đơn hôm nay sẽ tự động lưu vào Lịch sử sau 00:00.`
+        )
+      }
     } else {
       setCurrentStepIdx(idx + 1)
     }
@@ -652,6 +624,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
     setPrepChecked({})
     setCurrentStepIdx(0)
     setStudioMode('prep')
+    recordedCookDishRef.current = null
     timerTouchedDishIdRef.current = null
     setIsTimerRunning(false)
     setTimerSeconds((selectedDish?.time || 20) * 60)
@@ -678,19 +651,22 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
   function handlePushMissingToShopping() {
     if (!selectedDish) return
-    const source =
-      Array.isArray(selectedDish.rawIngredients) && selectedDish.rawIngredients.length > 0
-        ? selectedDish.rawIngredients
-        : selectedDish.ingredients
-    const { addedCount, skippedFromFridge } = addBulkIngredients(source)
-    if (addedCount > 0) {
-      toast(
-        skippedFromFridge > 0
-          ? `Đã thêm ${addedCount} nguyên liệu vào Đi chợ (trừ ${skippedFromFridge} món sẵn trong tủ lạnh)`
-          : `Đã thêm ${addedCount} nguyên liệu của "${stripDishEmoji(selectedDish.name)}" vào Đi chợ`
-      )
+    const scaledSource = getScaledRawIngredients(selectedDish, cookServings)
+    const { addedCount, mergedCount, reducedFromFridge, skippedFromFridge } = addBulkIngredients(scaledSource)
+    const parts = []
+    if (addedCount > 0) parts.push(`thêm mới ${addedCount}`)
+    if (mergedCount > 0) parts.push(`cộng dồn ${mergedCount}`)
+
+    if (parts.length > 0) {
+      const notes = []
+      if (reducedFromFridge > 0) notes.push(`đã trừ lượng sẵn có của ${reducedFromFridge} món`)
+      if (skippedFromFridge > 0) notes.push(`bỏ qua ${skippedFromFridge} món đã đủ trong tủ lạnh`)
+      const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : ''
+      toast(`Đã ${parts.join(' và ')} nguyên liệu (cho ${cookServings} người) vào Đi chợ${suffix}.`)
+    } else if (skippedFromFridge > 0) {
+      toast('Toàn bộ nguyên liệu của món này đã có đủ trong Tủ lạnh.')
     } else {
-      toast('Nguyên liệu của món này đã có đủ trong Tủ lạnh hoặc Sổ Đi chợ.')
+      toast('Nguyên liệu của món này đã được cập nhật trong Sổ Đi chợ.')
     }
   }
 
@@ -702,8 +678,21 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
   const hasResumeProgress = studioMode === 'prep' && Object.values(doneSteps).some(Boolean)
 
+  // Chuỗi năng lượng hiển thị ngay bên phải Thời gian nấu (ưu tiên kcal thật tính từ PostgreSQL)
+  const displayKcalLabel = useMemo(() => {
+    if (!selectedDish) return ''
+    const realVal = realKcalMap[selectedDish.id]
+    if (Number.isFinite(realVal) && realVal > 0) {
+      return `${Math.round(realVal).toLocaleString('vi-VN')} kcal`
+    }
+    return selectedDish.cal || ''
+  }, [selectedDish, realKcalMap])
+
   return (
-    <section id="page-cook" className={`cs-page${isLargeText ? ' is-large-text' : ''}`}>
+    <section
+      id="page-cook"
+      className={`cs-page${isPrepViewportLocked ? ' is-prep-locked' : ''}`}
+    >
       {/* Nút quay lại khi đang mở công cụ phụ (Cứu món & Mẹo bếp) */}
       {studioUtility !== 'studio' && (
         <div className="cs-utility-backbar" role="navigation" aria-label="Quay lại hướng dẫn nấu ăn">
@@ -745,7 +734,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                 <div className="cs-quick-chips">
                   {stripDishes.length === 0 ? (
                     <div className="cs-strip-empty">
-                      <span>Hôm nay chưa có món nào. Bấm “+ Thêm món cần nấu” hoặc lập thực đơn tuần.</span>
+                      <span>Hôm nay chưa có món nào. Hãy lập thực đơn tuần để bắt đầu vào bếp.</span>
                       {onNavigate && (
                         <button
                           type="button"
@@ -796,148 +785,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                     })
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  className="cs-btn-add-cook"
-                  onClick={() => setPickerOpen(true)}
-                  aria-expanded={pickerOpen}
-                >
-                  <Plus size={15} strokeWidth={2.4} />
-                  <span>Thêm món cần nấu</span>
-                </button>
               </div>
-
-              {/* Modal tìm kiếm & thêm món cần nấu */}
-              {pickerOpen && (
-                <div
-                  className="cs-modal-backdrop"
-                  role="presentation"
-                  onClick={e => {
-                    if (e.target === e.currentTarget) setPickerOpen(false)
-                  }}
-                >
-                  <div
-                    className="cs-add-modal"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="cs-add-modal-title"
-                  >
-                    <div className="cs-modal-head">
-                      <div>
-                        <span className="cs-eyebrow">KHO CÔNG THỨC DAILYMEAL</span>
-                        <h3 id="cs-add-modal-title">Thêm món cần nấu hôm nay</h3>
-                      </div>
-                      <button
-                        type="button"
-                        className="cs-modal-close"
-                        onClick={() => setPickerOpen(false)}
-                        aria-label="Đóng hộp tìm món"
-                      >
-                        <X size={17} />
-                      </button>
-                    </div>
-
-                    <div className="cs-search-input-wrap">
-                      <Search size={16} strokeWidth={2} />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={pickerQuery}
-                        onChange={e => handlePickerQueryChange(e.target.value)}
-                        placeholder="Tìm theo tên món hoặc nguyên liệu (VD: Cá kho, Trứng, Cà chua...)"
-                        aria-label="Tìm công thức để thêm vào danh sách nấu"
-                      />
-                      {pickerQuery && (
-                        <button
-                          type="button"
-                          className="cs-search-clear"
-                          onClick={() => handlePickerQueryChange('')}
-                          aria-label="Xóa từ khóa"
-                        >
-                          <X size={14} />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="cs-modal-results">
-                      {pickerQuery.trim() ? (
-                        searching ? (
-                          <p className="cs-search-note">Đang tìm trong kho công thức…</p>
-                        ) : searchResults.length === 0 ? (
-                          <p className="cs-search-note">
-                            Không tìm thấy công thức phù hợp với "{pickerQuery}". Thử từ khóa khác nhé.
-                          </p>
-                        ) : (
-                          <ul>
-                            {searchResults.map(dish => {
-                              const alreadyAdded = todayDishIds.has(dish.id)
-                              return (
-                                <li key={dish.id}>
-                                  <button
-                                    type="button"
-                                    className="cs-search-row"
-                                    onClick={() => handleAddAndCookDish(dish)}
-                                  >
-                                    <img
-                                      src={dish.img}
-                                      alt=""
-                                      onError={e => {
-                                        e.currentTarget.onerror = null
-                                        e.currentTarget.src = dishFallback
-                                      }}
-                                    />
-                                    <div>
-                                      <strong>{stripDishEmoji(dish.name)}</strong>
-                                      <span>{dish.time} phút</span>
-                                    </div>
-                                    <span className={`cs-row-cta${alreadyAdded ? ' is-added' : ''}`}>
-                                      {alreadyAdded ? 'Mở nấu' : '+ Thêm & Nấu'}
-                                    </span>
-                                  </button>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        )
-                      ) : modalDefaultDishes.length === 0 ? (
-                        <p className="cs-search-note">
-                          Nhập tên món ăn hoặc nguyên liệu bạn muốn nấu để tìm kiếm.
-                        </p>
-                      ) : (
-                        <>
-                          <span className="cs-modal-subhead">Gợi ý từ kho công thức</span>
-                          <ul>
-                            {modalDefaultDishes.map(dish => (
-                              <li key={dish.id}>
-                                <button
-                                  type="button"
-                                  className="cs-search-row"
-                                  onClick={() => handleAddAndCookDish(dish)}
-                                >
-                                  <img
-                                    src={dish.img}
-                                    alt=""
-                                    onError={e => {
-                                      e.currentTarget.onerror = null
-                                      e.currentTarget.src = dishFallback
-                                    }}
-                                  />
-                                  <div>
-                                    <strong>{stripDishEmoji(dish.name)}</strong>
-                                    <span>{dish.time} phút</span>
-                                  </div>
-                                  <span className="cs-row-cta">+ Thêm & Nấu</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -968,7 +816,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                   <aside className="cs-dish-panel">
                     <div className="cs-dish-media">
                       <img
-                        src={selectedDish.img}
+                        src={selectedDish.img || dishFallback}
                         alt={stripDishEmoji(selectedDish.name)}
                         onError={e => {
                           e.currentTarget.onerror = null
@@ -977,7 +825,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                       />
                     </div>
 
-                    {/* Thông tin món gọn nhẹ: tên món và thời gian nấu */}
+                    {/* Thông tin món gọn nhẹ: tên món, thời gian nấu và kcal */}
                     <div className="cs-dish-meta">
                       <h2 className="cs-dish-title">{stripDishEmoji(selectedDish.name)}</h2>
 
@@ -986,6 +834,12 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                           <Clock size={14} strokeWidth={2} aria-hidden="true" />
                           <span>Thời gian nấu: <strong>{selectedDish.time} phút</strong></span>
                         </span>
+                        {displayKcalLabel && (
+                          <span className="cs-dish-time-meta cs-dish-kcal-meta">
+                            <Flame size={14} strokeWidth={2} aria-hidden="true" />
+                            <span>Năng lượng: <strong>{displayKcalLabel}</strong></span>
+                          </span>
+                        )}
                       </div>
 
                       {allergyAlerts.length > 0 && (
@@ -1012,9 +866,36 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                           <span className="cs-section-kicker">CHUẨN BỊ TRƯỚC KHI NẤU</span>
                           <h3 id="cs-prep-ing-head">Nguyên liệu cần có</h3>
                         </div>
-                        <span className="cs-section-meta">
-                          Đã sẵn sàng {prepReadyCount}/{prepIngredients.length}
-                        </span>
+
+                        <div className="cs-section-head-right">
+                          {/* Bộ chỉnh số người ăn: mặc định 1 người khi từ Khám phá, hoặc đồng bộ theo Thực đơn */}
+                          <div className="cs-servings-stepper" role="group" aria-label="Điều chỉnh khẩu phần nấu">
+                            <Users size={13.5} strokeWidth={2} aria-hidden="true" />
+                            <button
+                              type="button"
+                              className="cs-servings-btn"
+                              disabled={cookServings <= 1}
+                              onClick={() => handleChangeCookServings(cookServings - 1)}
+                              aria-label="Giảm 1 người ăn"
+                            >
+                              <Minus size={12} strokeWidth={2.4} />
+                            </button>
+                            <span className="cs-servings-val">{cookServings} người</span>
+                            <button
+                              type="button"
+                              className="cs-servings-btn"
+                              disabled={cookServings >= 20}
+                              onClick={() => handleChangeCookServings(cookServings + 1)}
+                              aria-label="Tăng 1 người ăn"
+                            >
+                              <Plus size={12} strokeWidth={2.4} />
+                            </button>
+                          </div>
+
+                          <span className="cs-section-meta">
+                            Đã sẵn sàng {prepReadyCount}/{prepIngredients.length}
+                          </span>
+                        </div>
                       </div>
 
                       <ul className="cs-prep-list">
@@ -1147,7 +1028,7 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
               {/* ── TRẠNG THÁI 2: D. FOCUS COOKING MODE & E. TIMER ── */}
               {studioMode === 'cooking' && activeStep && (
                 <div className="cs-focus-wrap">
-                  {/* Top Bar Focus Mode */}
+                  {/* Thanh đầu Focus Mode gọn gàng: Chuẩn bị (trái) · Tên món ăn (giữa) · Các bước (mobile) */}
                   <div className="cs-focus-topbar">
                     <div className="cs-focus-top-row">
                       <button
@@ -1161,42 +1042,16 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
 
                       <div className="cs-focus-dish-name">
                         <strong>{stripDishEmoji(selectedDish.name)}</strong>
-                        <span>
-                          Bước {String(safeStepIdx + 1).padStart(2, '0')} / {String(realSteps.length).padStart(2, '0')}
-                        </span>
                       </div>
 
                       <div className="cs-focus-toggles">
                         <button
                           type="button"
-                          className={`cs-toggle-chip${showIngDrawer ? ' is-open' : ''}`}
-                          onClick={() => {
-                            setShowIngDrawer(o => !o)
-                            setShowStepsDrawer(false)
-                          }}
-                        >
-                          <Utensils size={13.5} strokeWidth={2} />
-                          <span>Nguyên liệu ({prepIngredients.length})</span>
-                        </button>
-
-                        <button
-                          type="button"
                           className={`cs-toggle-chip cs-mobile-steps-btn${showStepsDrawer ? ' is-open' : ''}`}
-                          onClick={() => {
-                            setShowStepsDrawer(o => !o)
-                            setShowIngDrawer(false)
-                          }}
+                          onClick={() => setShowStepsDrawer(o => !o)}
                         >
                           <ListChecks size={13.5} strokeWidth={2} />
                           <span>Các bước</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className={`cs-toggle-chip${isLargeText ? ' is-open' : ''}`}
-                          onClick={() => setIsLargeText(v => !v)}
-                        >
-                          <span>{isLargeText ? 'Chữ chuẩn' : 'Chữ lớn'}</span>
                         </button>
                       </div>
                     </div>
@@ -1205,26 +1060,6 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                       <div className="cs-focus-progress-fill" style={{ width: `${progressPct}%` }} />
                     </div>
                   </div>
-
-                  {/* Drawer xem nhanh Nguyên liệu ngay khi đang đứng bếp */}
-                  {showIngDrawer && (
-                    <div className="cs-inline-drawer" role="region" aria-label="Nguyên liệu đang nấu">
-                      <div className="cs-drawer-head">
-                        <strong>Nguyên liệu món {stripDishEmoji(selectedDish.name)}</strong>
-                        <button type="button" onClick={() => setShowIngDrawer(false)} aria-label="Đóng nguyên liệu">
-                          <X size={15} />
-                        </button>
-                      </div>
-                      <ul className="cs-drawer-ing-grid">
-                        {prepIngredients.map(it => (
-                          <li key={it.idx}>
-                            <span>{it.name}</span>
-                            {it.qtyLabel && <strong>{it.qtyLabel}</strong>}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
 
                   {/* Drawer danh sách bước cho Mobile */}
                   {showStepsDrawer && (
@@ -1320,18 +1155,23 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                           <span>Bước trước</span>
                         </button>
 
+                        {/* Nút chuyển bước gọn bằng kích thước nút Bước trước, giữ nguyên màu xanh chủ đạo */}
                         <button
                           type="button"
                           className="cs-btn-next"
                           onClick={handleCompleteAndNext}
                         >
-                          <Check size={16} strokeWidth={2.4} />
-                          <span>
-                            {safeStepIdx >= realSteps.length - 1
-                              ? 'Hoàn thành món ăn'
-                              : 'Đánh dấu xong & Bước tiếp'}
-                          </span>
-                          {safeStepIdx < realSteps.length - 1 && <ChevronRight size={16} strokeWidth={2.2} />}
+                          {safeStepIdx >= realSteps.length - 1 ? (
+                            <>
+                              <Check size={16} strokeWidth={2.4} />
+                              <span>Hoàn thành món ăn</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Bước tiếp</span>
+                              <ChevronRight size={16} strokeWidth={2.2} />
+                            </>
+                          )}
                         </button>
                       </div>
                     </article>
@@ -1426,11 +1266,17 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                       className="cs-btn-next"
                       onClick={handleCompleteAndNext}
                     >
-                      <Check size={17} strokeWidth={2.4} />
-                      <span>
-                        {safeStepIdx >= realSteps.length - 1 ? 'Hoàn thành món' : 'Xong & Tiếp theo'}
-                      </span>
-                      {safeStepIdx < realSteps.length - 1 && <ChevronRight size={17} strokeWidth={2.2} />}
+                      {safeStepIdx >= realSteps.length - 1 ? (
+                        <>
+                          <Check size={16} strokeWidth={2.4} />
+                          <span>Hoàn thành món</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Bước tiếp</span>
+                          <ChevronRight size={16} strokeWidth={2.2} />
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1454,28 +1300,14 @@ export default function CookPage({ activeRecipeId, onShowRecipe, onNavigate }) {
                     <span className="cs-done-eyebrow">HOÀN THÀNH CHẾ BIẾN</span>
                     <h2>Món ngon đã sẵn sàng!</h2>
                     <p className="cs-done-dish-name">{stripDishEmoji(selectedDish.name)}</p>
-                    <p className="cs-done-summary">
-                      Đã hoàn tất {realSteps.length}/{realSteps.length} bước · Thời gian công thức: {selectedDish.time} phút · {selectedDish.servings} khẩu phần.
-                    </p>
 
                     <div className="cs-done-actions">
-                      {onNavigate && (
-                        <button
-                          type="button"
-                          className="cs-btn-primary"
-                          onClick={() => onNavigate('plan')}
-                        >
-                          <span>Quay lại Thực đơn tuần</span>
-                          <ArrowRight size={15} strokeWidth={2.2} />
-                        </button>
-                      )}
-
                       <button
                         type="button"
                         className="cs-btn-ghost"
                         onClick={() => {
                           handleRestartCooking()
-                          setPickerOpen(true)
+                          onNavigate?.('recipes')
                         }}
                       >
                         Bắt đầu nấu món khác

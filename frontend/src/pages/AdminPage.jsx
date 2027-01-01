@@ -4,13 +4,31 @@
  * Kết nối trực tiếp với toàn bộ Backend API đã triển khai:
  *   1. Quản lý Công thức món ăn (`GET`, `GET/{id}`, `POST`, `PUT/{id}`, `DELETE/{id}` `/api/v1/recipes`).
  *   2. Quản lý Danh mục Nguyên liệu & Dinh dưỡng (`GET`, `GET/{id}`, `POST`, `PUT/{id}`, `DELETE/{id}` `/api/v1/ingredients`).
- *   3. Kiểm tra trạng thái máy chủ (`GET /health`) & Quản trị RBAC (`Roles`, `Permissions`, `Users`).
+ *   3. Quản trị phân quyền RBAC (`Roles`, `Permissions`, `Users`).
  */
 import { useCallback, useEffect, useState } from 'react'
+import {
+  Activity,
+  Carrot,
+  Check,
+  Eye,
+  Grid3x3,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Tags,
+  Trash2,
+  Users,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useApp } from '@/context/AppContext'
 import { useToast } from '@/context/ToastContext'
-import { dishTypesApi, healthApi, ingredientsApi, recipesApi, COOKING_METHODS } from '@/services'
+import { dishTypesApi, ingredientsApi, recipesApi, COOKING_METHODS } from '@/services'
 import RolesTab from '@/components/admin/RolesTab'
 import PermissionsTab from '@/components/admin/PermissionsTab'
 import RolePermissionMatrixTab from '@/components/admin/RolePermissionMatrixTab'
@@ -18,15 +36,16 @@ import UsersRoleTab from '@/components/admin/UsersRoleTab'
 import DishTypesTab from '@/components/admin/DishTypesTab'
 
 const TABS = [
-  ['recipes', 'Công thức món ăn', 'recipe:edit'],
-  ['dish-types', 'Loại món ăn', 'recipe:edit'],
-  ['ingredients', 'Nguyên liệu & Dinh dưỡng', 'ingredient:edit'],
-  ['roles', 'Vai trò', 'role:manage'],
-  ['permissions', 'Quyền hạn', 'permission:manage'],
-  ['matrix', 'Phân quyền vai trò', 'role:manage'],
-  ['users', 'Gán vai trò tài khoản', 'user:manage'],
+  ['recipes', 'Công thức món ăn', 'recipe:edit', UtensilsCrossed],
+  ['dish-types', 'Loại món ăn', 'recipe:edit', Tags],
+  ['ingredients', 'Nguyên liệu & Dinh dưỡng', 'ingredient:edit', Carrot],
+  ['roles', 'Vai trò', 'role:manage', Shield],
+  ['permissions', 'Quyền hạn', 'permission:manage', KeyRound],
+  ['matrix', 'Phân quyền vai trò', 'role:manage', Grid3x3],
+  ['users', 'Gán vai trò tài khoản', 'user:manage', Users],
 ]
 
+// Danh mục chuẩn 14 nhóm thực phẩm (food_group) khớp 100% bảng `ingredient` trong PostgreSQL
 const FOOD_GROUPS = [
   'Ngũ cốc và sản phẩm chế biến',
   'Khoai củ và sản phẩm chế biến',
@@ -41,28 +60,21 @@ const FOOD_GROUPS = [
   'Đồ hộp',
   'Đồ ngọt (đường, bánh, mứt, kẹo)',
   'Gia vị, nước chấm',
+  'Nước giải khát, bia, rượu',
+]
+
+// Danh mục chuẩn 4 quầy chợ (market_stall) khớp 100% bảng `ingredient` trong PostgreSQL
+const MARKET_STALLS = [
+  'Quầy rau củ',
+  'Quầy thịt cá',
+  'Quầy đậu phụ & chế biến',
+  'Quầy gia vị & đồ khô',
 ]
 
 export default function AdminPage({ onShowRecipe }) {
   const { hasPermission } = useAuth()
   const visible = TABS.filter(t => hasPermission(t[2]))
   const [tab, setTab] = useState(visible[0]?.[0])
-  const [health, setHealth] = useState(null)
-
-  useEffect(() => {
-    let active = true
-    healthApi
-      .ping()
-      .then(info => {
-        if (active) setHealth(info)
-      })
-      .catch(() => {
-        if (active) setHealth({ status: 'offline' })
-      })
-    return () => {
-      active = false
-    }
-  }, [])
 
   if (!visible.length) {
     return <div className="panel">Bạn không có quyền truy cập khu vực quản trị.</div>
@@ -70,33 +82,25 @@ export default function AdminPage({ onShowRecipe }) {
 
   return (
     <section id="page-admin">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+      <div className="admin-page-head">
         <p className="page-intro" style={{ margin: 0 }}>
           Quản trị kho công thức món ăn, nguyên liệu dinh dưỡng, phân quyền và tài khoản người dùng.
         </p>
-        {health && (
-          <span
-            className="badge-verified"
-            style={
-              health.status === 'healthy'
-                ? undefined
-                : { background: '#fde8e8', color: '#9b1c1c' }
-            }
-          >
-            ● API {health.status === 'healthy' ? `Trực tuyến (${health.api_version || 'v1'})` : 'Mất kết nối'}
-          </span>
-        )}
       </div>
 
-      <div className="tabs">
-        {visible.map(([k, label]) => (
+      <div className="tabs" role="tablist" aria-label="Danh mục quản trị">
+        {visible.map(([k, label, , TabIcon]) => (
           <button
             key={k}
             id={'tab-' + k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
             className={tab === k ? 'active' : ''}
             onClick={() => setTab(k)}
           >
-            {label}
+            {TabIcon && <TabIcon size={15} aria-hidden="true" />}
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -348,7 +352,7 @@ function RecipesApiTab({ onShowRecipe }) {
         toast(`Đã cập nhật công thức "${cleanName}"!`)
       } else {
         await recipesApi.create(payload)
-        toast(`Đã thêm công thức mới "${cleanName}" vào PostgreSQL!`)
+        toast(`Đã thêm công thức mới "${cleanName}"!`)
       }
       cancelEdit()
       loadRecipes(editingId ? page : 1, q, dishTypeId)
@@ -381,160 +385,188 @@ function RecipesApiTab({ onShowRecipe }) {
       const count = res?.cached_recipes_count
       toast(
         Number.isFinite(count)
-          ? `Đã làm mới chỉ mục Redis cho ${count.toLocaleString('vi-VN')} công thức!`
-          : 'Đã làm mới chỉ mục công thức trên Redis!'
+          ? `Đã đồng bộ bộ nhớ đệm cho ${count.toLocaleString('vi-VN')} công thức!`
+          : 'Đã làm mới bộ nhớ đệm gợi ý món ăn!'
       )
     } catch (ex) {
-      toast(ex?.message || 'Không thể làm mới chỉ mục Redis')
+      toast(ex?.message || 'Không thể làm mới bộ nhớ đệm')
     } finally {
       setRefreshingCache(false)
     }
   }
 
   return (
-    <>
-      <div className="catalog-toolbar" style={{ marginBottom: 14 }}>
-        <input
-          value={q}
-          onChange={e => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          placeholder="⌕ Tìm công thức món ăn trong PostgreSQL..."
-        />
-        <select
-          value={dishTypeId}
-          onChange={e => {
-            setDishTypeId(e.target.value)
-            setPage(1)
-          }}
-        >
-          <option value="all">Tất cả loại món</option>
-          {dishTypes.map(dt => (
-            <option key={dt.dish_type_id} value={String(dt.dish_type_id)}>
-              {dt.label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="mini-btn"
-          disabled={refreshingCache}
-          onClick={handleRefreshRedisCache}
-          title="Dựng lại chỉ mục công thức trên Redis phục vụ gợi ý món ăn"
-        >
-          {refreshingCache ? 'Đang làm mới Redis…' : '↻ Làm mới cache Redis'}
-        </button>
-        <span className="pf-muted" style={{ alignSelf: 'center', whiteSpace: 'nowrap' }}>
-          Tổng: <strong>{meta.total_items.toLocaleString('vi-VN')}</strong> món • Trang {meta.page}/{meta.total_pages || 1}
-        </span>
+    <div className="rbac-stack">
+      {/* Thanh công cụ tìm kiếm, lọc loại món & thống kê */}
+      <div className="panel rbac-toolbar">
+        <div className="rbac-toolbar-left">
+          <div className="rbac-search-box">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={q}
+              onChange={e => {
+                setQ(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Tìm công thức món ăn theo tên..."
+              aria-label="Tìm kiếm công thức món ăn"
+            />
+          </div>
+
+          <select
+            className="admin-filter-select"
+            value={dishTypeId}
+            onChange={e => {
+              setDishTypeId(e.target.value)
+              setPage(1)
+            }}
+            aria-label="Lọc theo loại món ăn"
+          >
+            <option value="all">Tất cả loại món</option>
+            {dishTypes.map(dt => (
+              <option key={dt.dish_type_id} value={String(dt.dish_type_id)}>
+                {dt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="rbac-toolbar-right">
+          <span className="rbac-stat-chip">
+            <UtensilsCrossed size={13} aria-hidden="true" />
+            {meta.total_items.toLocaleString('vi-VN')} món
+          </span>
+          <button
+            type="button"
+            className="btn-plan-outline rbac-icon-btn"
+            disabled={refreshingCache}
+            onClick={handleRefreshRedisCache}
+            title="Cập nhật lại bộ nhớ đệm phục vụ gợi ý món ăn"
+          >
+            <RefreshCw size={14} className={refreshingCache ? 'rbac-spin' : ''} aria-hidden="true" />
+            {refreshingCache ? 'Đang đồng bộ...' : 'Đồng bộ gợi ý'}
+          </button>
+        </div>
       </div>
 
-      {err && <div className="auth-error" style={{ marginBottom: 12 }}>{err}</div>}
+      {err && <div className="auth-error" role="alert">{err}</div>}
 
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Tên món ăn</th>
-            <th>Loại món</th>
-            <th>Cách nấu</th>
-            <th>Thời gian</th>
-            <th style={{ textAlign: 'right' }}>Thao tác</th>
-          </tr>
-        </thead>
-        <tbody>
-          {loading ? (
-            <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18 }}>Đang tải công thức từ Backend API...</td></tr>
-          ) : items.length === 0 ? (
-            <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18 }}>Không tìm thấy công thức phù hợp.</td></tr>
-          ) : (
-            items.map(r => (
-              <tr key={r.id}>
-                <td><code>#{r.id}</code></td>
-                <td>
-                  <strong>{r.name}</strong>
-                  <div className="pf-muted" style={{ fontSize: 12 }}>
-                    {r.rawIngredients?.length || 0} nguyên liệu • {r.steps?.length || 0} bước
-                  </div>
-                </td>
-                <td>{r.dishTypeLabel}</td>
-                <td>{r.cookingMethodName || '—'}</td>
-                <td>{r.time} phút</td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  {onShowRecipe && (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      style={{ marginRight: 10 }}
-                      onClick={() => onShowRecipe(r.id)}
-                    >
-                      Xem
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ marginRight: 10 }}
-                    onClick={() => startEdit(r.id)}
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ color: '#b84729' }}
-                    onClick={() => handleDeleteRecipe(r.id, r.name)}
-                  >
-                    Xóa
-                  </button>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+      {/* Bảng danh sách công thức */}
+      <div className="rbac-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th style={{ width: 76 }}>ID</th>
+              <th>Tên món ăn</th>
+              <th style={{ width: 170 }}>Loại món</th>
+              <th style={{ width: 160 }}>Cách nấu</th>
+              <th style={{ width: 110 }}>Thời gian</th>
+              <th style={{ width: 225, textAlign: 'right' }}>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={6} className="rbac-empty-cell">Đang tải danh sách công thức...</td></tr>
+            ) : items.length === 0 ? (
+              <tr><td colSpan={6} className="rbac-empty-cell">Không tìm thấy công thức phù hợp.</td></tr>
+            ) : (
+              items.map(r => (
+                <tr key={r.id}>
+                  <td><code>#{r.id}</code></td>
+                  <td>
+                    <strong>{r.name}</strong>
+                    <div className="pf-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                      {r.rawIngredients?.length || 0} nguyên liệu · {r.steps?.length || 0} bước
+                    </div>
+                  </td>
+                  <td>{r.dishTypeLabel}</td>
+                  <td>{r.cookingMethodName || '—'}</td>
+                  <td>{r.time} phút</td>
+                  <td>
+                    <div className="rbac-actions" style={{ justifyContent: 'flex-end' }}>
+                      {onShowRecipe && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => onShowRecipe(r.id)}
+                        >
+                          <Eye size={13} aria-hidden="true" /> Xem
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => startEdit(r.id)}
+                      >
+                        <Pencil size={13} aria-hidden="true" /> Sửa
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn rbac-btn-danger"
+                        onClick={() => handleDeleteRecipe(r.id, r.name)}
+                      >
+                        <Trash2 size={13} aria-hidden="true" /> Xóa
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {meta.total_pages > 1 && (
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-          <button
-            type="button"
-            className="btn-plan-outline"
-            disabled={page <= 1}
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-          >
-            ← Trang trước
-          </button>
-          <button
-            type="button"
-            className="btn-plan-outline"
-            disabled={page >= meta.total_pages}
-            onClick={() => setPage(p => p + 1)}
-          >
-            Trang sau →
-          </button>
+        <div className="admin-pagination">
+          <span className="pf-muted" style={{ fontSize: 13 }}>
+            Trang <strong>{meta.page}</strong> / {meta.total_pages}
+          </span>
+          <div className="admin-pagination-btns">
+            <button
+              type="button"
+              className="btn-plan-outline"
+              disabled={page <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+            >
+              ← Trang trước
+            </button>
+            <button
+              type="button"
+              className="btn-plan-outline"
+              disabled={page >= meta.total_pages}
+              onClick={() => setPage(p => p + 1)}
+            >
+              Trang sau →
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Biểu mẫu Thêm mới / Cập nhật Công thức (`POST` & `PUT /api/v1/recipes`) */}
-      <form className="panel" onSubmit={handleSubmitRecipe} style={{ marginTop: 18, padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h4 style={{ margin: 0 }}>
-            {editingId
-              ? `Chỉnh sửa công thức #${editingId} (PUT /api/v1/recipes/${editingId})`
-              : 'Thêm công thức món ăn mới (POST /api/v1/recipes)'}
-          </h4>
+      {/* Biểu mẫu Thêm mới / Cập nhật Công thức với bố cục 3 cột cân đối */}
+      <form className="panel admin-form-card" onSubmit={handleSubmitRecipe}>
+        <div className="admin-form-head">
+          <div>
+            <span className="admin-form-kicker">
+              {editingId ? `CHỈNH SỬA #${editingId}` : 'CÔNG THỨC MỚI'}
+            </span>
+            <h4 className="admin-form-title">
+              {editingId ? `Chỉnh sửa công thức #${editingId}` : 'Thêm công thức món ăn mới'}
+            </h4>
+          </div>
           {editingId && (
-            <button type="button" className="btn-plan-outline" onClick={cancelEdit}>
-              Hủy chỉnh sửa
+            <button type="button" className="btn-plan-outline rbac-icon-btn" onClick={cancelEdit}>
+              <X size={14} aria-hidden="true" /> Hủy chỉnh sửa
             </button>
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 12 }}>
-          <div className="pf-field">
-            <label>Tên món ăn *</label>
+        {/* Lưới 3 cột × 2 hàng cân đối cho 6 thông tin cơ bản */}
+        <div className="admin-grid-3">
+          <div className="admin-field">
+            <label htmlFor="recipe-name-input">Tên món ăn *</label>
             <input
+              id="recipe-name-input"
               placeholder="VD: Cá lóc kho tộ"
               value={form.recipe_name}
               onChange={e => setForm(f => ({ ...f, recipe_name: e.target.value }))}
@@ -542,15 +574,20 @@ function RecipesApiTab({ onShowRecipe }) {
             />
           </div>
 
-          <div className="pf-field">
-            <label>Loại món ăn *</label>
+          <div className="admin-field">
+            <label htmlFor="recipe-type-select">Loại món ăn *</label>
             <select
+              id="recipe-type-select"
               value={form.dish_type_id}
               onChange={e => setForm(f => ({ ...f, dish_type_id: Number(e.target.value) }))}
             >
               {(dishTypes.length > 0
                 ? dishTypes
-                : [{ dish_type_id: 1, label: 'Món mặn chính' }, { dish_type_id: 2, label: 'Món canh' }, { dish_type_id: 3, label: 'Món ăn kèm / Xào' }]
+                : [
+                    { dish_type_id: 1, label: 'Món mặn chính' },
+                    { dish_type_id: 2, label: 'Món canh' },
+                    { dish_type_id: 3, label: 'Món ăn kèm / Xào' },
+                  ]
               ).map(dt => (
                 <option key={dt.dish_type_id} value={dt.dish_type_id}>
                   {dt.label}
@@ -559,9 +596,10 @@ function RecipesApiTab({ onShowRecipe }) {
             </select>
           </div>
 
-          <div className="pf-field">
-            <label>Phương pháp chế biến *</label>
+          <div className="admin-field">
+            <label htmlFor="recipe-method-select">Phương pháp chế biến *</label>
             <select
+              id="recipe-method-select"
               value={form.cooking_method_id}
               onChange={e => setForm(f => ({ ...f, cooking_method_id: Number(e.target.value) }))}
             >
@@ -573,9 +611,10 @@ function RecipesApiTab({ onShowRecipe }) {
             </select>
           </div>
 
-          <div className="pf-field">
-            <label>Thời gian nấu (phút)</label>
+          <div className="admin-field">
+            <label htmlFor="recipe-time-input">Thời gian nấu (phút)</label>
             <input
+              id="recipe-time-input"
               type="number"
               min="0"
               value={form.cooking_time}
@@ -583,9 +622,10 @@ function RecipesApiTab({ onShowRecipe }) {
             />
           </div>
 
-          <div className="pf-field">
-            <label>Khẩu phần (người)</label>
+          <div className="admin-field">
+            <label htmlFor="recipe-servings-input">Khẩu phần (người)</label>
             <input
+              id="recipe-servings-input"
               type="number"
               min="1"
               value={form.servings}
@@ -593,9 +633,10 @@ function RecipesApiTab({ onShowRecipe }) {
             />
           </div>
 
-          <div className="pf-field">
-            <label>URL ảnh minh họa</label>
+          <div className="admin-field">
+            <label htmlFor="recipe-img-input">Đường dẫn ảnh minh họa</label>
             <input
+              id="recipe-img-input"
               type="url"
               placeholder="https://..."
               value={form.image_url}
@@ -604,22 +645,25 @@ function RecipesApiTab({ onShowRecipe }) {
           </div>
         </div>
 
-        <div className="pf-field" style={{ marginBottom: 12 }}>
-          <label>Mô tả ngắn gọn</label>
+        <div className="admin-field">
+          <label htmlFor="recipe-desc-input">Mô tả ngắn gọn</label>
           <input
+            id="recipe-desc-input"
             placeholder="Hương vị đặc trưng của món ăn..."
             value={form.description}
             onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
           />
         </div>
 
-        {/* Khối gắn nguyên liệu định lượng từ CSDL */}
-        <div className="pf-field" style={{ marginBottom: 14 }}>
-          <label>Nguyên liệu định lượng ({form.ingredients.length} nguyên liệu)</label>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        {/* Khối gắn nguyên liệu định lượng từ danh mục */}
+        <div className="admin-field">
+          <label htmlFor="recipe-ing-search">
+            Nguyên liệu định lượng ({form.ingredients.length} nguyên liệu)
+          </label>
+          <div className="admin-ing-composer">
             <input
-              style={{ flex: '2 1 220px' }}
-              placeholder="Gõ tên nguyên liệu để tìm & thêm (VD: thịt, cá, cà chua)..."
+              id="recipe-ing-search"
+              placeholder="Gõ tên nguyên liệu để tìm và thêm (VD: thịt, cá, cà chua)..."
               value={ingQuery}
               onChange={e => {
                 const v = e.target.value
@@ -628,24 +672,24 @@ function RecipesApiTab({ onShowRecipe }) {
               }}
             />
             <input
-              style={{ width: 95 }}
               type="number"
               min="0.1"
               step="any"
               placeholder="Số lượng"
+              aria-label="Số lượng nguyên liệu"
               value={newIngQty}
               onChange={e => setNewIngQty(e.target.value)}
             />
             <input
-              style={{ width: 95 }}
               placeholder="Đơn vị (g, quả)"
+              aria-label="Đơn vị tính"
               value={newIngUnit}
               onChange={e => setNewIngUnit(e.target.value)}
             />
           </div>
 
           {ingResults.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
               {ingResults.map(ing => (
                 <button
                   key={ing.ingredient_id}
@@ -660,17 +704,17 @@ function RecipesApiTab({ onShowRecipe }) {
           )}
 
           {form.ingredients.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
               {form.ingredients.map(i => (
-                <span key={i.ingredient_id} className="saved-ing-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  {i.quantity} {i.unit} {i.ingredient_name}
+                <span key={i.ingredient_id} className="rbac-perm-chip">
+                  <span>{i.quantity} {i.unit} <strong>{i.ingredient_name}</strong></span>
                   <button
                     type="button"
-                    className="link-btn"
-                    style={{ color: '#b84729', fontWeight: 700 }}
+                    className="rbac-chip-remove"
+                    aria-label={`Bỏ nguyên liệu ${i.ingredient_name}`}
                     onClick={() => removeIngredientFromForm(i.ingredient_id)}
                   >
-                    ×
+                    <X size={12} aria-hidden="true" />
                   </button>
                 </span>
               ))}
@@ -678,44 +722,48 @@ function RecipesApiTab({ onShowRecipe }) {
           )}
         </div>
 
-        {/* Khối các bước chế biến (`steps`) */}
-        <div className="pf-field" style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <label style={{ margin: 0 }}>Các bước chế biến chi tiết</label>
-            <button type="button" className="mini-btn" onClick={addStepRow}>
-              + Thêm bước
+        {/* Khối các bước chế biến chi tiết */}
+        <div className="admin-field">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <span className="admin-field-label">Các bước chế biến chi tiết</span>
+            <button type="button" className="mini-btn rbac-icon-btn" onClick={addStepRow}>
+              <Plus size={13} aria-hidden="true" /> Thêm bước
             </button>
           </div>
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'grid', gap: 10 }}>
             {form.steps.map((s, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span className="pf-muted" style={{ minWidth: 56 }}>Bước {idx + 1}:</span>
+              <div key={idx} className="admin-step-row">
+                <span className="admin-step-badge">Bước {idx + 1}</span>
                 <input
-                  style={{ flex: 1 }}
                   placeholder={`Mô tả thao tác bước ${idx + 1}...`}
                   value={s.instruction_text}
                   onChange={e => updateStepText(idx, e.target.value)}
                 />
-                {form.steps.length > 1 && (
+                {form.steps.length > 1 ? (
                   <button
                     type="button"
-                    className="link-btn"
-                    style={{ color: '#b84729' }}
+                    className="mini-btn rbac-btn-danger"
                     onClick={() => removeStepRow(idx)}
+                    aria-label={`Xóa bước ${idx + 1}`}
                   >
-                    Xóa
+                    <Trash2 size={13} aria-hidden="true" />
                   </button>
+                ) : (
+                  <span />
                 )}
               </div>
             ))}
           </div>
         </div>
 
-        <button type="submit" className="auth-submit pf-btn" disabled={saving}>
-          {saving ? 'Đang lưu...' : editingId ? 'Lưu cập nhật công thức' : 'Tạo công thức mới'}
-        </button>
+        <div className="admin-form-footer">
+          <button type="submit" className="admin-btn-primary" disabled={saving}>
+            {editingId ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            <span>{saving ? 'Đang lưu...' : editingId ? 'Lưu cập nhật công thức' : 'Tạo công thức mới'}</span>
+          </button>
+        </div>
       </form>
-    </>
+    </div>
   )
 }
 
@@ -837,7 +885,7 @@ function IngredientsApiTab() {
         load(page, q, foodGroup)
       } else {
         await ingredientsApi.create(payload)
-        toast('Đã thêm nguyên liệu mới vào PostgreSQL!')
+        toast(`Đã thêm nguyên liệu mới "${payload.ingredient_name}"!`)
         setForm(emptyIngForm)
         load(1, q, foodGroup)
       }
@@ -859,190 +907,263 @@ function IngredientsApiTab() {
   }
 
   return (
-    <>
-      <div className="catalog-toolbar" style={{ marginBottom: 14 }}>
-        <input
-          value={q}
-          onChange={e => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          placeholder="⌕ Tìm nguyên liệu theo tên hoặc mã (481 nguyên liệu)..."
-        />
-        <select
-          value={foodGroup}
-          onChange={e => {
-            setFoodGroup(e.target.value)
-            setPage(1)
-          }}
-        >
-          <option value="all">Tất cả nhóm thực phẩm</option>
-          {FOOD_GROUPS.map(fg => (
-            <option key={fg} value={fg}>{fg}</option>
-          ))}
-        </select>
-        <span className="pf-muted" style={{ alignSelf: 'center', whiteSpace: 'nowrap' }}>
-          Tổng: <strong>{meta.total_items}</strong> nguyên liệu • Trang {meta.page}/{meta.total_pages || 1}
-        </span>
+    <div className="rbac-stack">
+      {/* Thanh công cụ tìm kiếm & lọc nhóm thực phẩm */}
+      <div className="panel rbac-toolbar">
+        <div className="rbac-toolbar-left">
+          <div className="rbac-search-box">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={q}
+              onChange={e => {
+                setQ(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Tìm nguyên liệu theo tên hoặc mã..."
+              aria-label="Tìm kiếm nguyên liệu"
+            />
+          </div>
+
+          <select
+            className="admin-filter-select"
+            value={foodGroup}
+            onChange={e => {
+              setFoodGroup(e.target.value)
+              setPage(1)
+            }}
+            aria-label="Lọc theo nhóm thực phẩm"
+          >
+            <option value="all">Tất cả nhóm thực phẩm</option>
+            {FOOD_GROUPS.map(fg => (
+              <option key={fg} value={fg}>{fg}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="rbac-toolbar-right">
+          <span className="rbac-stat-chip">
+            <Carrot size={13} aria-hidden="true" />
+            {meta.total_items.toLocaleString('vi-VN')} nguyên liệu
+          </span>
+        </div>
       </div>
 
-      {err && <div className="auth-error" style={{ marginBottom: 12 }}>{err}</div>}
+      {err && <div className="auth-error" role="alert">{err}</div>}
 
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>Mã</th>
-            <th>Tên nguyên liệu</th>
-            <th>Nhóm thực phẩm</th>
-            <th>Quầy chợ</th>
-            <th>Thải bỏ</th>
-            <th style={{ textAlign: 'right' }}>Thao tác</th>
-          </tr>
-        </thead>
-        <tbody>
-          {loading ? (
-            <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18 }}>Đang tải dữ liệu từ Backend API...</td></tr>
-          ) : items.length === 0 ? (
-            <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18 }}>Không tìm thấy nguyên liệu phù hợp.</td></tr>
-          ) : (
-            items.map(it => (
-              <tr key={it.ingredient_id}>
-                <td><code>{it.code}</code></td>
-                <td><strong>{it.ingredient_name}</strong></td>
-                <td>{it.food_group}</td>
-                <td>{it.market_stall}</td>
-                <td>{it.waste_rate_percent}%</td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ marginRight: 10 }}
-                    onClick={() => openNutrientDetail(it.ingredient_id)}
-                  >
-                    Dinh dưỡng
-                  </button>
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ marginRight: 10 }}
-                    onClick={() => startEditIng(it)}
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ color: '#b84729' }}
-                    onClick={() => handleDelete(it.ingredient_id, it.ingredient_name)}
-                  >
-                    Xóa
-                  </button>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+      {/* Bảng danh sách nguyên liệu */}
+      <div className="rbac-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th style={{ width: 120 }}>Mã</th>
+              <th>Tên nguyên liệu</th>
+              <th>Nhóm thực phẩm</th>
+              <th style={{ width: 185 }}>Quầy chợ</th>
+              <th style={{ width: 95 }}>Thải bỏ</th>
+              <th style={{ width: 255, textAlign: 'right' }}>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={6} className="rbac-empty-cell">Đang tải danh sách nguyên liệu...</td></tr>
+            ) : items.length === 0 ? (
+              <tr><td colSpan={6} className="rbac-empty-cell">Không tìm thấy nguyên liệu phù hợp.</td></tr>
+            ) : (
+              items.map(it => (
+                <tr key={it.ingredient_id}>
+                  <td><code>{it.code}</code></td>
+                  <td><strong>{it.ingredient_name}</strong></td>
+                  <td>{it.food_group}</td>
+                  <td>{it.market_stall}</td>
+                  <td>{it.waste_rate_percent}%</td>
+                  <td>
+                    <div className="rbac-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => openNutrientDetail(it.ingredient_id)}
+                      >
+                        <Activity size={13} aria-hidden="true" /> Dinh dưỡng
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => startEditIng(it)}
+                      >
+                        <Pencil size={13} aria-hidden="true" /> Sửa
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn rbac-btn-danger"
+                        onClick={() => handleDelete(it.ingredient_id, it.ingredient_name)}
+                      >
+                        <Trash2 size={13} aria-hidden="true" /> Xóa
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {meta.total_pages > 1 && (
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-          <button
-            type="button"
-            className="btn-plan-outline"
-            disabled={page <= 1}
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-          >
-            ← Trang trước
-          </button>
-          <button
-            type="button"
-            className="btn-plan-outline"
-            disabled={page >= meta.total_pages}
-            onClick={() => setPage(p => p + 1)}
-          >
-            Trang sau →
-          </button>
+        <div className="admin-pagination">
+          <span className="pf-muted" style={{ fontSize: 13 }}>
+            Trang <strong>{meta.page}</strong> / {meta.total_pages}
+          </span>
+          <div className="admin-pagination-btns">
+            <button
+              type="button"
+              className="btn-plan-outline"
+              disabled={page <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+            >
+              ← Trang trước
+            </button>
+            <button
+              type="button"
+              className="btn-plan-outline"
+              disabled={page >= meta.total_pages}
+              onClick={() => setPage(p => p + 1)}
+            >
+              Trang sau →
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Bảng chi tiết dinh dưỡng trên 100g (`GET /api/v1/ingredients/{id}`) */}
+      {/* Bảng chi tiết dinh dưỡng trên 100g */}
       {(loadingDetail || detailIng) && (
-        <div className="panel" style={{ marginTop: 16, padding: 18 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div className="panel rbac-detail-card" style={{ padding: 20 }}>
+          <div className="rbac-detail-head" style={{ marginBottom: 12 }}>
             <h4 style={{ margin: 0 }}>
               {loadingDetail
                 ? 'Đang tải chỉ số dinh dưỡng...'
                 : `Thành phần dinh dưỡng / 100g: ${detailIng.ingredient_name} (${detailIng.code})`}
             </h4>
-            <button type="button" className="btn-plan-outline" onClick={() => setDetailIng(null)}>
-              Đóng
+            <button type="button" className="btn-plan-outline rbac-icon-btn" onClick={() => setDetailIng(null)}>
+              <X size={14} aria-hidden="true" /> Đóng
             </button>
           </div>
           {!loadingDetail && detailIng && (
             detailIng.nutrients?.length > 0 ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10, maxHeight: 260, overflowY: 'auto' }}>
                 {detailIng.nutrients.map(n => (
-                  <div key={n.nutrient_id} style={{ padding: '8px 10px', borderRadius: 10, background: 'rgba(100,37,44,0.04)', fontSize: 13 }}>
+                  <div key={n.nutrient_id} style={{ padding: '10px 12px', borderRadius: 10, background: '#ffffff', border: '1px solid var(--line)', fontSize: 13 }}>
                     <div className="pf-muted">{n.nutrient_name}</div>
                     <strong>{n.nutrient_amount} {n.unit}</strong>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="pf-muted">Nguyên liệu này chưa có dữ liệu chi tiết chất dinh dưỡng.</p>
+              <p className="pf-muted" style={{ margin: 0 }}>Nguyên liệu này chưa có dữ liệu chi tiết chất dinh dưỡng.</p>
             )
           )}
         </div>
       )}
 
-      {/* Biểu mẫu Thêm / Cập nhật nguyên liệu (`POST` & `PUT /api/v1/ingredients`) */}
-      <form className="panel admin-add" onSubmit={handleSaveIngredient} style={{ marginTop: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gridColumn: '1 / -1' }}>
-          <h4 style={{ margin: 0 }}>
-            {editingIngId
-              ? `Cập nhật nguyên liệu #${editingIngId} (PUT /api/v1/ingredients/${editingIngId})`
-              : 'Thêm nguyên liệu mới (POST /api/v1/ingredients)'}
-          </h4>
+      {/* Biểu mẫu Thêm mới / Cập nhật nguyên liệu cân đối toàn chiều rộng 3 cột × 2 hàng */}
+      <form className="panel admin-form-card" onSubmit={handleSaveIngredient}>
+        <div className="admin-form-head">
+          <div>
+            <span className="admin-form-kicker">
+              {editingIngId ? `CHỈNH SỬA #${editingIngId}` : 'NGUYÊN LIỆU MỚI'}
+            </span>
+            <h4 className="admin-form-title">
+              {editingIngId ? `Cập nhật nguyên liệu #${editingIngId}` : 'Thêm nguyên liệu mới'}
+            </h4>
+          </div>
           {editingIngId && (
-            <button type="button" className="btn-plan-outline" onClick={cancelEditIng}>
-              Hủy sửa
+            <button type="button" className="btn-plan-outline rbac-icon-btn" onClick={cancelEditIng}>
+              <X size={14} aria-hidden="true" /> Hủy sửa
             </button>
           )}
         </div>
-        <input
-          placeholder="Mã nguyên liệu (VD: RAU_CAI_NGOT)"
-          value={form.code}
-          onChange={e => setForm(f => ({ ...f, code: e.target.value }))}
-        />
-        <input
-          placeholder="Tên nguyên liệu (VD: Rau cải ngọt)"
-          value={form.ingredient_name}
-          onChange={e => setForm(f => ({ ...f, ingredient_name: e.target.value }))}
-        />
-        <select value={form.food_group} onChange={e => setForm(f => ({ ...f, food_group: e.target.value }))}>
-          {FOOD_GROUPS.map(fg => (
-            <option key={fg} value={fg}>{fg}</option>
-          ))}
-        </select>
-        <select value={form.market_stall} onChange={e => setForm(f => ({ ...f, market_stall: e.target.value }))}>
-          <option value="Quầy rau củ">Quầy rau củ</option>
-          <option value="Quầy thịt & hải sản">Quầy thịt & hải sản</option>
-          <option value="Quầy trứng & đậu">Quầy trứng & đậu</option>
-          <option value="Quầy gia vị & đồ khô">Quầy gia vị & đồ khô</option>
-        </select>
-        <input
-          type="number"
-          min="0"
-          max="100"
-          step="0.1"
-          placeholder="Tỷ lệ thải bỏ (%)"
-          value={form.waste_rate_percent}
-          onChange={e => setForm(f => ({ ...f, waste_rate_percent: e.target.value }))}
-        />
-        <button type="submit" className="auth-submit pf-btn">
-          {editingIngId ? 'Lưu cập nhật' : 'Thêm nguyên liệu'}
-        </button>
+
+        <div className="admin-grid-3">
+          <div className="admin-field">
+            <label htmlFor="ing-code-input">Mã nguyên liệu *</label>
+            <input
+              id="ing-code-input"
+              placeholder="VD: RAU_CAI_NGOT"
+              value={form.code}
+              onChange={e => setForm(f => ({ ...f, code: e.target.value }))}
+              required
+            />
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="ing-name-input">Tên nguyên liệu *</label>
+            <input
+              id="ing-name-input"
+              placeholder="VD: Rau cải ngọt"
+              value={form.ingredient_name}
+              onChange={e => setForm(f => ({ ...f, ingredient_name: e.target.value }))}
+              required
+            />
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="ing-waste-input">Tỷ lệ thải bỏ (%)</label>
+            <input
+              id="ing-waste-input"
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              placeholder="0"
+              value={form.waste_rate_percent}
+              onChange={e => setForm(f => ({ ...f, waste_rate_percent: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="ing-group-select">Nhóm thực phẩm *</label>
+            <select
+              id="ing-group-select"
+              value={form.food_group}
+              onChange={e => setForm(f => ({ ...f, food_group: e.target.value }))}
+            >
+              {FOOD_GROUPS.map(fg => (
+                <option key={fg} value={fg}>{fg}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="ing-stall-select">Quầy chợ *</label>
+            <select
+              id="ing-stall-select"
+              value={form.market_stall}
+              onChange={e => setForm(f => ({ ...f, market_stall: e.target.value }))}
+            >
+              {MARKET_STALLS.map(stall => (
+                <option key={stall} value={stall}>{stall}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="ing-desc-input">Mô tả ngắn</label>
+            <input
+              id="ing-desc-input"
+              placeholder="Ghi chú đặc tính hoặc bảo quản..."
+              value={form.description}
+              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+            />
+          </div>
+        </div>
+
+        <div className="admin-form-footer">
+          <button type="submit" className="admin-btn-primary">
+            {editingIngId ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            <span>{editingIngId ? 'Lưu cập nhật' : 'Thêm nguyên liệu'}</span>
+          </button>
+        </div>
       </form>
-    </>
+    </div>
   )
 }

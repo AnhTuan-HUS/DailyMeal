@@ -7,7 +7,7 @@
  * `/api/v1/users/*`, `/api/v1/roles/*`, `/api/v1/permissions/*`). Không lưu tài khoản giả,
  * không lưu mật khẩu hay sinh mã OTP mock ở phía trình duyệt.
  */
-import { http, getAccessToken, setAccessToken, setRefreshToken } from './http'
+import { http, getAccessToken, isJwtExpired, setAccessToken, setRefreshToken } from './http'
 import { permissionsApi, rolesApi, userRolesApi } from './rbacApi'
 
 /** Khóa cache thông tin hiển thị cơ bản (công khai, không nhạy cảm) của phiên JWT hiện tại. */
@@ -283,14 +283,20 @@ export const authApi = {
     }
   },
 
+  /** Xóa sạch phiên đăng nhập phía trình duyệt (dùng khi JWT hết hạn hoặc bị thu hồi 401). */
+  clearLocalSession() {
+    clearClientSession()
+  },
+
   /**
-   * Khôi phục nhanh thông tin hiển thị người dùng khi F5 trang (bắt buộc phải kèm JWT `dm_access_token`).
+   * Khôi phục nhanh thông tin hiển thị người dùng khi F5 trang (bắt buộc kèm JWT `dm_access_token` còn hạn).
    */
   getSession() {
     try {
       LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
-      if (!getAccessToken()) {
-        localStorage.removeItem(USER_CACHE_KEY)
+      const token = getAccessToken()
+      if (!token || isJwtExpired(token)) {
+        clearClientSession()
         return null
       }
       return JSON.parse(localStorage.getItem(USER_CACHE_KEY) || 'null')
