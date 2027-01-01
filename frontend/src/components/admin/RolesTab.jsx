@@ -312,11 +312,11 @@ export default function RolesTab() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th style={{ width: 70 }}>ID</th>
+              <th style={{ width: 72 }}>ID</th>
               <th>Mã vai trò</th>
               <th>Mô tả</th>
-              <th style={{ width: 150 }}>Trạng thái</th>
-              <th style={{ width: 250 }}>Thao tác</th>
+              <th style={{ width: 155 }}>Trạng thái</th>
+              <th style={{ width: 250, textAlign: 'right' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -359,7 +359,7 @@ export default function RolesTab() {
                       </span>
                     </td>
                     <td>
-                      <div className="rbac-actions">
+                      <div className="rbac-actions" style={{ justifyContent: 'flex-end' }}>
                         <button
                           type="button"
                           className="mini-btn"
@@ -473,52 +473,59 @@ export default function RolesTab() {
         </div>
       )}
 
-      {/* Biểu mẫu Tạo mới / Cập nhật vai trò */}
-      <form className="panel admin-add rbac-form-card" onSubmit={handleSubmit} noValidate>
-        <div className="rbac-form-head">
-          <h4 style={{ margin: 0 }}>
-            {editingRole
-              ? `Cập nhật vai trò #${editingRole.role_id} (${editingRole.role_name})`
-              : 'Thêm vai trò mới'}
-          </h4>
+      {/* Biểu mẫu Tạo mới / Cập nhật vai trò cân đối toàn chiều rộng 2 cột */}
+      <form className="panel admin-form-card" onSubmit={handleSubmit} noValidate>
+        <div className="admin-form-head">
+          <div>
+            <span className="admin-form-kicker">
+              {editingRole ? `CHỈNH SỬA #${editingRole.role_id}` : 'VAI TRÒ MỚI'}
+            </span>
+            <h4 className="admin-form-title">
+              {editingRole
+                ? `Cập nhật vai trò ${editingRole.role_name}`
+                : 'Thêm vai trò mới'}
+            </h4>
+          </div>
           {editingRole && (
-            <button type="button" className="btn-plan-outline" onClick={cancelEdit}>
-              Hủy sửa
+            <button type="button" className="btn-plan-outline rbac-icon-btn" onClick={cancelEdit}>
+              <X size={14} aria-hidden="true" /> Hủy sửa
             </button>
           )}
         </div>
 
-        <label className="rbac-field">
-          <span>Mã vai trò</span>
-          <input
-            id="role-name-input"
-            placeholder="VD: NUTRITION_EXPERT (chữ in hoa, số và dấu _)"
-            value={form.role_name}
-            disabled={Boolean(editingRole && isProtectedRole(editingRole.role_name))}
-            onChange={e => {
-              setForm(f => ({ ...f, role_name: e.target.value.toUpperCase() }))
-              if (formError) setFormError('')
-            }}
-          />
-          {editingRole && isProtectedRole(editingRole.role_name) && (
-            <small className="pf-muted">
-              Vai trò mặc định hệ thống chỉ cho phép cập nhật mô tả, không thể đổi mã.
-            </small>
-          )}
-        </label>
+        <div className="admin-grid-2">
+          <div className="admin-field">
+            <label htmlFor="role-name-input">Mã vai trò *</label>
+            <input
+              id="role-name-input"
+              placeholder="VD: NUTRITION_EXPERT"
+              value={form.role_name}
+              disabled={Boolean(editingRole && isProtectedRole(editingRole.role_name))}
+              onChange={e => {
+                setForm(f => ({ ...f, role_name: e.target.value.toUpperCase() }))
+                if (formError) setFormError('')
+              }}
+            />
+            {editingRole && isProtectedRole(editingRole.role_name) && (
+              <small className="pf-muted">
+                Vai trò mặc định hệ thống chỉ cho phép cập nhật mô tả.
+              </small>
+            )}
+          </div>
 
-        <label className="rbac-field">
-          <span>Mô tả vai trò</span>
-          <input
-            id="role-desc-input"
-            placeholder="Mô tả phạm vi công việc của vai trò này"
-            value={form.description}
-            onChange={e => {
-              setForm(f => ({ ...f, description: e.target.value }))
-              if (formError) setFormError('')
-            }}
-          />
-        </label>
+          <div className="admin-field">
+            <label htmlFor="role-desc-input">Mô tả vai trò</label>
+            <input
+              id="role-desc-input"
+              placeholder="Mô tả phạm vi công việc của vai trò này"
+              value={form.description}
+              onChange={e => {
+                setForm(f => ({ ...f, description: e.target.value }))
+                if (formError) setFormError('')
+              }}
+            />
+          </div>
+        </div>
 
         {formError && (
           <div className="auth-error" role="alert">
@@ -526,19 +533,21 @@ export default function RolesTab() {
           </div>
         )}
 
-        <div className="rbac-form-actions">
+        <div className="admin-form-footer">
           <button
             id="role-submit-btn"
             type="submit"
-            className="auth-submit pf-btn rbac-icon-btn"
+            className="admin-btn-primary"
             disabled={submitting}
           >
-            {editingRole ? <Pencil size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-            {submitting
-              ? 'Đang lưu...'
-              : editingRole
-                ? 'Lưu thay đổi'
-                : 'Tạo vai trò'}
+            {editingRole ? <Pencil size={15} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            <span>
+              {submitting
+                ? 'Đang lưu...'
+                : editingRole
+                  ? 'Lưu thay đổi'
+                  : 'Tạo vai trò'}
+            </span>
           </button>
         </div>
       </form>

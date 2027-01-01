@@ -3,11 +3,10 @@
  * @description Thẻ trạng thái trống "Bạn chưa có thực đơn nào..." dùng chung giữa Trang chủ (`HomePage`)
  * và Trang Lên thực đơn (`PlanPage`).
  * Thiết kế đồng bộ phong cách biên tập ảnh thật & xanh rừng – kem ấm của DailyMeal:
- * bên trái là tiêu đề serif, mô tả ngắn và cặp nút hành động; bên phải là ảnh mâm cơm thật kèm nhãn 3 bữa.
+ * bên trái là tiêu đề serif, mô tả ngắn và cặp nút hành động; bên phải là ảnh mâm cơm Việt truyền thống.
  */
 import { Plus, Sparkles } from 'lucide-react'
-import heroMealPhoto from '@/assets/landing-hero-meal.jpg'
-import MealSlotLogo from '@/components/common/MealSlotLogo'
+import traditionalMealTrayPhoto from '@/assets/landing-hero-slide-1-mam-com.jpg'
 
 /**
  * Thẻ trạng thái chưa có thực đơn thiết kế chuẩn DailyMeal (ảnh ẩm thực thật + xanh rừng – kem ấm).
@@ -54,29 +53,14 @@ export default function EmptyMealStateCard({
         </div>
       </div>
 
-      {/* Khung ảnh mâm cơm Việt thật đồng bộ nhận diện toàn trang */}
+      {/* Khung ảnh mâm cơm Việt truyền thống hiển thị gọn sạch, không đè nhãn Sáng/Trưa/Tối */}
       <div className="dm-empty-photo-wrap" aria-hidden="true">
         <img
-          src={heroMealPhoto}
+          src={traditionalMealTrayPhoto}
           alt=""
           className="dm-empty-photo"
           loading="lazy"
         />
-        <div className="dm-empty-photo-scrim" />
-        <div className="dm-empty-photo-pills">
-          <span>
-            <MealSlotLogo meal="breakfast" size={18} />
-            Sáng
-          </span>
-          <span>
-            <MealSlotLogo meal="lunch" size={18} />
-            Trưa
-          </span>
-          <span>
-            <MealSlotLogo meal="dinner" size={18} />
-            Tối
-          </span>
-        </div>
       </div>
     </div>
   )

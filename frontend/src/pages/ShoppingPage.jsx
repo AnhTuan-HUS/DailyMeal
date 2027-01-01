@@ -1,8 +1,10 @@
 /**
  * @file pages/ShoppingPage.jsx
  * @description Trang Đi chợ ("The Smart Grocery Journal – Cuốn sổ đi chợ thông minh"):
- * Bố cục tạp chí mở toàn chiều rộng trên nền kem (#f2f4ec), ảnh header toàn khung,
- * lưới 2 cột 68%/32% (Danh sách theo nhóm bên trái + Sidebar ngữ cảnh Món ăn / Nhóm / Tủ lạnh bên phải).
+ * Bố cục tạp chí mở toàn chiều rộng trên nền kem (#f2f4ec), lọc theo 4 quầy chợ thật từ PostgreSQL
+ * (`Quầy rau củ`, `Quầy thịt cá`, `Quầy gia vị & đồ khô`, `Quầy đậu phụ & chế biến`),
+ * ngăn Tủ lạnh đồng bộ thực tế `/api/v1/available-ingredients` có tìm kiếm nguyên liệu tiếng Việt theo từ,
+ * và lưới 2 cột 68%/32% (Danh sách theo quầy bên trái + Sidebar Món ăn / Đi nhanh theo nhóm bên phải).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -10,6 +12,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Pencil,
   Plus,
   Refrigerator,
   Search,
@@ -20,11 +23,164 @@ import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { GROCERY_GROUPS, classifyIngredient, groupByStall } from '@/utils/groceryStalls'
+import { DB_REAL_UNITS, getAllowedUnitsForIngredient } from '@/utils/ingredientUnits'
 import { getSlotDishIds } from '@/utils/mealPlan'
 import { ingredientsApi } from '@/services'
 import { stripDishEmoji } from '@/services/recipesApi'
 
-const UNIT_OPTIONS = ['g', 'kg', 'quả', 'bó', 'củ', 'ml', 'lít', 'gói', 'hộp', 'phần', 'muỗng']
+// Bộ nhớ đệm toàn bộ danh mục nguyên liệu thật từ PostgreSQL (481+ nguyên liệu) dùng cho gợi ý tức thì
+let cachedDbIngredients = null
+let pendingDbIngredientsPromise = null
+
+/** Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu để hỗ trợ tìm kiếm cả khi không gõ dấu. */
+function normalizeViText(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+}
+
+/** Tách chuỗi thành mảng các từ độc lập theo ranh giới chữ cái Unicode (hỗ trợ đầy đủ dấu tiếng Việt). */
+function tokenizeWords(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+}
+
+/** Kiểm tra chuỗi có chứa dấu tiếng Việt hay không (để phân biệt chính xác `bò` vs `bơ`/`bột`). */
+function hasVietnameseDiacritics(raw) {
+  const lower = String(raw || '').toLowerCase()
+  return lower !== normalizeViText(lower)
+}
+
+/**
+ * Tải trọn bộ danh mục nguyên liệu thật từ `/api/v1/ingredients` (duyệt đủ mọi trang và lưu cache).
+ *
+ * @returns {Promise<Array>}
+ */
+async function loadAllDbIngredients() {
+  if (Array.isArray(cachedDbIngredients) && cachedDbIngredients.length > 0) {
+    return cachedDbIngredients
+  }
+  if (pendingDbIngredientsPromise) return pendingDbIngredientsPromise
+
+  pendingDbIngredientsPromise = (async () => {
+    try {
+      const firstPage = await ingredientsApi.list({ page: 1, limit: 100 })
+      const totalPages = Math.max(1, Number(firstPage?.meta?.total_pages) || 1)
+      const collected = Array.isArray(firstPage?.items) ? [...firstPage.items] : []
+
+      if (totalPages > 1) {
+        const restPages = await Promise.allSettled(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            ingredientsApi.list({ page: i + 2, limit: 100 })
+          )
+        )
+        restPages.forEach(res => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value?.items)) {
+            collected.push(...res.value.items)
+          }
+        })
+      }
+
+      const seen = new Set()
+      const entries = []
+      collected.forEach(item => {
+        const id = Number(item?.ingredient_id)
+        const name = String(item?.ingredient_name || '').trim()
+        if (!Number.isInteger(id) || id <= 0 || !name) return
+        const lower = name.toLowerCase()
+        if (seen.has(lower)) return
+        seen.add(lower)
+        const norm = normalizeViText(name)
+        entries.push({
+          ingredient_id: id,
+          ingredient_name: name,
+          food_group: String(item?.food_group || '').trim(),
+          market_stall: String(item?.market_stall || '').trim(),
+          lower,
+          norm,
+          words: tokenizeWords(lower),
+          normWords: tokenizeWords(norm),
+        })
+      })
+
+      if (entries.length > 0) {
+        cachedDbIngredients = entries
+      }
+      return entries
+    } catch {
+      return []
+    } finally {
+      pendingDbIngredientsPromise = null
+    }
+  })()
+
+  return pendingDbIngredientsPromise
+}
+
+/**
+ * Lọc danh mục nguyên liệu thật theo từng từ tiếng Việt:
+ * - Luôn kiểm tra khớp nguyên từ theo ranh giới chữ cái Unicode (giữ đúng dấu khi người dùng gõ có dấu,
+ *   tránh lỗi `bò` ra `Bột mì`/`Bỏng ngô` hoặc `cá` ra `Cà chua`).
+ * - Chỉ fallback khớp tiền tố cho từ cuối khi người dùng đang gõ dở và chưa có kết quả khớp trọn từ.
+ * - Sắp xếp ưu tiên tên khớp chính xác -> bắt đầu bằng cụm từ -> bảng chữ cái tiếng Việt.
+ *
+ * @param {Array} catalog - Danh mục nguyên liệu đã chuẩn hóa từ PostgreSQL.
+ * @param {string} rawQuery - Từ khóa người dùng đang gõ.
+ * @param {number} [limit=20] - Số gợi ý tối đa trả về.
+ * @returns {Array}
+ */
+function filterDbIngredientsByWord(catalog, rawQuery, limit = 20) {
+  const trimmed = String(rawQuery || '').trim()
+  if (!trimmed || !Array.isArray(catalog) || catalog.length === 0) return []
+
+  const lowerQ = trimmed.toLowerCase()
+  const useExactDiacritics = hasVietnameseDiacritics(lowerQ)
+  const queryTokens = useExactDiacritics
+    ? tokenizeWords(lowerQ)
+    : tokenizeWords(normalizeViText(lowerQ))
+  if (queryTokens.length === 0) return []
+
+  const queryStr = queryTokens.join(' ')
+  const exactMatches = []
+  const prefixMatches = []
+
+  for (const item of catalog) {
+    const words = useExactDiacritics ? item.words : item.normWords
+    const targetStr = useExactDiacritics ? item.lower : item.norm
+    const allWhole = queryTokens.every(qt => words.includes(qt))
+
+    if (allWhole) {
+      const score = targetStr === queryStr ? 0 : targetStr.startsWith(queryStr) ? 1 : 2
+      exactMatches.push({ item, score })
+      continue
+    }
+
+    // Chỉ dùng tiền tố cho từ cuối cùng khi chưa có từ khóa hoàn chỉnh tương ứng
+    const lastIdx = queryTokens.length - 1
+    const allPrefix = queryTokens.every((qt, idx) =>
+      idx === lastIdx ? words.some(w => w.startsWith(qt)) : words.includes(qt)
+    )
+    if (allPrefix) {
+      prefixMatches.push(item)
+    }
+  }
+
+  if (exactMatches.length > 0) {
+    exactMatches.sort(
+      (a, b) => a.score - b.score || a.item.ingredient_name.localeCompare(b.item.ingredient_name, 'vi')
+    )
+    return exactMatches.slice(0, limit).map(x => x.item)
+  }
+
+  prefixMatches.sort((a, b) => a.ingredient_name.localeCompare(b.ingredient_name, 'vi'))
+  return prefixMatches.slice(0, limit)
+}
 
 function normalizeIngText(raw) {
   return String(raw || '')
@@ -130,6 +286,12 @@ function buildMealContextLookup(weekPlan, catalogDishes, dishCache) {
   return { plannedDishes, findMealsForIngredient }
 }
 
+/**
+ * Trang Đi chợ thông minh & Quản lý Tủ lạnh gia đình.
+ *
+ * @param {{ onShowRecipe?: (id: string|number) => void, onNavigate?: (page: string) => void }} props
+ * @returns {JSX.Element}
+ */
 export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const toast = useToast()
   const { isAuthenticated } = useAuth()
@@ -141,22 +303,14 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     updateIngredient,
     removeIngredient,
     clearChecked,
+    clearAllIngredients,
     fridgeItems,
     fridgeRecords,
-    fridgeSyncStatus,
     addFridgeItem,
+    updateFridgeItem,
     removeFridgeItem,
-    shoppingLists,
-    activeShoppingListId,
-    shoppingSyncStatus,
-    autoAddPurchasedToFridge,
-    setAutoAddPurchasedToFridge,
-    selectShoppingList,
-    createShoppingList,
-    deleteShoppingList,
     weekPlan,
     catalogDishes,
-    catalogLoading,
     dishCache,
   } = useApp()
 
@@ -166,40 +320,56 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   const [activeGroupTab, setActiveGroupTab] = useState('all')
   const [selectedDishId, setSelectedDishId] = useState(null)
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
-  const [newListOpen, setNewListOpen] = useState(false)
-  const [newListName, setNewListName] = useState('')
-  const [creatingList, setCreatingList] = useState(false)
 
-  // Form thêm nguyên liệu nhanh
+  // Danh mục đầy đủ nguyên liệu thật từ PostgreSQL (dùng chung cho autocomplete Tủ lạnh & Thêm nguyên liệu)
+  const [dbIngredients, setDbIngredients] = useState(() => cachedDbIngredients || [])
+
+  // Form thêm nguyên liệu đi chợ (tự động gắn quầy chợ từ DB và lọc đơn vị thật theo nguyên liệu đang chọn)
   const [itemName, setItemName] = useState('')
-  const [selectedIngredientId, setSelectedIngredientId] = useState(null)
+  const [selectedIngredient, setSelectedIngredient] = useState(null)
   const [itemQty, setItemQty] = useState('1')
-  const [itemUnit, setItemUnit] = useState('phần')
-  const [itemGroup, setItemGroup] = useState('veggie')
-  const [manualGroupPicked, setManualGroupPicked] = useState(false)
-
-  // Autocomplete API
-  const [suggestions, setSuggestions] = useState([])
-  const [suggestLoading, setSuggestLoading] = useState(false)
-  const [suggestError, setSuggestError] = useState('')
+  const [itemUnit, setItemUnit] = useState('g')
   const [showSuggestions, setShowSuggestions] = useState(false)
 
-  // Sửa nhanh số lượng / nhóm & xác nhận xóa an toàn
+  // Sửa nhanh số lượng & xác nhận xóa an toàn
   const [editingIdx, setEditingIdx] = useState(null)
   const [editingQty, setEditingQty] = useState('')
-  const [editingGroup, setEditingGroup] = useState('other')
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState(null)
   const [confirmClearDone, setConfirmClearDone] = useState(false)
+  const [confirmClearAll, setConfirmClearAll] = useState(false)
+  const [clearingAll, setClearingAll] = useState(false)
 
-  // Tủ lạnh (đồng bộ `/api/v1/available-ingredients` gồm số lượng, đơn vị & hạn sử dụng)
-  const [fridgeInput, setFridgeInput] = useState('')
+  // Thêm & sửa nguyên liệu sẵn có trong tủ lạnh (`/api/v1/available-ingredients`)
+  const [fridgeName, setFridgeName] = useState('')
+  const [selectedFridgeIngredient, setSelectedFridgeIngredient] = useState(null)
   const [fridgeQty, setFridgeQty] = useState('1')
-  const [fridgeUnit, setFridgeUnit] = useState('phần')
-  const [fridgeExpiry, setFridgeExpiry] = useState('')
+  const [fridgeUnit, setFridgeUnit] = useState('g')
+  const [showFridgeSuggestions, setShowFridgeSuggestions] = useState(false)
+  const [savingFridgeAdd, setSavingFridgeAdd] = useState(false)
+  const [editingFridgeId, setEditingFridgeId] = useState(null)
+  const [editFridgeName, setEditFridgeName] = useState('')
+  const [editFridgeQty, setEditFridgeQty] = useState('1')
+  const [editFridgeUnit, setEditFridgeUnit] = useState('g')
+  const [savingFridgeEdit, setSavingFridgeEdit] = useState(false)
 
   const nameInputRef = useRef(null)
   const suggestWrapRef = useRef(null)
+  const fridgeNameInputRef = useRef(null)
+  const fridgeSuggestWrapRef = useRef(null)
   const fridgeDrawerRef = useRef(null)
+
+  // Nạp trọn bộ danh mục nguyên liệu từ DB khi mở form Thêm nguyên liệu hoặc ngăn Tủ lạnh
+  useEffect(() => {
+    if (!addOpen && !fridgeOpen) return
+    if (dbIngredients.length > 0) return
+    let alive = true
+    loadAllDbIngredients().then(list => {
+      if (alive && list.length > 0) setDbIngredients(list)
+    })
+    return () => {
+      alive = false
+    }
+  }, [addOpen, fridgeOpen, dbIngredients.length])
 
   const { plannedDishes, findMealsForIngredient } = useMemo(
     () => buildMealContextLookup(weekPlan, catalogDishes, dishCache),
@@ -221,7 +391,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     ingredients.forEach((item, idx) => {
       if (checked.has(idx)) {
         const groupKey = classifyIngredient(item[0], item[2])
-        const groupLabel = GROCERY_GROUPS.find(g => g.key === groupKey)?.label || 'Khác'
+        const groupLabel = GROCERY_GROUPS.find(g => g.key === groupKey)?.label || 'Quầy gia vị & đồ khô'
         list.push({ name: item[0], qty: item[1], groupLabel, idx })
       }
     })
@@ -264,16 +434,16 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     [selectedDishId, menuDishesSummary]
   )
 
-  const effectiveGroupTab =
-    activeGroupTab === 'all' || nonEmptyGroups.some(g => g.key === activeGroupTab)
-      ? activeGroupTab
-      : 'all'
+  const activeGroupLabel = useMemo(
+    () => GROCERY_GROUPS.find(g => g.key === activeGroupTab)?.label || '',
+    [activeGroupTab]
+  )
 
   const visibleGroups = useMemo(() => {
     const base =
-      effectiveGroupTab === 'all'
+      activeGroupTab === 'all'
         ? nonEmptyGroups
-        : nonEmptyGroups.filter(g => g.key === effectiveGroupTab)
+        : nonEmptyGroups.filter(g => g.key === activeGroupTab)
     if (!activeDishFilter) return base
     return base
       .map(g => ({
@@ -283,55 +453,89 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
         ),
       }))
       .filter(g => g.items.length > 0)
-  }, [nonEmptyGroups, effectiveGroupTab, activeDishFilter, findMealsForIngredient])
+  }, [nonEmptyGroups, activeGroupTab, activeDishFilter, findMealsForIngredient])
 
-  // Đối chiếu nhanh tủ lạnh với danh sách cần mua
-  const fridgeMatches = useMemo(() => {
-    if (!fridgeItems.length) return []
-    const lowerFridge = fridgeItems.map(f => ({ raw: f, norm: f.toLowerCase().trim() }))
-    const matched = []
-    ingredients.forEach(it => {
-      const ingName = String(it[0] || '').trim()
-      const lowerIng = ingName.toLowerCase()
-      if (lowerFridge.some(f => f.norm && (lowerIng.includes(f.norm) || f.norm.includes(lowerIng)))) {
-        if (!matched.includes(ingName)) matched.push(ingName)
-      }
-    })
-    return matched
-  }, [fridgeItems, ingredients])
-
-  // Gợi ý Autocomplete từ API `/api/v1/ingredients`
-  useEffect(() => {
-    const keyword = itemName.trim()
-    if (!addOpen || !keyword) return
-    let active = true
-    const timer = setTimeout(() => {
-      setSuggestLoading(true)
-      setSuggestError('')
-      ingredientsApi
-        .list({ q: keyword, limit: 6 })
-        .then(({ items }) => {
-          if (!active) return
-          setSuggestions(items || [])
-          setSuggestLoading(false)
-        })
-        .catch(() => {
-          if (!active) return
-          setSuggestions([])
-          setSuggestError('Không tải được gợi ý từ máy chủ, bạn vẫn có thể nhập tay.')
-          setSuggestLoading(false)
-        })
-    }, 220)
-    return () => {
-      active = false
-      clearTimeout(timer)
+  // Tổng hợp tần suất đơn vị thật theo từng `ingredient_id` từ các công thức đã nạp trong dự án
+  const recipeUnitsByIngId = useMemo(() => {
+    const countMap = new Map()
+    const collectDish = dish => {
+      if (!Array.isArray(dish?.ingredients)) return
+      dish.ingredients.forEach(ing => {
+        if (!ing || typeof ing !== 'object') return
+        const id = Number(ing.ingredient_id)
+        const unit = String(ing.unit || '').trim().toLowerCase()
+        if (!Number.isInteger(id) || id <= 0 || !unit) return
+        if (!countMap.has(id)) countMap.set(id, new Map())
+        const unitCounts = countMap.get(id)
+        unitCounts.set(unit, (unitCounts.get(unit) || 0) + 1)
+      })
     }
-  }, [addOpen, itemName])
+    if (Array.isArray(catalogDishes)) catalogDishes.forEach(collectDish)
+    if (dishCache && typeof dishCache === 'object') Object.values(dishCache).forEach(collectDish)
 
-  // Focus & phím tắt Escape
+    const ranked = new Map()
+    countMap.forEach((unitCounts, id) => {
+      const sorted = Array.from(unitCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([unit]) => unit)
+      ranked.set(id, sorted)
+    })
+    return ranked
+  }, [catalogDishes, dishCache])
+
+  // Gợi ý nguyên liệu thật theo từng từ tiếng Việt cho form Thêm nguyên liệu đi chợ (tối đa 20 mục)
+  const addSuggestions = useMemo(
+    () => filterDbIngredientsByWord(dbIngredients, itemName, 20),
+    [dbIngredients, itemName]
+  )
+
+  // Nguyên liệu đang khớp (ưu tiên nguyên liệu đã chọn, fallback khớp tên chính xác trong DB)
+  const matchedAddIngredient = useMemo(() => {
+    if (selectedIngredient) return selectedIngredient
+    const lower = itemName.trim().toLowerCase()
+    if (!lower) return null
+    return dbIngredients.find(it => it.lower === lower) || null
+  }, [selectedIngredient, itemName, dbIngredients])
+
+  // Danh sách đơn vị thật đã cố định & lọc đúng theo nguyên liệu đang chọn trong DB
+  const addAllowedUnits = useMemo(
+    () => getAllowedUnitsForIngredient(matchedAddIngredient, recipeUnitsByIngId),
+    [matchedAddIngredient, recipeUnitsByIngId]
+  )
+
+  // Tự đồng bộ đơn vị mặc định khi danh sách đơn vị hợp lệ thay đổi theo nguyên liệu
+  const effectiveItemUnit = addAllowedUnits.includes(itemUnit) ? itemUnit : addAllowedUnits[0]
+
+  // Gợi ý nguyên liệu thật theo từ & lọc đơn vị thật cho thanh thêm vào Tủ lạnh
+  const fridgeSuggestions = useMemo(
+    () => filterDbIngredientsByWord(dbIngredients, fridgeName, 20),
+    [dbIngredients, fridgeName]
+  )
+
+  const matchedFridgeIngredient = useMemo(() => {
+    if (selectedFridgeIngredient) return selectedFridgeIngredient
+    const lower = fridgeName.trim().toLowerCase()
+    if (!lower) return null
+    return dbIngredients.find(it => it.lower === lower) || null
+  }, [selectedFridgeIngredient, fridgeName, dbIngredients])
+
+  const fridgeAllowedUnits = useMemo(
+    () => getAllowedUnitsForIngredient(matchedFridgeIngredient, recipeUnitsByIngId),
+    [matchedFridgeIngredient, recipeUnitsByIngId]
+  )
+
+  const effectiveFridgeUnit = fridgeAllowedUnits.includes(fridgeUnit) ? fridgeUnit : fridgeAllowedUnits[0]
+
+  // Chỉ tự focus ô nhập tên 1 lần duy nhất khi mở form Thêm nguyên liệu (tránh chạy lại khi chọn gợi ý gây nhấp nháy)
   useEffect(() => {
     if (!addOpen) return undefined
     const focusTimer = setTimeout(() => nameInputRef.current?.focus(), 40)
+    return () => clearTimeout(focusTimer)
+  }, [addOpen])
+
+  // Đóng dropdown gợi ý khi bấm ra ngoài hoặc nhấn Escape (Thêm nguyên liệu)
+  useEffect(() => {
+    if (!addOpen) return undefined
     function onDocClick(e) {
       if (suggestWrapRef.current && !suggestWrapRef.current.contains(e.target)) {
         setShowSuggestions(false)
@@ -346,11 +550,39 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     document.addEventListener('mousedown', onDocClick)
     document.addEventListener('keydown', onKeyEsc)
     return () => {
-      clearTimeout(focusTimer)
       document.removeEventListener('mousedown', onDocClick)
       document.removeEventListener('keydown', onKeyEsc)
     }
   }, [addOpen, showSuggestions])
+
+  // Chỉ tự focus ô tìm nguyên liệu 1 lần duy nhất khi mở ngăn Tủ lạnh (không chạy lại khi đóng/mở gợi ý)
+  useEffect(() => {
+    if (!fridgeOpen) return undefined
+    const focusTimer = setTimeout(() => fridgeNameInputRef.current?.focus(), 40)
+    return () => clearTimeout(focusTimer)
+  }, [fridgeOpen])
+
+  // Đóng dropdown gợi ý Tủ lạnh khi bấm ra ngoài hoặc nhấn Escape
+  useEffect(() => {
+    if (!fridgeOpen) return undefined
+    function onDocClick(e) {
+      if (fridgeSuggestWrapRef.current && !fridgeSuggestWrapRef.current.contains(e.target)) {
+        setShowFridgeSuggestions(false)
+      }
+    }
+    function onKeyEsc(e) {
+      if (e.key === 'Escape') {
+        if (showFridgeSuggestions) setShowFridgeSuggestions(false)
+        else setFridgeOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    document.addEventListener('keydown', onKeyEsc)
+    return () => {
+      document.removeEventListener('mousedown', onDocClick)
+      document.removeEventListener('keydown', onKeyEsc)
+    }
+  }, [fridgeOpen, showFridgeSuggestions])
 
   function toggleGroupCollapse(groupKey) {
     setCollapsedGroups(prev => {
@@ -363,27 +595,17 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
 
   function handleNameChange(val) {
     setItemName(val)
-    setSelectedIngredientId(null)
-    if (!val.trim()) {
-      setSuggestions([])
-      setSuggestLoading(false)
-      setSuggestError('')
-    } else {
-      setShowSuggestions(true)
-    }
-    if (!manualGroupPicked && val.trim()) {
-      setItemGroup(classifyIngredient(val))
-    }
+    setSelectedIngredient(null)
+    setShowSuggestions(Boolean(val.trim()))
   }
 
   function handlePickSuggestion(item) {
     setItemName(item.ingredient_name)
-    setSelectedIngredientId(item.ingredient_id || null)
-    const detected = classifyIngredient(item.ingredient_name, item.market_stall)
-    setItemGroup(detected)
-    setManualGroupPicked(false)
+    setSelectedIngredient(item)
+    // Tự chọn đơn vị thật mặc định đầu tiên của nguyên liệu vừa chọn trong DB
+    const units = getAllowedUnitsForIngredient(item, recipeUnitsByIngId)
+    if (units.length > 0) setItemUnit(units[0])
     setShowSuggestions(false)
-    setSuggestions([])
   }
 
   function handleAddSubmit(e) {
@@ -394,15 +616,20 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
       nameInputRef.current?.focus()
       return
     }
+    // Tự động lấy đúng `ingredient_id` và `market_stall` thật từ bảng `ingredient` của DB
+    const matched = matchedAddIngredient
+    const finalName = matched?.ingredient_name || cleanName
+    const finalIngId = matched?.ingredient_id || null
+    const finalGroup = classifyIngredient(finalName, matched?.market_stall)
+
     const cleanQty = itemQty.trim() || '1'
-    const fullQty = itemUnit ? `${cleanQty} ${itemUnit}` : cleanQty
-    addIngredient(cleanName, fullQty, itemGroup, selectedIngredientId)
-    toast(`Đã thêm "${cleanName}" (${fullQty}) vào sổ đi chợ`)
+    const fullQty = effectiveItemUnit ? `${cleanQty} ${effectiveItemUnit}` : cleanQty
+    addIngredient(finalName, fullQty, finalGroup, finalIngId)
+    toast(`Đã thêm "${finalName}" (${fullQty}) vào sổ đi chợ`)
     setItemName('')
-    setSelectedIngredientId(null)
+    setSelectedIngredient(null)
     setItemQty('1')
-    setManualGroupPicked(false)
-    setSuggestions([])
+    setItemUnit('g')
     setShowSuggestions(false)
     nameInputRef.current?.focus()
   }
@@ -410,13 +637,12 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
   function startEditQty(item) {
     setEditingIdx(item.idx)
     setEditingQty(item.qty || '')
-    setEditingGroup(item.groupKey || 'other')
     setConfirmDeleteIdx(null)
   }
 
   function saveEditQty(item) {
-    const clean = editingQty.trim() || '1 phần'
-    updateIngredient(item.idx, { qty: clean, marketStall: editingGroup })
+    const clean = editingQty.trim() || '1 g'
+    updateIngredient(item.idx, { qty: clean })
     const extras = (item.indices || []).slice(1).sort((a, b) => b - a)
     extras.forEach(extraIdx => removeIngredient(extraIdx))
     setEditingIdx(null)
@@ -452,81 +678,176 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
     })
   }
 
-  function openFridgeQuick() {
-    setFridgeOpen(true)
-    requestAnimationFrame(() => {
-      fridgeDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    })
-  }
-
   function handleClearDone() {
     clearChecked()
     setConfirmClearDone(false)
     toast('Đã dọn sạch nguyên liệu đã mua')
   }
 
-  function handleFridgeSubmit(e) {
+  /** Xóa sạch toàn bộ nguyên liệu hiện có trong sổ đi chợ (đồng bộ xóa lên Backend). */
+  async function handleConfirmClearAll() {
+    if (clearingAll) return
+    setClearingAll(true)
+    try {
+      await clearAllIngredients()
+      setConfirmClearAll(false)
+      setSelectedDishId(null)
+      setActiveGroupTab('all')
+      toast('Đã xóa toàn bộ nguyên liệu trong sổ đi chợ')
+    } finally {
+      setClearingAll(false)
+    }
+  }
+
+  /** Chọn 1 nguyên liệu từ gợi ý DB trong thanh thêm Tủ lạnh và tự lọc đơn vị tương ứng. */
+  function handlePickFridgeSuggestion(item) {
+    setFridgeName(item.ingredient_name)
+    setSelectedFridgeIngredient(item)
+    const units = getAllowedUnitsForIngredient(item, recipeUnitsByIngId)
+    if (units.length > 0) setFridgeUnit(units[0])
+    setShowFridgeSuggestions(false)
+  }
+
+  /**
+   * Thêm hoặc cập nhật nguyên liệu có sẵn vào Tủ lạnh (`/api/v1/available-ingredients`).
+   * Luôn giải mã đúng `ingredient_id` từ danh mục PostgreSQL, chờ kết quả lưu thật rồi mới báo toast.
+   */
+  async function handleFridgeAddSubmit(e) {
     e.preventDefault()
-    const raw = fridgeInput.trim()
-    const val = raw.toLowerCase()
-    if (!val) {
+    if (savingFridgeAdd) return
+    const raw = fridgeName.trim()
+    if (!raw) {
       toast('Nhập tên nguyên liệu nhà bạn đang có sẵn nhé')
+      fridgeNameInputRef.current?.focus()
       return
     }
-    const qtyNum = Number(fridgeQty)
-    addFridgeItem(raw, {
-      quantity: Number.isFinite(qtyNum) && qtyNum >= 0 ? qtyNum : 1,
-      unit: fridgeUnit || 'phần',
-      expiry_date: fridgeExpiry || null,
-    })
-    const foundIdx = ingredients.findIndex(item => item[0].toLowerCase().includes(val))
-    if (foundIdx !== -1) {
-      checkIngredient(foundIdx, true, { autoAddToFridge: false })
-      toast(`Đã gạch "${ingredients[foundIdx][0]}" và lưu vào tủ lạnh`)
-    } else {
-      toast(`Đã ghi nhận "${raw}" có sẵn trong tủ lạnh`)
-    }
-    setFridgeInput('')
-    setFridgeQty('1')
-    setFridgeExpiry('')
-  }
 
-  /** Tạo một đợt đi chợ mới trên Backend `/api/v1/shopping-lists`. */
-  async function handleCreateShoppingList(e) {
-    e.preventDefault()
-    const clean = newListName.trim()
-    if (!clean || creatingList) return
-    setCreatingList(true)
+    const qtyNum = Number(String(fridgeQty).replace(',', '.'))
+    if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+      toast('Số lượng nguyên liệu không hợp lệ')
+      return
+    }
+
+    // Tự ghép đúng bản ghi trong bảng `ingredient` nếu người dùng nhấn Enter trực tiếp
+    let matched = matchedFridgeIngredient
+    if (!matched) {
+      const catalog = dbIngredients.length > 0 ? dbIngredients : await loadAllDbIngredients()
+      if (catalog.length > 0 && dbIngredients.length === 0) setDbIngredients(catalog)
+      const lower = raw.toLowerCase()
+      matched = catalog.find(it => it.lower === lower) || filterDbIngredientsByWord(catalog, raw, 1)[0] || null
+    }
+
+    const targetName = matched?.ingredient_name || raw
+    const targetIngId = matched?.ingredient_id || null
+    const unitToSave = effectiveFridgeUnit || 'g'
+
+    setSavingFridgeAdd(true)
     try {
-      await createShoppingList(clean)
-      toast(`Đã tạo sổ đi chợ "${clean}"`)
-      setNewListName('')
-      setNewListOpen(false)
-    } catch (err) {
-      toast(err?.message || 'Không thể tạo danh sách mua sắm mới')
+      const res = await addFridgeItem(targetName, {
+        ingredient_id: targetIngId,
+        quantity: qtyNum,
+        unit: unitToSave,
+      })
+
+      if (!res?.ok) {
+        toast(res?.message || 'Không tìm thấy nguyên liệu trong danh mục. Hãy chọn từ gợi ý.')
+        setShowFridgeSuggestions(true)
+        fridgeNameInputRef.current?.focus()
+        return
+      }
+
+      const savedName = res.record?.ingredient_name || targetName
+      const savedId = res.record?.ingredient_id || targetIngId
+
+      // Nếu đúng nguyên liệu này đang nằm trong sổ đi chợ chưa mua -> tự gạch mua xong
+      const foundIdx = ingredients.findIndex((item, idx) => {
+        if (checked.has(idx)) return false
+        const tupleId = Number(item[3])
+        if (savedId && Number.isInteger(tupleId) && tupleId === savedId) return true
+        return String(item[0] || '').trim().toLowerCase() === savedName.toLowerCase()
+      })
+
+      if (foundIdx !== -1) {
+        checkIngredient(foundIdx, true, { autoAddToFridge: false })
+        toast(`Đã lưu "${savedName}" vào tủ lạnh và gạch khỏi sổ đi chợ`)
+      } else if (res.updated) {
+        toast(`Đã cập nhật "${savedName}" (${qtyNum} ${unitToSave}) trong tủ lạnh`)
+      } else {
+        toast(`Đã thêm "${savedName}" (${qtyNum} ${unitToSave}) vào tủ lạnh`)
+      }
+
+      setFridgeName('')
+      setSelectedFridgeIngredient(null)
+      setFridgeQty('1')
+      setFridgeUnit('g')
+      setShowFridgeSuggestions(false)
+      fridgeNameInputRef.current?.focus()
     } finally {
-      setCreatingList(false)
+      setSavingFridgeAdd(false)
     }
   }
 
-  /** Xóa danh sách đi chợ đang chọn trên Backend. */
-  async function handleDeleteCurrentList() {
-    if (!activeShoppingListId) return
-    const activeObj = shoppingLists.find(l => l.shopping_list_id === activeShoppingListId)
-    if (!window.confirm(`Xóa toàn bộ danh sách "${activeObj?.list_name || 'đang chọn'}"?`)) return
+  /** Mở form sửa nhanh số lượng và đơn vị cho 1 thực phẩm trong tủ lạnh. */
+  function startEditFridgeItem(rec) {
+    if (!rec?.ingredient_id) return
+    setEditingFridgeId(rec.ingredient_id)
+    setEditFridgeName(rec.ingredient_name || '')
+    setEditFridgeQty(String(rec.quantity ?? 1))
+    setEditFridgeUnit(rec.unit || 'phần')
+  }
+
+  /** Lưu thay đổi thực phẩm tủ lạnh lên Backend (`PUT /api/v1/available-ingredients/{id}`). */
+  async function handleSaveFridgeEdit(e) {
+    e.preventDefault()
+    if (!editingFridgeId || savingFridgeEdit) return
+    const qtyNum = Number(editFridgeQty)
+    if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+      toast('Số lượng thực phẩm không hợp lệ')
+      return
+    }
+    setSavingFridgeEdit(true)
     try {
-      await deleteShoppingList(activeShoppingListId)
-      toast('Đã xóa danh sách đi chợ')
+      await updateFridgeItem(editingFridgeId, {
+        quantity: qtyNum,
+        unit: editFridgeUnit || 'g',
+      })
+      toast(`Đã cập nhật "${editFridgeName}" trong tủ lạnh`)
+      setEditingFridgeId(null)
     } catch (err) {
-      toast(err?.message || 'Không thể xóa danh sách đi chợ')
+      toast(err?.message || 'Không thể cập nhật thực phẩm trong tủ lạnh')
+    } finally {
+      setSavingFridgeEdit(false)
     }
   }
+
+  /** Xóa 1 nguyên liệu khỏi tủ lạnh và báo kết quả rõ ràng. */
+  async function handleDeleteFridgeRecord(rec) {
+    if (editingFridgeId === rec.ingredient_id) setEditingFridgeId(null)
+    const ok = await removeFridgeItem(rec.ingredient_id)
+    if (ok) toast(`Đã bỏ "${rec.ingredient_name}" khỏi tủ lạnh`)
+    else toast('Không thể xóa nguyên liệu khỏi tủ lạnh lúc này')
+  }
+
+  // Số lượng nguyên liệu hiển thị trên nút Tủ lạnh
+  const fridgeCount = isAuthenticated ? fridgeRecords.length : fridgeItems.length
+
+  // Lọc đơn vị thật hợp lệ cho nguyên liệu đang sửa trong tủ lạnh (giữ kèm đơn vị hiện có nếu đã lưu trước đó)
+  const editUnitOptions = useMemo(() => {
+    const rec = fridgeRecords.find(r => r.ingredient_id === editingFridgeId) || null
+    const base = rec
+      ? getAllowedUnitsForIngredient(rec, recipeUnitsByIngId)
+      : DB_REAL_UNITS
+    if (editFridgeUnit && !base.includes(editFridgeUnit)) {
+      return [editFridgeUnit, ...base]
+    }
+    return base
+  }, [fridgeRecords, editingFridgeId, editFridgeUnit, recipeUnitsByIngId])
 
   return (
     <section id="page-shopping" className="sj-page">
-      {/* KHU VỰC ĐI CHỢ MỞ TOÀN CHIỀU RỘNG (đẩy sát lên trên, bỏ Hero Banner) */}
+      {/* KHU VỰC ĐI CHỢ MỞ TOÀN CHIỀU RỘNG */}
       <div className="sj-journal">
-        {/* Thanh điều khiển gắn liền mép trên Tờ Sổ (Sticky trên Mobile) */}
+        {/* Thanh điều khiển lọc theo 4 quầy chợ thật từ DB + thao tác nhanh */}
         <div className="sj-toolbar">
           <div className="sj-mobile-progress" aria-hidden="true">
             <span>
@@ -538,19 +859,20 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
           </div>
 
           <div className="sj-toolbar-row">
-            <nav className="sj-filter-tabs" aria-label="Lọc theo nhóm nguyên liệu">
+            {/* Bộ lọc 4 quầy chợ thật khớp 100% cột `ingredient.market_stall` trong PostgreSQL */}
+            <nav className="sj-filter-tabs" aria-label="Lọc theo quầy chợ">
               <button
                 type="button"
-                className={effectiveGroupTab === 'all' ? 'is-active' : ''}
+                className={activeGroupTab === 'all' ? 'is-active' : ''}
                 onClick={() => setActiveGroupTab('all')}
               >
                 Tất cả
               </button>
-              {nonEmptyGroups.map(g => (
+              {GROCERY_GROUPS.map(g => (
                 <button
                   key={g.key}
                   type="button"
-                  className={effectiveGroupTab === g.key ? 'is-active' : ''}
+                  className={activeGroupTab === g.key ? 'is-active' : ''}
                   onClick={() => setActiveGroupTab(g.key)}
                 >
                   {g.label}
@@ -559,6 +881,40 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
             </nav>
 
             <div className="sj-toolbar-actions">
+              {/* Chỉ hiển thị chức năng Xóa hết khi trong sổ đi chợ còn nguyên liệu */}
+              {total > 0 && (
+                confirmClearAll ? (
+                  <div className="sj-confirm-del sj-confirm-clear-all">
+                    <button
+                      type="button"
+                      className="sj-del-yes"
+                      disabled={clearingAll}
+                      onClick={handleConfirmClearAll}
+                    >
+                      {clearingAll ? 'Đang xóa…' : 'Xác nhận xóa hết'}
+                    </button>
+                    <button
+                      type="button"
+                      className="sj-del-no"
+                      disabled={clearingAll}
+                      onClick={() => setConfirmClearAll(false)}
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="sj-btn-danger-ghost"
+                    onClick={() => setConfirmClearAll(true)}
+                    title="Xóa toàn bộ nguyên liệu trong sổ đi chợ"
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                    <span>Xóa hết</span>
+                  </button>
+                )
+              )}
+
               <button
                 type="button"
                 className={`sj-btn-ghost${fridgeOpen ? ' is-open' : ''}`}
@@ -566,7 +922,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                 aria-expanded={fridgeOpen}
               >
                 <Refrigerator size={15} strokeWidth={2} />
-                <span>Tủ lạnh ({fridgeRecords.length || fridgeItems.length})</span>
+                <span>Tủ lạnh ({fridgeCount})</span>
               </button>
 
               <button
@@ -580,105 +936,15 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
               </button>
             </div>
           </div>
-
-          {/* Thanh quản lý nhiều danh sách đi chợ & đồng bộ tủ lạnh trực tuyến (`/api/v1/shopping-lists`) */}
-          {isAuthenticated && (
-            <div className="sj-sync-bar">
-              <div className="sj-list-switcher">
-                <label className="sj-sync-label" htmlFor="sj-list-select">
-                  Đợt đi chợ:
-                </label>
-                <select
-                  id="sj-list-select"
-                  className="sj-list-select"
-                  value={activeShoppingListId || ''}
-                  onChange={e => {
-                    const id = Number(e.target.value)
-                    if (id) selectShoppingList(id).catch(() => toast('Không tải được danh sách đã chọn'))
-                  }}
-                >
-                  {shoppingLists.length === 0 ? (
-                    <option value="">Chưa có đợt đi chợ — tự tạo khi thêm món</option>
-                  ) : (
-                    shoppingLists.map(list => (
-                      <option key={list.shopping_list_id} value={list.shopping_list_id}>
-                        {list.list_name} ({list.purchased_items}/{list.total_items})
-                      </option>
-                    ))
-                  )}
-                </select>
-                <button
-                  type="button"
-                  className="sj-sync-mini-btn"
-                  onClick={() => setNewListOpen(v => !v)}
-                >
-                  + Sổ mới
-                </button>
-                {activeShoppingListId && shoppingLists.length > 0 && (
-                  <button
-                    type="button"
-                    className="sj-sync-mini-btn is-danger"
-                    onClick={handleDeleteCurrentList}
-                    title="Xóa sổ đi chợ đang xem"
-                  >
-                    <Trash2 size={13} strokeWidth={2} />
-                  </button>
-                )}
-              </div>
-
-              <div className="sj-sync-right">
-                <label className="sj-auto-fridge-toggle">
-                  <input
-                    type="checkbox"
-                    checked={autoAddPurchasedToFridge}
-                    onChange={e => setAutoAddPurchasedToFridge(e.target.checked)}
-                  />
-                  <span>Tự cộng vào tủ lạnh khi mua xong</span>
-                </label>
-                <span className={`sj-sync-pill is-${shoppingSyncStatus}`}>
-                  {shoppingSyncStatus === 'synced'
-                    ? '● Đã đồng bộ'
-                    : shoppingSyncStatus === 'syncing'
-                      ? '● Đang đồng bộ…'
-                      : '● Cục bộ'}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {isAuthenticated && newListOpen && (
-            <form className="sj-newlist-form" onSubmit={handleCreateShoppingList}>
-              <input
-                type="text"
-                value={newListName}
-                onChange={e => setNewListName(e.target.value)}
-                placeholder="Tên sổ đi chợ mới (VD: Đi chợ cuối tuần)..."
-                maxLength={150}
-              />
-              <button type="submit" className="sj-btn-accent" disabled={creatingList}>
-                {creatingList ? 'Đang tạo…' : 'Tạo sổ'}
-              </button>
-              <button type="button" className="sj-btn-ghost" onClick={() => setNewListOpen(false)}>
-                Hủy
-              </button>
-            </form>
-          )}
         </div>
 
-        {/* Ngăn Tủ lạnh (Mở khi cần — kết nối `/api/v1/available-ingredients`) */}
+        {/* Ngăn Tủ lạnh (thanh tìm & thêm đồng bộ với Thêm nguyên liệu + hiển thị, sửa và xóa nguyên liệu) */}
         {fridgeOpen && (
           <div className="sj-drawer" ref={fridgeDrawerRef}>
             <div className="sj-drawer-head">
               <div>
-                <strong>
-                  Tủ lạnh có sẵn
-                  {isAuthenticated && (
-                    <span className={`sj-sync-pill is-${fridgeSyncStatus}`} style={{ marginLeft: 8 }}>
-                      {fridgeSyncStatus === 'synced' ? '● Đồng bộ máy chủ' : '● Cục bộ'}
-                    </span>
-                  )}
-                </strong>
-                <p>Nhập nguyên liệu sẵn có kèm định lượng và hạn dùng để hệ thống cảnh báo &amp; lọc gợi ý chính xác.</p>
+                <strong>Tủ lạnh có sẵn</strong>
+                <p>Danh sách nguyên liệu đang có sẵn trong tủ lạnh (tự động cập nhật khi bạn tích đã mua ở sổ đi chợ).</p>
               </div>
               <button
                 type="button"
@@ -690,75 +956,125 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
               </button>
             </div>
 
-            <form className="sj-fridge-form sj-fridge-form--extended" onSubmit={handleFridgeSubmit}>
-              <input
-                type="text"
-                value={fridgeInput}
-                onChange={e => setFridgeInput(e.target.value)}
-                placeholder="Tên nguyên liệu (VD: Trứng gà, Cà chua, Thịt bò)..."
-                aria-label="Nguyên liệu có sẵn trong tủ lạnh"
-              />
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                className="sj-fridge-qty"
-                value={fridgeQty}
-                onChange={e => setFridgeQty(e.target.value)}
-                placeholder="SL"
-                aria-label="Số lượng có sẵn"
-              />
-              <select
-                className="sj-fridge-unit"
-                value={fridgeUnit}
-                onChange={e => setFridgeUnit(e.target.value)}
-                aria-label="Đơn vị tính"
-              >
-                {UNIT_OPTIONS.map(u => (
-                  <option key={u} value={u}>{u}</option>
-                ))}
-              </select>
-              <input
-                type="date"
-                className="sj-fridge-date"
-                value={fridgeExpiry}
-                onChange={e => setFridgeExpiry(e.target.value)}
-                aria-label="Hạn sử dụng (tùy chọn)"
-                title="Hạn sử dụng dự kiến (tùy chọn)"
-              />
-              <button type="submit" className="sj-btn-outline">
-                Thêm vào tủ lạnh
-              </button>
+            {/* Thanh tìm kiếm & thêm nhanh vào tủ lạnh (đồng bộ thiết kế, tìm theo từ & lọc đơn vị thật từ DB) */}
+            <form className="sj-add-fields" onSubmit={handleFridgeAddSubmit}>
+              <div className="sj-field sj-field-name" ref={fridgeSuggestWrapRef}>
+                <label htmlFor="sj-fridge-input-name">Tên nguyên liệu</label>
+                <div className="sj-input-box">
+                  <Search size={15} strokeWidth={2} className="sj-input-ico" aria-hidden="true" />
+                  <input
+                    ref={fridgeNameInputRef}
+                    id="sj-fridge-input-name"
+                    type="text"
+                    value={fridgeName}
+                    onChange={e => {
+                      setFridgeName(e.target.value)
+                      setSelectedFridgeIngredient(null)
+                      setShowFridgeSuggestions(Boolean(e.target.value.trim()))
+                    }}
+                    onFocus={() => {
+                      if (!selectedFridgeIngredient && fridgeName.trim()) setShowFridgeSuggestions(true)
+                    }}
+                    placeholder="Ví dụ: Thịt gà ta, Thịt bò, Cà chua..."
+                    autoComplete="off"
+                  />
+                </div>
+
+                {showFridgeSuggestions && fridgeName.trim() && (
+                  <div className="sj-suggest-box" role="listbox">
+                    {fridgeSuggestions.length > 0 ? (
+                      fridgeSuggestions.map(s => (
+                        <button
+                          key={s.ingredient_id}
+                          type="button"
+                          role="option"
+                          className="sj-suggest-row"
+                          onMouseDown={e => {
+                            e.preventDefault()
+                            handlePickFridgeSuggestion(s)
+                          }}
+                        >
+                          <div>
+                            <strong>{s.ingredient_name}</strong>
+                            <span>{s.food_group}</span>
+                          </div>
+                          <small>{s.market_stall}</small>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="sj-suggest-status is-warn">
+                        Không tìm thấy nguyên liệu phù hợp trong danh mục.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="sj-field">
+                <label htmlFor="sj-fridge-input-qty">Số lượng</label>
+                <input
+                  id="sj-fridge-input-qty"
+                  type="text"
+                  value={fridgeQty}
+                  onChange={e => setFridgeQty(e.target.value)}
+                  placeholder="1"
+                />
+              </div>
+
+              <div className="sj-field">
+                <label htmlFor="sj-fridge-input-unit">Đơn vị</label>
+                <select
+                  id="sj-fridge-input-unit"
+                  value={effectiveFridgeUnit}
+                  onChange={e => setFridgeUnit(e.target.value)}
+                >
+                  {fridgeAllowedUnits.map(u => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sj-add-submit">
+                <button type="submit" className="sj-btn-primary" disabled={savingFridgeAdd}>
+                  <Plus size={15} strokeWidth={2.2} />
+                  <span>{savingFridgeAdd ? 'Đang lưu…' : 'Thêm'}</span>
+                </button>
+              </div>
             </form>
 
-            {fridgeRecords.length > 0 ? (
-              <div className="sj-fridge-chips">
-                {fridgeRecords.map(rec => {
-                  const expiryLabel = rec.is_expired
-                    ? 'Quá hạn'
-                    : rec.days_until_expiry !== null && rec.days_until_expiry <= 3
-                      ? `Còn ${rec.days_until_expiry} ngày`
-                      : null
-                  return (
-                    <span
-                      key={rec.ingredient_id}
-                      className={`sj-fridge-chip${rec.is_expired ? ' is-expired' : expiryLabel ? ' is-soon' : ''}`}
-                    >
+            {isAuthenticated ? (
+              fridgeRecords.length > 0 ? (
+                <div className="sj-fridge-chips">
+                  {fridgeRecords.map(rec => (
+                    <span key={rec.ingredient_id} className="sj-fridge-chip">
                       <span>
                         {rec.ingredient_name} ({rec.quantity} {rec.unit})
                       </span>
-                      {expiryLabel && <em className="sj-fridge-exp">{expiryLabel}</em>}
+                      <button
+                        type="button"
+                        className="sj-fridge-chip-edit"
+                        aria-label={`Sửa ${rec.ingredient_name} trong tủ lạnh`}
+                        title="Sửa số lượng / đơn vị"
+                        onClick={() => startEditFridgeItem(rec)}
+                      >
+                        <Pencil size={11} strokeWidth={2.2} />
+                      </button>
                       <button
                         type="button"
                         aria-label={`Bỏ ${rec.ingredient_name} khỏi tủ lạnh`}
-                        onClick={() => removeFridgeItem(rec.ingredient_id)}
+                        title="Xóa khỏi tủ lạnh"
+                        onClick={() => handleDeleteFridgeRecord(rec)}
                       >
                         <X size={12} />
                       </button>
                     </span>
-                  )
-                })}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="sj-fridge-empty">
+                  Tủ lạnh hiện chưa có nguyên liệu nào. Khi bạn tích đã mua ở sổ đi chợ, nguyên liệu sẽ tự động lưu tại đây.
+                </p>
+              )
             ) : fridgeItems.length > 0 ? (
               <div className="sj-fridge-chips">
                 {fridgeItems.map(item => (
@@ -774,7 +1090,51 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                   </span>
                 ))}
               </div>
-            ) : null}
+            ) : (
+              <p className="sj-fridge-empty">
+                Tủ lạnh hiện chưa có nguyên liệu nào. Khi bạn tích đã mua ở sổ đi chợ, nguyên liệu sẽ tự động lưu tại đây.
+              </p>
+            )}
+
+            {/* Thanh chỉnh sửa nhanh số lượng & đơn vị của 1 thực phẩm tủ lạnh */}
+            {isAuthenticated && editingFridgeId && (
+              <form className="sj-fridge-edit-bar" onSubmit={handleSaveFridgeEdit}>
+                <span className="sj-fridge-edit-label">
+                  Đang sửa: <strong>{editFridgeName}</strong>
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  className="sj-fridge-qty"
+                  value={editFridgeQty}
+                  onChange={e => setEditFridgeQty(e.target.value)}
+                  aria-label="Sửa số lượng trong tủ lạnh"
+                />
+                <select
+                  className="sj-fridge-unit"
+                  value={editFridgeUnit}
+                  onChange={e => setEditFridgeUnit(e.target.value)}
+                  aria-label="Sửa đơn vị trong tủ lạnh"
+                >
+                  {editUnitOptions.map(u => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+                <div className="sj-fridge-edit-actions">
+                  <button type="submit" className="sj-btn-accent" disabled={savingFridgeEdit}>
+                    {savingFridgeEdit ? 'Đang lưu…' : 'Lưu'}
+                  </button>
+                  <button
+                    type="button"
+                    className="sj-btn-ghost"
+                    onClick={() => setEditingFridgeId(null)}
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         )}
 
@@ -815,28 +1175,27 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                       type="text"
                       value={itemName}
                       onChange={e => handleNameChange(e.target.value)}
-                      onFocus={() => itemName.trim() && setShowSuggestions(true)}
-                      placeholder="Ví dụ: Thịt ba chỉ, Cà chua..."
+                      onFocus={() => {
+                        if (!selectedIngredient && itemName.trim()) setShowSuggestions(true)
+                      }}
+                      placeholder="Ví dụ: Thịt bò, Cà chua, Trứng gà..."
                       autoComplete="off"
                     />
                   </div>
 
-                  {showSuggestions && (suggestLoading || suggestError || suggestions.length > 0) && (
+                  {showSuggestions && itemName.trim() && (
                     <div className="sj-suggest-box" role="listbox">
-                      {suggestLoading && (
-                        <div className="sj-suggest-status">Đang tìm nguyên liệu…</div>
-                      )}
-                      {!suggestLoading && suggestError && (
-                        <div className="sj-suggest-status is-warn">{suggestError}</div>
-                      )}
-                      {!suggestLoading &&
-                        suggestions.map(s => (
+                      {addSuggestions.length > 0 ? (
+                        addSuggestions.map(s => (
                           <button
                             key={s.ingredient_id}
                             type="button"
                             role="option"
                             className="sj-suggest-row"
-                            onClick={() => handlePickSuggestion(s)}
+                            onMouseDown={e => {
+                              e.preventDefault()
+                              handlePickSuggestion(s)
+                            }}
                           >
                             <div>
                               <strong>{s.ingredient_name}</strong>
@@ -844,7 +1203,12 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                             </div>
                             <small>{s.market_stall}</small>
                           </button>
-                        ))}
+                        ))
+                      ) : (
+                        <div className="sj-suggest-status">
+                          Không có gợi ý trùng khớp — bạn vẫn có thể bấm Thêm.
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -864,27 +1228,11 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                   <label htmlFor="sj-input-unit">Đơn vị</label>
                   <select
                     id="sj-input-unit"
-                    value={itemUnit}
+                    value={effectiveItemUnit}
                     onChange={e => setItemUnit(e.target.value)}
                   >
-                    {UNIT_OPTIONS.map(u => (
+                    {addAllowedUnits.map(u => (
                       <option key={u} value={u}>{u}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sj-field">
-                  <label htmlFor="sj-input-group">Nhóm</label>
-                  <select
-                    id="sj-input-group"
-                    value={itemGroup}
-                    onChange={e => {
-                      setItemGroup(e.target.value)
-                      setManualGroupPicked(true)
-                    }}
-                  >
-                    {GROCERY_GROUPS.map(g => (
-                      <option key={g.key} value={g.key}>{g.label}</option>
                     ))}
                   </select>
                 </div>
@@ -959,7 +1307,9 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                   <p>
                     {activeDishFilter
                       ? `Không còn nguyên liệu chưa mua cho món "${activeDishFilter.name}".`
-                      : 'Mọi nguyên liệu cần thiết đã được chọn mua xong.'}
+                      : activeGroupTab !== 'all'
+                        ? `Không có nguyên liệu cần mua ở "${activeGroupLabel}".`
+                        : 'Mọi nguyên liệu cần thiết đã được chọn mua xong.'}
                   </p>
                 </div>
               ) : (
@@ -1048,15 +1398,6 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                                           }}
                                           aria-label={`Sửa số lượng ${item.name}`}
                                         />
-                                        <select
-                                          value={editingGroup}
-                                          onChange={e => setEditingGroup(e.target.value)}
-                                          aria-label={`Đổi nhóm ${item.name}`}
-                                        >
-                                          {GROCERY_GROUPS.map(g => (
-                                            <option key={g.key} value={g.key}>{g.label}</option>
-                                          ))}
-                                        </select>
                                         <button type="submit" className="sj-qty-save">Lưu</button>
                                         <button
                                           type="button"
@@ -1071,7 +1412,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                                         type="button"
                                         className="sj-qty-btn"
                                         onClick={() => startEditQty(item)}
-                                        title="Bấm để sửa số lượng hoặc nhóm"
+                                        title="Bấm để sửa số lượng hoặc quầy chợ"
                                       >
                                         {item.qty}
                                       </button>
@@ -1185,7 +1526,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
               )}
             </div>
 
-            {/* CỘT PHẢI (32%, STICKY): NGỮ CẢNH HỖ TRỢ ĐI CHỢ */}
+            {/* CỘT PHẢI (32%, STICKY): MÓN ĂN TRONG THỰC ĐƠN & ĐI NHANH THEO QUẦY */}
             <aside className="sj-side-col" aria-label="Thông tin hỗ trợ đi chợ">
               <div className="sj-side-panel">
                 {/* Khối 1: Món ăn trong thực đơn */}
@@ -1212,7 +1553,7 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                             >
                               <span className="sj-side-dish-name">{dish.name}</span>
                               {dish.needCount > 0 && (
-                                <span className="sj-side-count">{dish.needCount} món</span>
+                                <span className="sj-side-count">{dish.needCount} nguyên liệu</span>
                               )}
                             </button>
                           </li>
@@ -1236,10 +1577,10 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                   )}
                 </div>
 
-                {/* Khối 2: Đi nhanh theo nhóm */}
+                {/* Khối 2: Đi nhanh theo quầy */}
                 <div className="sj-side-block">
                   <div className="sj-side-head">
-                    <h3>Đi nhanh theo nhóm</h3>
+                    <h3>Đi nhanh theo quầy</h3>
                     {remaining > 0 && <span>Còn {remaining}</span>}
                   </div>
 
@@ -1259,47 +1600,8 @@ export default function ShoppingPage({ onShowRecipe, onNavigate }) {
                       ))}
                     </ul>
                   ) : (
-                    <p className="sj-side-note">Đã chọn mua đủ tất cả các nhóm.</p>
+                    <p className="sj-side-note">Đã chọn mua đủ tất cả các quầy.</p>
                   )}
-                </div>
-
-                {/* Khối 3: Kiểm tra tủ lạnh */}
-                <div className="sj-side-block">
-                  <div className="sj-side-head">
-                    <h3>Kiểm tra tủ lạnh</h3>
-                    <span>{fridgeItems.length} sẵn có</span>
-                  </div>
-
-                  {fridgeItems.length > 0 ? (
-                    <>
-                      <p className="sj-side-note">
-                        {fridgeMatches.length > 0
-                          ? `Có ${fridgeMatches.length} nguyên liệu trùng với sổ đi chợ.`
-                          : 'Các nguyên liệu có sẵn sẽ được đối chiếu khi thêm thực đơn.'}
-                      </p>
-                      <div className="sj-side-chips">
-                        {fridgeItems.slice(0, 6).map(fi => (
-                          <span key={fi} className="sj-side-chip">{fi}</span>
-                        ))}
-                        {fridgeItems.length > 6 && (
-                          <span className="sj-side-chip">+{fridgeItems.length - 6}</span>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <p className="sj-side-note">
-                      Chưa ghi nhận đồ sẵn ở nhà. Đánh dấu trước để tránh mua trùng.
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    className="sj-side-link"
-                    onClick={openFridgeQuick}
-                  >
-                    <Refrigerator size={14} strokeWidth={2} />
-                    <span>{fridgeOpen ? 'Đang mở ngăn tủ lạnh' : 'Cập nhật tủ lạnh'}</span>
-                  </button>
                 </div>
               </div>
             </aside>

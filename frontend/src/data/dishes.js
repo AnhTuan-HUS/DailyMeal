@@ -1,3 +1,19 @@
+/**
+ * @file data/dishes.js
+ * @description Bộ dữ liệu dự phòng cục bộ cho chế độ offline / khách chưa đăng nhập.
+ * Toàn bộ hình ảnh món ăn sử dụng tài sản cục bộ (`@/assets/...`) để không bao giờ phát sinh lỗi
+ * chặn tải ảnh bên ngoài (`ERR_BLOCKED_BY_ORB`).
+ */
+import dishThitKhoImg from '@/assets/landing-dish-thit-kho.jpg'
+import dishCanhChuaImg from '@/assets/landing-dish-canh-chua.jpg'
+import dishRauMuongImg from '@/assets/landing-dish-rau-muong.jpg'
+import dishFishImg from '@/assets/ing-fish.jpg'
+import dishPhoBoImg from '@/assets/landing-hero-slide-4-pho-bo.jpg'
+import dishSuonXaoImg from '@/assets/landing-dish-suon-xao.jpg'
+import dishBanhMiImg from '@/assets/landing-hero-slide-5-banh-mi.jpg'
+import dishMamComImg from '@/assets/landing-hero-slide-1-mam-com.jpg'
+import dishVeggieImg from '@/assets/ing-veggie.jpg'
+
 export const dishes = [
   {
     id: 1,
@@ -7,7 +23,7 @@ export const dishes = [
     time: 45,
     servings: 4,
     cal: '420 kcal',
-    img: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+    img: dishThitKhoImg,
     desc: 'Thịt mềm béo, trứng thấm vị, đưa cơm.',
     ingredients: ['500g thịt ba chỉ', '4 quả trứng', 'Nước mắm, đường, hành'],
     steps: [
@@ -24,7 +40,7 @@ export const dishes = [
     time: 30,
     servings: 3,
     cal: '210 kcal',
-    img: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80',
+    img: dishCanhChuaImg,
     desc: 'Chua dịu, thơm mùi rau, ngon miệng ngày hè.',
     ingredients: ['400g cá', '2 quả cà chua', 'Dứa, me, giá đỗ, rau thơm'],
     steps: [
@@ -41,7 +57,7 @@ export const dishes = [
     time: 15,
     servings: 2,
     cal: '95 kcal',
-    img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80',
+    img: dishRauMuongImg,
     desc: 'Món rau xanh giòn, đơn giản và dễ kết hợp.',
     ingredients: ['1 bó rau muống', '4 tép tỏi', 'Dầu ăn, muối'],
     steps: [
@@ -58,7 +74,7 @@ export const dishes = [
     time: 20,
     servings: 2,
     cal: '350 kcal',
-    img: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80',
+    img: dishFishImg,
     desc: 'Cá hồi mềm thơm, ăn kèm rau củ tươi.',
     ingredients: ['2 miếng cá hồi', 'Chanh, tiêu, muối', 'Rau củ ăn kèm'],
     steps: [
@@ -75,7 +91,7 @@ export const dishes = [
     time: 45,
     servings: 4,
     cal: '390 kcal',
-    img: 'https://images.unsplash.com/photo-1582878826629-29b7ad1dbcfd?auto=format&fit=crop&w=800&q=80',
+    img: dishPhoBoImg,
     desc: 'Nước dùng thơm, bánh phở mềm và thịt bò.',
     ingredients: ['Bánh phở', '300g thịt bò', 'Nước dùng, hành, gừng, rau thơm'],
     steps: [
@@ -92,7 +108,7 @@ export const dishes = [
     time: 40,
     servings: 4,
     cal: '330 kcal',
-    img: 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=800&q=80',
+    img: dishSuonXaoImg,
     desc: 'Gà săn chắc, thơm gừng, vị mặn ngọt hài hòa.',
     ingredients: ['600g thịt gà', '1 nhánh gừng', 'Nước mắm, tiêu, hành'],
     steps: [
@@ -109,7 +125,7 @@ export const dishes = [
     time: 25,
     servings: 3,
     cal: '280 kcal',
-    img: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=800&q=80',
+    img: dishBanhMiImg,
     desc: 'Bánh mềm thơm, ăn cùng rau và nước chấm.',
     ingredients: ['Bánh cuốn', 'Thịt băm, mộc nhĩ', 'Hành phi, nước mắm'],
     steps: [
@@ -126,7 +142,7 @@ export const dishes = [
     time: 45,
     servings: 4,
     cal: '460 kcal',
-    img: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80',
+    img: dishMamComImg,
     desc: 'Thịt nướng thơm, rau sống và nước chấm chua ngọt.',
     ingredients: ['500g thịt lợn', 'Bún tươi, rau sống', 'Nước mắm, tỏi, chanh'],
     steps: [
@@ -143,7 +159,7 @@ export const dishes = [
     time: 15,
     servings: 2,
     cal: '160 kcal',
-    img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80',
+    img: dishVeggieImg,
     desc: 'Rau củ tươi giòn, sốt nhẹ, nhiều màu sắc.',
     ingredients: ['Xà lách, cà chua', 'Dưa chuột, cà rốt', 'Dầu ô liu, chanh'],
     steps: [
@@ -152,7 +168,7 @@ export const dishes = [
       'Dùng ngay khi rau còn tươi giòn.',
     ],
   },
-];
+]
 
 export const initialIngredients = [
   ['Thịt ba chỉ', '500g'],

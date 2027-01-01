@@ -2,7 +2,7 @@
  * @file components/plan/DishSwapModal.jsx
  * @description Hộp thoại dùng chung cho 3 luồng chọn món trên trang Lên thực đơn (đồng bộ `MealCustomizeModal`):
  *  - `mode="replace"`: Tùy chỉnh đổi 1 món trong bữa.
- *  - `mode="add"`: Chọn 1 món thêm vào 1 bữa cụ thể.
+ *  - `mode="add"`: Chọn một hoặc nhiều món cùng lúc để thêm vào 1 bữa cụ thể.
  *  - `mode="manual"`: Tự lên thực đơn cả ngày với 3 tab Bữa sáng · Bữa trưa · Bữa tối —
  *    người dùng lần lượt tích chọn món cho từng bữa, bữa nào không chọn sẽ tự động để trống.
  *
@@ -108,6 +108,16 @@ const DEFAULT_VISIBLE_INGREDIENTS = [
   'Nấm',
 ]
 
+/** Chuẩn hóa tiếng Việt không dấu để lọc tìm kiếm theo từng ký tự giống thanh tìm kiếm Header. */
+function normalizeVi(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .trim()
+}
+
 /** Thoát ký tự đặc biệt trước khi ghép biểu thức chính quy tiếng Việt. */
 function escapeRegExp(str) {
   return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -115,7 +125,7 @@ function escapeRegExp(str) {
 
 /**
  * Kiểm tra khớp nguyên cụm từ theo ranh giới từ tiếng Việt
- * (tránh lỗi "cá" khớp nhầm vào "cánh gà" hoặc "bò" khớp nhầm vào "bó xôi").
+ * (dùng khi tích chọn nguyên liệu cụ thể để tránh "cá" khớp nhầm vào "cánh gà").
  */
 function containsWholePhrase(text, phrase) {
   const hay = String(text || '').toLowerCase()
@@ -143,17 +153,39 @@ function dishContainsIngredient(dish, ingredientName) {
   return false
 }
 
-/** Kiểm tra món ăn có khớp từ khóa tìm kiếm tự do (tên món, mô tả hoặc nguyên liệu). */
-function dishMatchesSearchQuery(dish, query) {
-  const kw = String(query || '').trim().toLowerCase()
-  if (!kw) return true
-  if (dishContainsIngredient(dish, kw)) return true
-  const cleanName = stripDishEmoji(dish.name || '').toLowerCase()
-  const desc = String(dish.desc || '').toLowerCase()
-  if (!kw.includes(' ') && kw.length <= 3) {
-    return containsWholePhrase(cleanName, kw) || containsWholePhrase(desc, kw)
+/**
+ * Tính thứ hạng khớp tìm kiếm theo từng chữ cái người dùng đánh (hỗ trợ không dấu tiếng Việt, khớp ngay từ ký tự đầu tiên — đồng bộ HeaderSearchBox):
+ *   - `0`: tên món bắt đầu bằng từ khóa
+ *   - `1`: tên món chứa từ khóa
+ *   - `2`: nguyên liệu hoặc mô tả chứa từ khóa
+ *   - `-1`: không khớp
+ *
+ * @param {object} dish - Đối tượng món ăn.
+ * @param {string} query - Chuỗi người dùng đang gõ.
+ * @returns {number}
+ */
+function getDishSearchRank(dish, query) {
+  const needle = normalizeVi(query)
+  if (!needle) return 0
+
+  const normName = normalizeVi(stripDishEmoji(dish?.name || ''))
+  const nameIdx = normName.indexOf(needle)
+  if (nameIdx === 0) return 0
+  if (nameIdx > 0) return 1
+
+  if (Array.isArray(dish?.rawIngredients)) {
+    if (dish.rawIngredients.some(ri => normalizeVi(ri?.ingredient_name || '').includes(needle))) {
+      return 2
+    }
   }
-  return cleanName.includes(kw) || desc.includes(kw)
+  if (Array.isArray(dish?.ingredients)) {
+    if (dish.ingredients.some(ing => normalizeVi(Array.isArray(ing) ? ing[0] : ing).includes(needle))) {
+      return 2
+    }
+  }
+  if (normalizeVi(dish?.desc || '').includes(needle)) return 2
+
+  return -1
 }
 
 /** Viết hoa chữ cái đầu cho tên nguyên liệu lấy từ bảng `ingredient` / `recipe_ingredient`. */
@@ -179,14 +211,13 @@ function formatIngredientLabel(raw) {
  * @param {number[]} [props.familyProfileIds] - Danh sách `profile_id` gọi Recommendation API.
  * @param {boolean} [props.isAuthenticated] - Trạng thái đăng nhập.
  * @param {() => void} props.onClose - Callback đóng hộp thoại.
- * @param {(dish: object) => void} [props.onSelectDish] - Callback xác nhận 1 món (`replace` / `add`).
+ * @param {(dishOrDishes: object | object[]) => void} [props.onSelectDish] - Callback xác nhận 1 món (`replace`) hoặc danh sách nhiều món (`add`).
  * @param {(mealsMap: { breakfast: object[], lunch: object[], dinner: object[] }) => void} [props.onSaveManualPlan] - Callback lưu thực đơn 3 bữa (`manual`).
  */
 export default function DishSwapModal({
   open,
   mode = 'replace',
   dayLabel = 'Hôm nay',
-  mealKey = 'lunch',
   mealLabel = 'Bữa ăn',
   currentDish = null,
   excludeIds = [],
@@ -200,6 +231,7 @@ export default function DishSwapModal({
 }) {
   const isManual = mode === 'manual'
   const isReplace = mode === 'replace'
+  const isAdd = mode === 'add'
 
   const [searchText, setSearchText] = useState('')
   const [maxCookTime, setMaxCookTime] = useState(0)
@@ -215,28 +247,21 @@ export default function DishSwapModal({
 
   // Danh sách nguyên liệu đã tích chọn + gợi ý nguyên liệu từ `/api/v1/ingredients`
   const [selectedIngredients, setSelectedIngredients] = useState([])
-  const [remoteIngSuggestions, setRemoteIngSuggestions] = useState([])
-  const [loadingIngs, setLoadingIngs] = useState(false)
+  const [remoteIngState, setRemoteIngState] = useState({ query: '', items: [] })
 
-  // Danh sách món truy vấn trực tiếp từ `/api/v1/recipes` + món người dùng đang chọn (chế độ 1 món)
+  // Danh sách món truy vấn trực tiếp từ `/api/v1/recipes`, món đã chọn (`replace`: 1 món, `add`: nhiều món)
   const [remoteDishes, setRemoteDishes] = useState([])
   const [loadingDishes, setLoadingDishes] = useState(false)
   const [selectedDish, setSelectedDish] = useState(null)
+  const [selectedDishes, setSelectedDishes] = useState([])
   const [submitting, setSubmitting] = useState(false)
 
-  // Đặt lại bộ lọc và lựa chọn mỗi khi mở modal
-  useEffect(() => {
-    if (!open) return
-    setSearchText('')
-    setMaxCookTime(0)
-    setOnlySafeFamily(true)
-    setManualMealTab('breakfast')
-    setManualSelections({ breakfast: [], lunch: [], dinner: [] })
-    setSelectedIngredients([])
-    setRemoteIngSuggestions([])
-    setSelectedDish(null)
-    setSubmitting(false)
-  }, [open, mealKey, currentDish?.id, mode])
+  const trimmedSearch = searchText.trim()
+  const remoteIngSuggestions = useMemo(
+    () => (open && trimmedSearch && remoteIngState.query === trimmedSearch ? remoteIngState.items : []),
+    [open, trimmedSearch, remoteIngState]
+  )
+  const loadingIngs = Boolean(open && trimmedSearch && remoteIngState.query !== trimmedSearch)
 
   // Đóng nhanh hộp thoại bằng phím Escape
   useEffect(() => {
@@ -250,16 +275,11 @@ export default function DishSwapModal({
     return () => document.removeEventListener('keydown', handleEsc)
   }, [open, submitting, onClose])
 
-  // Truy vấn danh sách nguyên liệu từ `/api/v1/ingredients` theo ô tìm kiếm chính
+  // Truy vấn danh sách nguyên liệu từ `/api/v1/ingredients` (chỉ dùng cho chế độ Đổi món / Tự lên thực đơn, bỏ qua ở tab Thêm món)
   useEffect(() => {
-    const kw = searchText.trim()
-    if (!open || kw.length < 1) {
-      setRemoteIngSuggestions([])
-      setLoadingIngs(false)
-      return undefined
-    }
+    if (!open || isAdd || trimmedSearch.length < 1) return undefined
     let active = true
-    setLoadingIngs(true)
+    const kw = trimmedSearch
     const timer = setTimeout(() => {
       ingredientsApi
         .list({ q: kw, limit: 60 })
@@ -268,20 +288,17 @@ export default function DishSwapModal({
           const names = (items || [])
             .map(it => formatIngredientLabel(it?.ingredient_name))
             .filter(Boolean)
-          setRemoteIngSuggestions(names)
+          setRemoteIngState({ query: kw, items: names })
         })
         .catch(() => {
-          if (active) setRemoteIngSuggestions([])
-        })
-        .finally(() => {
-          if (active) setLoadingIngs(false)
+          if (active) setRemoteIngState({ query: kw, items: [] })
         })
     }, 180)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [open, searchText])
+  }, [open, isAdd, trimmedSearch])
 
   // Truy vấn trực tiếp `/api/v1/recipes` theo từ khóa tìm kiếm, nguyên liệu đã tích chọn và thời gian nấu
   useEffect(() => {
@@ -295,15 +312,15 @@ export default function DishSwapModal({
         const requests = []
 
         if (kw) {
-          requests.push(recipesApi.list({ q: kw, max_time: maxTimeParam, limit: 100 }))
+          requests.push(recipesApi.list({ q: kw, max_cook_time: maxTimeParam, limit: 40 }))
         }
-        if (selectedIngredients.length > 0) {
+        if (!isAdd && selectedIngredients.length > 0) {
           selectedIngredients.slice(0, 3).forEach(ing => {
-            requests.push(recipesApi.list({ q: ing, max_time: maxTimeParam, limit: 100 }))
+            requests.push(recipesApi.list({ q: ing, max_cook_time: maxTimeParam, limit: 40 }))
           })
         }
         if (requests.length === 0) {
-          requests.push(recipesApi.list({ max_time: maxTimeParam, limit: 48 }))
+          requests.push(recipesApi.list({ max_cook_time: maxTimeParam, limit: 32 }))
         }
 
         const settled = await Promise.allSettled(requests)
@@ -328,7 +345,9 @@ export default function DishSwapModal({
       active = false
       clearTimeout(timer)
     }
-  }, [open, searchText, selectedIngredients, maxCookTime])
+  }, [open, isAdd, searchText, selectedIngredients, maxCookTime])
+
+  const currentDishId = currentDish?.id ?? null
 
   // Hợp nhất dữ liệu trực tiếp từ API + kho món cục bộ, áp dụng lọc thời gian & an toàn dị ứng
   const baseEligibleDishes = useMemo(() => {
@@ -338,12 +357,12 @@ export default function DishSwapModal({
     })
 
     return Array.from(map.values()).filter(dish => {
-      if (isReplace && currentDish?.id && dish.id === currentDish.id) return false
+      if (isReplace && currentDishId && dish.id === currentDishId) return false
       if (maxCookTime > 0 && (Number(dish.time) || 30) > maxCookTime) return false
       if (onlySafeFamily && getDishAllergyMatches(dish, members).length > 0) return false
       return true
     })
-  }, [remoteDishes, candidatesPool, isReplace, currentDish?.id, maxCookTime, onlySafeFamily, members])
+  }, [remoteDishes, candidatesPool, isReplace, currentDishId, maxCookTime, onlySafeFamily, members])
 
   // Tập món thỏa mãn TẤT CẢ nguyên liệu người dùng đã tích chọn
   const dishesMatchingSelected = useMemo(() => {
@@ -353,27 +372,47 @@ export default function DishSwapModal({
     )
   }, [baseEligibleDishes, selectedIngredients])
 
-  // Danh sách món hiển thị cuối cùng
+  // Danh sách món đã tích chọn của chế độ hiện tại (luôn hiển thị ở mục "Chọn món" phía trên kể cả khi tìm món khác)
+  const activePickedDishes = useMemo(() => {
+    if (isManual) return manualSelections[manualMealTab] || []
+    if (isAdd) return selectedDishes
+    return selectedDish ? [selectedDish] : []
+  }, [isManual, isAdd, manualSelections, manualMealTab, selectedDishes, selectedDish])
+
+  const activePickedIdSet = useMemo(
+    () => new Set(activePickedDishes.map(d => d?.id).filter(Boolean)),
+    [activePickedDishes]
+  )
+
+  // Danh sách món gợi ý (đã loại bỏ các món đang nằm trong mục "Chọn món", lọc theo chữ gõ, tối đa 20 món)
   const filteredDishes = useMemo(() => {
     const kw = searchText.trim()
-    const list = kw
-      ? dishesMatchingSelected.filter(dish => dishMatchesSearchQuery(dish, kw))
-      : dishesMatchingSelected
+    const scored = []
 
-    const limitCount = kw || selectedIngredients.length > 0 ? 60 : 24
-    return [...list]
+    for (const dish of dishesMatchingSelected) {
+      if (activePickedIdSet.has(dish.id)) continue
+      const rank = kw ? getDishSearchRank(dish, kw) : 0
+      if (rank >= 0) {
+        scored.push({ dish, rank })
+      }
+    }
+
+    const MAX_FILTERED_DISHES = 20
+    return scored
       .sort((a, b) => {
-        const aUsed = excludeIds.includes(a.id) ? 1 : 0
-        const bUsed = excludeIds.includes(b.id) ? 1 : 0
+        if (a.rank !== b.rank) return a.rank - b.rank
+        const aUsed = excludeIds.includes(a.dish.id) ? 1 : 0
+        const bUsed = excludeIds.includes(b.dish.id) ? 1 : 0
         if (aUsed !== bUsed) return aUsed - bUsed
-        return (Number(a.time) || 30) - (Number(b.time) || 30)
+        return (Number(a.dish.time) || 30) - (Number(b.dish.time) || 30)
       })
-      .slice(0, limitCount)
-  }, [dishesMatchingSelected, searchText, selectedIngredients.length, excludeIds])
+      .slice(0, MAX_FILTERED_DISHES)
+      .map(item => item.dish)
+  }, [dishesMatchingSelected, activePickedIdSet, searchText, excludeIds])
 
-  // Chỉ giữ lại các gợi ý nguyên liệu THỰC SỰ CÓ MÓN trong dữ liệu
+  // Chỉ giữ lại các gợi ý nguyên liệu THỰC SỰ CÓ MÓN trong dữ liệu (khớp theo chữ người dùng gõ)
   const visibleIngredientOptions = useMemo(() => {
-    const kw = searchText.trim().toLowerCase()
+    const kw = normalizeVi(searchText)
 
     const candidateNames = new Map()
     const registerCandidate = raw => {
@@ -390,14 +429,14 @@ export default function DishSwapModal({
         if (!Array.isArray(dish.rawIngredients)) return
         dish.rawIngredients.forEach(ri => {
           const nm = String(ri?.ingredient_name || '').trim()
-          if (nm && containsWholePhrase(nm, kw)) registerCandidate(nm)
+          if (nm && normalizeVi(nm).includes(kw)) registerCandidate(nm)
         })
       })
       DETAILED_INGREDIENT_CATALOG.forEach(name => {
-        if (containsWholePhrase(name, kw)) registerCandidate(name)
+        if (normalizeVi(name).includes(kw)) registerCandidate(name)
       })
       remoteIngSuggestions.forEach(name => {
-        if (containsWholePhrase(name, kw)) registerCandidate(name)
+        if (normalizeVi(name).includes(kw)) registerCandidate(name)
       })
     }
 
@@ -443,7 +482,16 @@ export default function DishSwapModal({
         ? prev.filter(item => item.toLowerCase() !== key)
         : [...prev, clean]
     )
-    setSelectedDish(null)
+  }
+
+  /** Thêm hoặc gỡ một món trong chế độ Chọn thêm nhiều món (`mode="add"`). */
+  function toggleAddDish(dish) {
+    if (!dish?.id) return
+    setSelectedDishes(prev =>
+      prev.some(d => d.id === dish.id)
+        ? prev.filter(d => d.id !== dish.id)
+        : [...prev, dish]
+    )
   }
 
   /** Thêm hoặc gỡ một món khỏi bữa ăn đang mở trong chế độ Tự lên thực đơn 3 bữa. */
@@ -466,24 +514,98 @@ export default function DishSwapModal({
     }))
   }
 
+  /** Bỏ chọn toàn bộ các món đang nằm trong mục "Chọn món" của chế độ hiện tại. */
+  function handleClearPickedDishes() {
+    if (isManual) {
+      setManualSelections(prev => ({ ...prev, [manualMealTab]: [] }))
+    } else if (isAdd) {
+      setSelectedDishes([])
+    } else {
+      setSelectedDish(null)
+    }
+  }
+
+  /** Tích chọn hoặc bỏ chọn một thẻ món dùng chung cho cả mục "Chọn món" và "Gợi ý món phù hợp". */
+  function handleToggleDishCard(dish) {
+    if (isManual) toggleManualDish(dish)
+    else if (isAdd) toggleAddDish(dish)
+    else setSelectedDish(prev => (prev?.id === dish.id ? null : dish))
+  }
+
+  /** Dựng thẻ món ăn chuẩn đồng bộ (ảnh, thời gian, kcal, nhãn an toàn, vòng tích chọn / bỏ chọn). */
+  function renderDishCard(dish, isPicked) {
+    const allergyHits = getDishAllergyMatches(dish, members)
+    const cleanName = stripDishEmoji(dish.name)
+    return (
+      <button
+        key={dish.id}
+        type="button"
+        className={`dsm-dish-card${isPicked ? ' is-selected' : ''}`}
+        aria-pressed={isPicked}
+        onClick={() => handleToggleDishCard(dish)}
+        onDoubleClick={() => {
+          if (isReplace) onSelectDish?.(dish)
+        }}
+      >
+        <img
+          src={sanitizeFoodImageUrl(dish.img, dish.id)}
+          alt={cleanName}
+          onError={e => {
+            e.currentTarget.onerror = null
+            e.currentTarget.src = dishFallback
+          }}
+        />
+        <div className="dsm-dish-info">
+          <strong>{cleanName}</strong>
+          <span className="dsm-dish-meta">
+            <span>
+              <Clock size={11} strokeWidth={2} aria-hidden="true" />
+              {dish.time}p
+            </span>
+            <span>
+              <Flame size={11} strokeWidth={2} aria-hidden="true" />
+              {dish.cal}
+            </span>
+          </span>
+          {allergyHits.length > 0 ? (
+            <span className="dsm-dish-badge is-warn">
+              Lưu ý: {allergyHits[0].allergy}
+            </span>
+          ) : (
+            <span className="dsm-dish-badge is-safe">Phù hợp gia đình</span>
+          )}
+        </div>
+        <span className={`dsm-dish-check${isPicked ? ' is-active' : ''}`} aria-hidden="true">
+          {isPicked && <Check size={13} strokeWidth={2.8} />}
+        </span>
+      </button>
+    )
+  }
+
   function handleResetFilters() {
     setSearchText('')
     setMaxCookTime(0)
     setOnlySafeFamily(true)
     setSelectedIngredients([])
     setSelectedDish(null)
+    setSelectedDishes([])
     if (isManual) {
       setManualSelections({ breakfast: [], lunch: [], dinner: [] })
     }
   }
 
-  /** Lưu kết quả tùy theo chế độ đang mở (`manual` 3 bữa hoặc `replace`/`add` 1 món). */
+  /** Lưu kết quả tùy theo chế độ đang mở (`manual` 3 bữa, `add` nhiều món, hoặc `replace` 1 món). */
   async function handleSaveSwap() {
     if (submitting) return
 
     if (isManual) {
       if (totalManualCount === 0) return
       onSaveManualPlan?.(manualSelections)
+      return
+    }
+
+    if (isAdd && selectedDishes.length > 0) {
+      onSelectDish?.(selectedDishes)
       return
     }
 
@@ -564,7 +686,7 @@ export default function DishSwapModal({
                 ? 'Chọn lần lượt các món cho Bữa sáng, Bữa trưa và Bữa tối. Bữa nào không chọn sẽ để trống.'
                 : isReplace
                   ? 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh rồi chọn món thay thế và nhấn Lưu.'
-                  : 'Tìm theo tên món hoặc nguyên liệu, tích chọn lọc nhanh để thêm món phù hợp vào bữa ăn.'}
+                  : 'Tìm theo tên món hoặc nguyên liệu, tích chọn một hoặc nhiều món để thêm vào bữa ăn.'}
             </p>
           </div>
           <button
@@ -660,10 +782,7 @@ export default function DishSwapModal({
               <input
                 type="text"
                 value={searchText}
-                onChange={e => {
-                  setSearchText(e.target.value)
-                  setSelectedDish(null)
-                }}
+                onChange={e => setSearchText(e.target.value)}
                 placeholder="Tìm nhanh theo tên món ăn hoặc nguyên liệu (VD: bò, cá kho, canh chua, phở gà)..."
                 aria-label="Tìm tên món ăn hoặc nguyên liệu"
               />
@@ -679,7 +798,7 @@ export default function DishSwapModal({
               )}
             </div>
 
-            {selectedIngredients.length > 0 && (
+            {!isAdd && selectedIngredients.length > 0 && (
               <div className="dsm-selected-ings" aria-label="Nguyên liệu đang lọc">
                 {selectedIngredients.map(ing => (
                   <button
@@ -697,7 +816,7 @@ export default function DishSwapModal({
               </div>
             )}
 
-            {(visibleIngredientOptions.length > 0 || loadingIngs) && (
+            {!isAdd && (visibleIngredientOptions.length > 0 || loadingIngs) && (
               <div className="dsm-ing-suggest-wrap">
                 <div className="dsm-ing-suggest-head">
                   <span>
@@ -743,10 +862,7 @@ export default function DishSwapModal({
               <button
                 type="button"
                 className={`dsm-safe-toggle${onlySafeFamily ? ' is-active' : ''}`}
-                onClick={() => {
-                  setOnlySafeFamily(prev => !prev)
-                  setSelectedDish(null)
-                }}
+                onClick={() => setOnlySafeFamily(prev => !prev)}
                 aria-pressed={onlySafeFamily}
               >
                 <ShieldCheck size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -764,10 +880,7 @@ export default function DishSwapModal({
                     role="radio"
                     aria-checked={active}
                     className={`mcm-time-pill${active ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setMaxCookTime(opt.value)
-                      setSelectedDish(null)
-                    }}
+                    onClick={() => setMaxCookTime(opt.value)}
                   >
                     {active && <Check size={13} strokeWidth={2.5} aria-hidden="true" />}
                     <span>{opt.label}</span>
@@ -777,83 +890,51 @@ export default function DishSwapModal({
             </div>
           </section>
 
-          {/* 3. Lưới món ăn phù hợp từ dữ liệu thực tế */}
+          {/* 3A. Mục "Chọn món" nằm ngay phía trên "Gợi ý món phù hợp": giữ mọi món đã tích kể cả khi tìm món khác, bấm lại để bỏ chọn */}
+          {activePickedDishes.length > 0 && (
+            <section className="mcm-section dsm-picked-section" aria-label="Danh sách món đã chọn">
+              <div className="dsm-results-head">
+                <h3 className="mcm-label">
+                  Chọn món{' '}
+                  <span className="dsm-picked-count">({activePickedDishes.length})</span>
+                </h3>
+                <button
+                  type="button"
+                  className="dsm-clear-picked-btn"
+                  onClick={handleClearPickedDishes}
+                >
+                  {activePickedDishes.length > 1 ? 'Bỏ chọn tất cả' : 'Bỏ chọn'}
+                </button>
+              </div>
+              <div className="dsm-dish-grid">
+                {activePickedDishes.map(dish => renderDishCard(dish, true))}
+              </div>
+            </section>
+          )}
+
+          {/* 3B. Lưới "Gợi ý món phù hợp" (tự ẩn các món đã đưa lên mục "Chọn món", tối đa 20 món) */}
           <section className="mcm-section dsm-results-section">
             <div className="dsm-results-head">
               <h3 className="mcm-label">
-                {isManual ? `Chọn món cho ${activeManualMeta.label}` : 'Gợi ý món phù hợp'}
+                {isManual ? `Gợi ý món cho ${activeManualMeta.label}` : 'Gợi ý món phù hợp'}
               </h3>
-              <span className="dsm-results-hint">
-                {loadingDishes
-                  ? 'Đang tìm món trong kho dữ liệu...'
-                  : isManual
-                    ? 'Bấm chọn nhiều món rồi chuyển sang tab bữa khác, xong nhấn Lưu'
-                    : 'Chọn 1 món bên dưới hoặc bấm Lưu để đổi theo bộ lọc'}
-              </span>
+              {loadingDishes && (
+                <span className="dsm-results-hint">Đang tìm món trong kho dữ liệu...</span>
+              )}
             </div>
 
             {filteredDishes.length > 0 ? (
               <div className="dsm-dish-grid">
-                {filteredDishes.map(dish => {
-                  const isPicked = isManual
-                    ? activeManualList.some(d => d.id === dish.id)
-                    : selectedDish?.id === dish.id
-                  const allergyHits = getDishAllergyMatches(dish, members)
-                  const cleanName = stripDishEmoji(dish.name)
-                  return (
-                    <button
-                      key={dish.id}
-                      type="button"
-                      className={`dsm-dish-card${isPicked ? ' is-selected' : ''}`}
-                      onClick={() => {
-                        if (isManual) toggleManualDish(dish)
-                        else setSelectedDish(prev => (prev?.id === dish.id ? null : dish))
-                      }}
-                      onDoubleClick={() => {
-                        if (!isManual) onSelectDish?.(dish)
-                      }}
-                    >
-                      <img
-                        src={sanitizeFoodImageUrl(dish.img, dish.id)}
-                        alt={cleanName}
-                        onError={e => {
-                          e.currentTarget.onerror = null
-                          e.currentTarget.src = dishFallback
-                        }}
-                      />
-                      <div className="dsm-dish-info">
-                        <strong>{cleanName}</strong>
-                        <span className="dsm-dish-meta">
-                          <span>
-                            <Clock size={11} strokeWidth={2} aria-hidden="true" />
-                            {dish.time}p
-                          </span>
-                          <span>
-                            <Flame size={11} strokeWidth={2} aria-hidden="true" />
-                            {dish.cal}
-                          </span>
-                        </span>
-                        {allergyHits.length > 0 ? (
-                          <span className="dsm-dish-badge is-warn">
-                            Lưu ý: {allergyHits[0].allergy}
-                          </span>
-                        ) : (
-                          <span className="dsm-dish-badge is-safe">Phù hợp gia đình</span>
-                        )}
-                      </div>
-                      <span className={`dsm-dish-check${isPicked ? ' is-active' : ''}`} aria-hidden="true">
-                        {isPicked && <Check size={13} strokeWidth={2.8} />}
-                      </span>
-                    </button>
-                  )
-                })}
+                {filteredDishes.map(dish => renderDishCard(dish, false))}
               </div>
             ) : (
               <div className="dsm-empty-state">
                 <p>
                   {loadingDishes
                     ? 'Đang tải danh sách món ăn phù hợp...'
-                    : 'Không tìm thấy món phù hợp với bộ lọc hiện tại.'}
+                    : trimmedSearch
+                      ? `Không tìm thấy thêm món phù hợp với “${trimmedSearch}”.`
+                      : 'Không tìm thấy món phù hợp với bộ lọc hiện tại.'}
                 </p>
                 {!loadingDishes && (
                   <button type="button" className="dsm-empty-reset" onClick={handleResetFilters}>
@@ -893,10 +974,12 @@ export default function DishSwapModal({
                 submitting ||
                 (isManual
                   ? totalManualCount === 0
-                  : !selectedDish && filteredDishes.length === 0 && !isAuthenticated)
+                  : isAdd
+                    ? selectedDishes.length === 0 && filteredDishes.length === 0 && !isAuthenticated
+                    : !selectedDish && filteredDishes.length === 0 && !isAuthenticated)
               }
             >
-              {isManual || selectedDish ? (
+              {isManual || (isAdd && selectedDishes.length > 0) || selectedDish ? (
                 <Check size={15} strokeWidth={2.4} aria-hidden="true" />
               ) : (
                 <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
@@ -906,7 +989,9 @@ export default function DishSwapModal({
                   ? 'Đang lưu…'
                   : isManual && totalManualCount > 0
                     ? `Lưu (${totalManualCount} món)`
-                    : 'Lưu'}
+                    : isAdd && selectedDishes.length > 0
+                      ? `Lưu (${selectedDishes.length} món)`
+                      : 'Lưu'}
               </span>
             </button>
           </div>

@@ -1,87 +1,18 @@
 /**
  * @file pages/SettingsPage.jsx
  * @description Trang Cài đặt tài khoản (Account Settings Page).
- * Gồm 3 khối chức năng rõ ràng:
- *   1. Đổi mật khẩu & Bảo mật tài khoản (tách riêng từ trang Hồ sơ cá nhân, giữ nguyên kiểm tra mật khẩu mạnh & luồng Quên mật khẩu OTP).
- *   2. Cài đặt thông báo (4 công tắc bật/tắt có dấu tích xanh theo thiết kế mới).
- *   3. Giao diện & Ngôn ngữ (Ngôn ngữ hiển thị, Chế độ hiển thị Sáng/Tối/Theo hệ thống, Đơn vị đo lường)
- *      cùng thanh nút hành động "Hủy" và "Lưu cài đặt".
+ * Tập trung 100% vào chức năng bảo mật hoạt động thật với Backend:
+ * Đổi mật khẩu (kiểm tra mật khẩu mạnh) và luồng Quên mật khẩu qua OTP Email.
  */
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, Eye, EyeOff, Lock } from 'lucide-react'
+import { Eye, EyeOff, Lock } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { authApi, PASSWORD_HINT, validateStrongPassword } from '@/services/authApi'
 import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal'
 
-/** Khóa lưu trữ cài đặt tài khoản (thông báo, giao diện & ngôn ngữ) trong `localStorage`. */
-const SETTINGS_STORAGE_KEY = 'dm_account_settings_v2'
-
-const DEFAULT_PREFS = {
-  dailyMealSuggest: true,
-  shoppingPrepRemind: true,
-  weeklyRecipeNutrition: true,
-  promoEmails: false,
-  language: 'vi',
-  themeMode: 'light',
-  unitSystem: 'metric',
-}
-
-const NOTIFICATION_TOGGLES = [
-  {
-    key: 'dailyMealSuggest',
-    label: 'Gợi ý mâm cơm hàng ngày (9:00 sáng & 4:30 chiều)',
-  },
-  {
-    key: 'shoppingPrepRemind',
-    label: 'Nhắc nhở danh sách đi chợ & chuẩn bị bữa ăn',
-  },
-  {
-    key: 'weeklyRecipeNutrition',
-    label: 'Thông báo cập nhật công thức mới & dinh dưỡng hàng tuần',
-  },
-  {
-    key: 'promoEmails',
-    label: 'Email tin tức & khuyến mãi từ Daily Meal',
-  },
-]
-
-const THEME_OPTIONS = [
-  { value: 'light', label: 'Sáng (Light Mode)' },
-  { value: 'dark', label: 'Tối (Dark Mode)' },
-  { value: 'system', label: 'Theo hệ thống' },
-]
-
-/** Đọc cài đặt tài khoản đã lưu từ `localStorage`. */
-function loadAccountPrefs() {
-  try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object') {
-        return { ...DEFAULT_PREFS, ...parsed }
-      }
-    }
-  } catch {
-    // Bỏ qua lỗi JSON
-  }
-  return { ...DEFAULT_PREFS }
-}
-
-/** Đồng bộ thuộc tính `data-theme` trên thẻ gốc `<html>` theo lựa chọn chế độ hiển thị. */
-function applyThemeMode(mode) {
-  if (typeof document === 'undefined') return
-  const resolved =
-    mode === 'system'
-      ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      : mode
-  document.documentElement.setAttribute('data-theme', resolved)
-}
-
 /**
- * Trang Cài đặt tài khoản: Đổi mật khẩu, Cài đặt thông báo, Giao diện & Ngôn ngữ và thanh nút Hủy / Lưu cài đặt.
+ * Trang Cài đặt tài khoản: Đổi mật khẩu & Khôi phục mật khẩu OTP.
  *
  * @param {object} props
  * @param {(page: string) => void} [props.onNavigate] - Hàm điều hướng trang sau khi đổi mật khẩu thành công.
@@ -91,20 +22,19 @@ export default function SettingsPage({ onNavigate }) {
   const { user, logout, openAuth } = useAuth()
   const toast = useToast()
 
-  // Trạng thái Đổi mật khẩu (tách từ ProfilePage)
+  // Trạng thái Đổi mật khẩu
   const [pw, setPw] = useState({ oldPassword: '', newPassword: '', confirm: '' })
   const [showPw, setShowPw] = useState({ old: false, new: false, confirm: false })
   const [loadingPw, setLoadingPw] = useState(false)
   const [pwErr, setPwErr] = useState({ oldPassword: '', newPassword: '', confirm: '', form: '' })
   const [showForgotModal, setShowForgotModal] = useState(false)
 
-  // Trạng thái Cài đặt thông báo + Giao diện & Ngôn ngữ
-  const [savedPrefs, setSavedPrefs] = useState(() => loadAccountPrefs())
-  const [prefs, setPrefs] = useState(() => loadAccountPrefs())
-
+  // Dọn thuộc tính data-theme cũ (nếu phiên trước từng lưu chế độ tối chưa hỗ trợ)
   useEffect(() => {
-    applyThemeMode(savedPrefs.themeMode)
-  }, [savedPrefs.themeMode])
+    if (typeof document !== 'undefined') {
+      document.documentElement.removeAttribute('data-theme')
+    }
+  }, [])
 
   function handleNewPwChange(val) {
     setPw(p => ({ ...p, newPassword: val }))
@@ -183,35 +113,12 @@ export default function SettingsPage({ onNavigate }) {
     }
   }
 
-  function toggleNotification(key) {
-    setPrefs(prev => ({ ...prev, [key]: !prev[key] }))
-  }
-
-  /** Khôi phục lại cấu hình Cài đặt thông báo & Giao diện đã lưu gần nhất. */
-  function handleCancelPrefs() {
-    setPrefs(savedPrefs)
-    applyThemeMode(savedPrefs.themeMode)
-    toast('Đã hủy các thay đổi chưa lưu')
-  }
-
-  /** Lưu cấu hình Cài đặt thông báo + Giao diện & Ngôn ngữ xuống `localStorage`. */
-  function handleSavePrefs() {
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(prefs))
-    } catch {
-      // Bỏ qua lỗi lưu trữ
-    }
-    setSavedPrefs(prefs)
-    applyThemeMode(prefs.themeMode)
-    toast('Đã lưu cài đặt tài khoản thành công!')
-  }
-
   return (
     <section id="page-settings" className="st-page">
       <header className="st-head">
         <h1 className="st-title">Cài đặt tài khoản</h1>
         <p className="st-subtitle">
-          Quản lý bảo mật mật khẩu, tùy chọn thông báo, giao diện và ngôn ngữ hiển thị
+          Quản lý đổi mật khẩu và bảo mật tài khoản của bạn
         </p>
       </header>
 
@@ -339,120 +246,6 @@ export default function SettingsPage({ onNavigate }) {
           </button>
         </div>
       </form>
-
-      {/* Khối 2: Cài đặt thông báo (đúng thiết kế Hình 4) */}
-      <section className="st-card" aria-labelledby="st-notif-heading">
-        <h2 id="st-notif-heading" className="st-card-title st-card-title--solo">
-          Cài đặt thông báo
-        </h2>
-
-        <div className="st-toggle-list">
-          {NOTIFICATION_TOGGLES.map(item => {
-            const isOn = Boolean(prefs[item.key])
-            return (
-              <div key={item.key} className="st-toggle-row">
-                <button
-                  id={`set-${item.key}`}
-                  type="button"
-                  role="switch"
-                  aria-checked={isOn}
-                  aria-label={item.label}
-                  className={`st-switch${isOn ? ' is-on' : ''}`}
-                  onClick={() => toggleNotification(item.key)}
-                >
-                  <span className="st-switch-check" aria-hidden="true">
-                    {isOn && <Check size={11} strokeWidth={3.2} />}
-                  </span>
-                  <span className="st-switch-thumb" aria-hidden="true" />
-                </button>
-                <label htmlFor={`set-${item.key}`} className="st-toggle-label">
-                  {item.label}
-                </label>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Khối 3: Giao diện & Ngôn ngữ (đúng thiết kế Hình 4) */}
-      <section className="st-card" aria-labelledby="st-appearance-heading">
-        <h2 id="st-appearance-heading" className="st-card-title st-card-title--solo">
-          Giao diện &amp; Ngôn ngữ
-        </h2>
-
-        <div className="st-pref-rows">
-          <div className="st-pref-row">
-            <label htmlFor="st-language" className="st-pref-label">Ngôn ngữ hiển thị</label>
-            <div className="st-select-wrap">
-              <select
-                id="st-language"
-                value={prefs.language}
-                onChange={e => setPrefs(prev => ({ ...prev, language: e.target.value }))}
-              >
-                <option value="vi">Tiếng Việt (Mặc định)</option>
-                <option value="en">English</option>
-              </select>
-              <ChevronDown size={15} strokeWidth={2} className="st-select-chev" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="st-pref-row">
-            <span className="st-pref-label">Chế độ hiển thị</span>
-            <div className="st-radio-group" role="radiogroup" aria-label="Chế độ hiển thị">
-              {THEME_OPTIONS.map(opt => (
-                <label
-                  key={opt.value}
-                  className={`pf2-radio-opt${prefs.themeMode === opt.value ? ' is-checked' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="st-theme-mode"
-                    value={opt.value}
-                    checked={prefs.themeMode === opt.value}
-                    onChange={() => setPrefs(prev => ({ ...prev, themeMode: opt.value }))}
-                  />
-                  <span className="pf2-radio-dot" aria-hidden="true" />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="st-pref-row">
-            <label htmlFor="st-units" className="st-pref-label">Đơn vị đo lường</label>
-            <div className="st-select-wrap">
-              <select
-                id="st-units"
-                value={prefs.unitSystem}
-                onChange={e => setPrefs(prev => ({ ...prev, unitSystem: e.target.value }))}
-              >
-                <option value="metric">Gram, Mililit, Kcal</option>
-                <option value="imperial">Ounce, Cup, Kcal</option>
-              </select>
-              <ChevronDown size={15} strokeWidth={2} className="st-select-chev" aria-hidden="true" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Thanh nút hành động cuối trang (đúng Hình 5: Hủy · Lưu cài đặt) */}
-      <div className="st-actions-bar">
-        <button
-          type="button"
-          className="st-btn-cancel"
-          onClick={handleCancelPrefs}
-        >
-          Hủy
-        </button>
-        <button
-          type="button"
-          id="st-save-prefs"
-          className="st-btn-save"
-          onClick={handleSavePrefs}
-        >
-          Lưu cài đặt
-        </button>
-      </div>
 
       {/* Modal Khôi phục mật khẩu (3 bước: Email -> OTP -> Đặt lại mật khẩu) */}
       {showForgotModal && (

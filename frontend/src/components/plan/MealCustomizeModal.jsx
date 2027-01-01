@@ -5,12 +5,13 @@
  * Số người ăn, Cơ cấu mâm cơm Trưa & Tối (Bữa sáng mặc định 1 món nhẹ), Thời gian nấu tối đa,
  * Nguyên liệu ưu tiên & Nguyên liệu cần tránh (đã bỏ Ngân sách, Khẩu vị, Mức cay, Đãi tiệc).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Clock,
   Minus,
   Plus,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -19,7 +20,7 @@ import {
 import { ingredientsApi } from '@/services'
 
 /** 3 cơ cấu mâm cơm thực tế cho Bữa trưa & Bữa tối dựa trên bảng `dish_type` và `cooking_time`. */
-export const MEAL_STRUCTURE_OPTIONS = [
+const MEAL_STRUCTURE_OPTIONS = [
   {
     id: 'standard',
     label: 'Mâm cơm chuẩn Việt',
@@ -37,14 +38,155 @@ export const MEAL_STRUCTURE_OPTIONS = [
   },
 ]
 
-export const COOK_TIME_OPTIONS = [
+const COOK_TIME_OPTIONS = [
   { value: 20, label: 'Dưới 20 phút' },
   { value: 45, label: '30 – 45 phút' },
   { value: 60, label: '45 – 60 phút' },
   { value: 0, label: 'Không giới hạn' },
 ]
 
-const QUICK_PREFERRED_SUGGESTIONS = ['Thịt ba chỉ', 'Cá lóc', 'Rau muống', 'Sườn non', 'Trứng gà', 'Đậu hũ']
+// Bộ nhớ đệm toàn bộ danh mục nguyên liệu thật từ PostgreSQL (481+ nguyên liệu) để tìm kiếm tức thì
+let cachedAllIngredients = null
+let pendingIngredientsPromise = null
+
+/** Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu để lọc nguyên liệu chính xác cả khi gõ không dấu. */
+function normalizeViText(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+}
+
+/** Tách chuỗi thành mảng các từ độc lập (hỗ trợ đầy đủ chữ cái có dấu tiếng Việt). */
+function tokenizeWords(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+}
+
+/**
+ * Tải trọn bộ danh mục nguyên liệu thật trong PostgreSQL qua `/api/v1/ingredients` (duyệt hết các trang).
+ *
+ * @returns {Promise<Array<{ name: string, lower: string, norm: string, words: string[], normWords: string[] }>>}
+ */
+async function loadAllDatabaseIngredients() {
+  if (Array.isArray(cachedAllIngredients) && cachedAllIngredients.length > 0) {
+    return cachedAllIngredients
+  }
+  if (pendingIngredientsPromise) return pendingIngredientsPromise
+
+  pendingIngredientsPromise = (async () => {
+    try {
+      const firstPage = await ingredientsApi.list({ page: 1, limit: 100 })
+      const totalPages = Math.max(1, Number(firstPage?.meta?.total_pages) || 1)
+      const collected = Array.isArray(firstPage?.items) ? [...firstPage.items] : []
+
+      if (totalPages > 1) {
+        const restPages = await Promise.allSettled(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            ingredientsApi.list({ page: i + 2, limit: 100 })
+          )
+        )
+        restPages.forEach(res => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value?.items)) {
+            collected.push(...res.value.items)
+          }
+        })
+      }
+
+      const seen = new Set()
+      const entries = []
+      collected.forEach(item => {
+        const name = String(item?.ingredient_name || '').trim()
+        if (!name) return
+        const lower = name.toLowerCase()
+        if (seen.has(lower)) return
+        seen.add(lower)
+        const norm = normalizeViText(name)
+        entries.push({
+          name,
+          lower,
+          norm,
+          words: tokenizeWords(lower),
+          normWords: tokenizeWords(norm),
+        })
+      })
+
+      if (entries.length > 0) {
+        cachedAllIngredients = entries
+      }
+      return entries
+    } catch {
+      return []
+    } finally {
+      pendingIngredientsPromise = null
+    }
+  })()
+
+  return pendingIngredientsPromise
+}
+
+/**
+ * Lọc nguyên liệu theo từng từ độc lập (whole-word matching):
+ * - Nếu người dùng gõ có dấu (VD: "bò", "cá", "gà") -> giữ nguyên dấu khi đối chiếu để "bò" chỉ ra các món bò,
+ *   không bị dính "Bỏng ngô", "Bột mì" hay "Bơ".
+ * - Nếu người dùng gõ không dấu (VD: "thit bo") -> so khớp nguyên từ không dấu.
+ * - Chỉ chuyển sang khớp tiền tố từ cuối khi chưa có kết quả khớp nguyên từ (lúc đang gõ dở như "trứn", "thịt b").
+ */
+function filterDatabaseIngredients(catalog, query, selectedList, maxItems = 12) {
+  const raw = String(query || '').trim()
+  if (!raw) return []
+
+  const rawLower = raw.toLowerCase()
+  const normQuery = normalizeViText(raw)
+  const hasAccents = rawLower !== normQuery
+  const queryTokens = tokenizeWords(hasAccents ? rawLower : normQuery)
+  if (queryTokens.length === 0) return []
+
+  const phraseNeedle = queryTokens.join(' ')
+  const selectedSet = new Set((selectedList || []).map(x => String(x || '').trim().toLowerCase()))
+
+  // Tầng 1: Khớp chính xác nguyên từ cho mọi từ trong từ khóa
+  const exactPhraseStarts = []
+  const exactWordMatches = []
+
+  // Tầng 2 (dự phòng khi đang gõ dở chưa thành từ hoàn chỉnh): khớp tiền tố ở từ cuối
+  const prefixWordMatches = []
+
+  for (const item of catalog) {
+    if (selectedSet.has(item.lower)) continue
+    const targetWords = hasAccents ? item.words : item.normWords
+    const joinedTarget = targetWords.join(' ')
+
+    const allWholeWordsMatch = queryTokens.every(qt => targetWords.includes(qt))
+    if (allWholeWordsMatch) {
+      if (joinedTarget.startsWith(phraseNeedle)) {
+        exactPhraseStarts.push(item.name)
+      } else {
+        exactWordMatches.push(item.name)
+      }
+      continue
+    }
+
+    // Kiểm tra khớp tiền tố từ cuối (VD: "trứn" -> "trứng", "thịt b" -> "thịt bò")
+    const leadTokens = queryTokens.slice(0, -1)
+    const lastToken = queryTokens[queryTokens.length - 1]
+    const leadsMatch = leadTokens.every(qt => targetWords.includes(qt))
+    if (leadsMatch && targetWords.some(w => w.startsWith(lastToken))) {
+      prefixWordMatches.push(item.name)
+    }
+  }
+
+  const wholeWordResults = [...exactPhraseStarts, ...exactWordMatches]
+  if (wholeWordResults.length > 0) {
+    return wholeWordResults.slice(0, maxItems)
+  }
+  return prefixWordMatches.slice(0, maxItems)
+}
 
 /** Tạo cấu hình mặc định cho bảng tùy chỉnh mâm cơm (số người mặc định là 1). */
 function buildDefaultPrefs(personCount, defaultAvoid = []) {
@@ -82,77 +224,50 @@ export default function MealCustomizeModal({
 }) {
   const [prefs, setPrefs] = useState(() => buildDefaultPrefs(defaultPersonCount, defaultAvoidIngredients))
 
-  // State ô thêm nguyên liệu ưu tiên / cần tránh (kèm gợi ý trực tiếp từ `/api/v1/ingredients`)
-  const [addingField, setAddingField] = useState(null) // 'preferred' | 'avoid' | null
-  const [ingQuery, setIngQuery] = useState('')
-  const [ingSuggestions, setIngSuggestions] = useState([])
-  const inputRef = useRef(null)
+  // State 2 thanh tìm kiếm luôn hiển thị + danh mục 100% nguyên liệu thật từ PostgreSQL
+  const [allDbIngredients, setAllDbIngredients] = useState(() => cachedAllIngredients || [])
+  const [catalogSettled, setCatalogSettled] = useState(() => Boolean(cachedAllIngredients?.length))
+  const [preferredQuery, setPreferredQuery] = useState('')
+  const [avoidQuery, setAvoidQuery] = useState('')
+  const loadingCatalog = open && !catalogSettled && allDbIngredients.length === 0
 
+  // Nạp đầy đủ toàn bộ nguyên liệu từ Database khi mở hộp thoại
   useEffect(() => {
-    if (!open) return
-    setPrefs(prev => ({
-      ...prev,
-      personCount: Math.max(1, Math.min(20, Number(defaultPersonCount) || prev.personCount || 1)),
-      avoidIngredients:
-        prev.avoidIngredients.length > 0
-          ? prev.avoidIngredients
-          : Array.isArray(defaultAvoidIngredients)
-            ? defaultAvoidIngredients.filter(Boolean)
-            : [],
-    }))
-    setAddingField(null)
-    setIngQuery('')
-    setIngSuggestions([])
-  }, [open, defaultPersonCount, defaultAvoidIngredients])
+    if (!open || catalogSettled) return undefined
+    let active = true
+    loadAllDatabaseIngredients()
+      .then(list => {
+        if (active && list.length > 0) setAllDbIngredients(list)
+      })
+      .finally(() => {
+        if (active) setCatalogSettled(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [open, catalogSettled])
 
   useEffect(() => {
     if (!open) return undefined
     function handleEsc(e) {
-      if (e.key === 'Escape') {
-        if (addingField) {
-          setAddingField(null)
-          setIngQuery('')
-        } else if (!submitting) {
-          onClose?.()
-        }
+      if (e.key === 'Escape' && !submitting) {
+        onClose?.()
       }
     }
     document.addEventListener('keydown', handleEsc)
     return () => document.removeEventListener('keydown', handleEsc)
-  }, [open, addingField, submitting, onClose])
+  }, [open, submitting, onClose])
 
-  useEffect(() => {
-    if (addingField) {
-      const t = setTimeout(() => inputRef.current?.focus(), 30)
-      return () => clearTimeout(t)
-    }
-    return undefined
-  }, [addingField])
+  // Dòng 3: Gợi ý lọc trực tiếp theo từ khóa từ toàn bộ 481+ nguyên liệu trong Database
+  const preferredSuggestions = useMemo(
+    () => filterDatabaseIngredients(allDbIngredients, preferredQuery, prefs.preferredIngredients, 12),
+    [allDbIngredients, preferredQuery, prefs.preferredIngredients]
+  )
 
-  useEffect(() => {
-    const kw = ingQuery.trim()
-    if (!addingField || kw.length < 1) {
-      setIngSuggestions([])
-      return undefined
-    }
-    let active = true
-    const timer = setTimeout(() => {
-      ingredientsApi
-        .list({ q: kw, limit: 6 })
-        .then(({ items }) => {
-          if (!active) return
-          const names = (items || []).map(it => it?.ingredient_name).filter(Boolean)
-          setIngSuggestions(names)
-        })
-        .catch(() => {
-          if (active) setIngSuggestions([])
-        })
-    }, 180)
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [addingField, ingQuery])
+  const avoidSuggestions = useMemo(
+    () => filterDatabaseIngredients(allDbIngredients, avoidQuery, prefs.avoidIngredients, 12),
+    [allDbIngredients, avoidQuery, prefs.avoidIngredients]
+  )
 
   if (!open) return null
 
@@ -172,8 +287,8 @@ export default function MealCustomizeModal({
         [otherKey]: prev[otherKey].filter(x => x.toLowerCase() !== key),
       }
     })
-    setIngQuery('')
-    setIngSuggestions([])
+    if (field === 'preferred') setPreferredQuery('')
+    else setAvoidQuery('')
   }
 
   function removeIngredient(field, targetName) {
@@ -189,8 +304,8 @@ export default function MealCustomizeModal({
 
   function handleResetDefaults() {
     setPrefs(buildDefaultPrefs(defaultPersonCount, defaultAvoidIngredients))
-    setAddingField(null)
-    setIngQuery('')
+    setPreferredQuery('')
+    setAvoidQuery('')
   }
 
   function handleConfirm() {
@@ -337,184 +452,152 @@ export default function MealCustomizeModal({
             </div>
           </section>
 
-          {/* 4. Nguyên liệu ưu tiên & Cần tránh */}
+          {/* 4. Nguyên liệu ưu tiên & Cần tránh — mỗi mục gồm 3 dòng: Tìm kiếm luôn hiện -> Đã chọn -> Gợi ý khi nhập */}
           <section className="mcm-section mcm-section--last">
             <h3 className="mcm-label">Nguyên liệu ưu tiên &amp; Cần tránh:</h3>
 
+            {/* Mục 1: Nguyên liệu muốn ăn (Ưu tiên gợi ý) */}
             <div className="mcm-ing-group">
               <span className="mcm-sub-label">
                 {isWeekMode
                   ? 'Nguyên liệu muốn ăn tuần này (Ưu tiên gợi ý):'
                   : 'Nguyên liệu muốn ăn hôm nay (Ưu tiên gợi ý):'}
               </span>
-              <div className="mcm-chip-row">
-                {prefs.preferredIngredients.map(name => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="mcm-chip is-prefer"
-                    onClick={() => removeIngredient('preferred', name)}
-                    title="Bấm để bỏ nguyên liệu ưu tiên này"
-                  >
-                    <Check size={13} strokeWidth={2.5} aria-hidden="true" />
-                    <span>{name}</span>
-                  </button>
-                ))}
 
-                {addingField === 'preferred' ? (
-                  <div className="mcm-inline-add">
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={ingQuery}
-                      onChange={e => setIngQuery(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          commitIngredient('preferred', ingQuery)
-                        }
-                      }}
-                      placeholder="Nhập tên nguyên liệu..."
-                      aria-label="Thêm nguyên liệu ưu tiên"
-                    />
-                    <button
-                      type="button"
-                      className="mcm-inline-ok"
-                      onClick={() => commitIngredient('preferred', ingQuery)}
-                    >
-                      Thêm
-                    </button>
-                    <button
-                      type="button"
-                      className="mcm-inline-cancel"
-                      onClick={() => {
-                        setAddingField(null)
-                        setIngQuery('')
-                      }}
-                      aria-label="Hủy thêm"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="mcm-chip-add"
-                    onClick={() => {
-                      setAddingField('preferred')
-                      setIngQuery('')
-                    }}
-                  >
-                    <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Thêm nguyên liệu</span>
-                  </button>
-                )}
+              {/* Dòng 1: Thanh tìm kiếm luôn hiện (không có nút Thêm / dấu ×) */}
+              <div className="mcm-search-bar">
+                <Search size={14} strokeWidth={2} className="mcm-search-ico" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={preferredQuery}
+                  onChange={e => setPreferredQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (preferredSuggestions.length > 0) {
+                        commitIngredient('preferred', preferredSuggestions[0])
+                      } else if (preferredQuery.trim()) {
+                        commitIngredient('preferred', preferredQuery)
+                      }
+                    }
+                  }}
+                  placeholder="Tìm nguyên liệu muốn ăn (VD: thịt lợn, cá quả, rau muống)..."
+                  aria-label="Tìm nguyên liệu muốn ăn"
+                />
               </div>
 
-              {addingField === 'preferred' && (ingSuggestions.length > 0 || !ingQuery.trim()) && (
+              {/* Dòng 2: Danh sách các nguyên liệu đã chọn */}
+              {prefs.preferredIngredients.length > 0 && (
+                <div className="mcm-chip-row">
+                  {prefs.preferredIngredients.map(name => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="mcm-chip is-prefer"
+                      onClick={() => removeIngredient('preferred', name)}
+                      title="Bấm để bỏ nguyên liệu ưu tiên này"
+                    >
+                      <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Dòng 3: Gợi ý từ toàn bộ danh mục nguyên liệu DB khi người dùng nhập từ khóa */}
+              {preferredQuery.trim() && (
                 <div className="mcm-suggest-strip">
-                  {(ingSuggestions.length > 0 ? ingSuggestions : QUICK_PREFERRED_SUGGESTIONS)
-                    .filter(s => !prefs.preferredIngredients.some(p => p.toLowerCase() === s.toLowerCase()))
-                    .slice(0, 6)
-                    .map(s => (
+                  {loadingCatalog && allDbIngredients.length === 0 ? (
+                    <span className="mcm-suggest-empty">Đang tải danh mục nguyên liệu...</span>
+                  ) : preferredSuggestions.length > 0 ? (
+                    preferredSuggestions.map(name => (
                       <button
-                        key={s}
+                        key={name}
                         type="button"
                         className="mcm-suggest-pill"
-                        onClick={() => commitIngredient('preferred', s)}
+                        onClick={() => commitIngredient('preferred', name)}
                       >
-                        + {s}
+                        + {name}
                       </button>
-                    ))}
+                    ))
+                  ) : (
+                    <span className="mcm-suggest-empty">
+                      Không tìm thấy nguyên liệu khớp &ldquo;{preferredQuery.trim()}&rdquo; trong danh mục.
+                    </span>
+                  )}
                 </div>
               )}
             </div>
 
+            {/* Mục 2: Nguyên liệu không muốn ăn (Tránh gợi ý) */}
             <div className="mcm-ing-group">
               <span className="mcm-sub-label">
                 {isWeekMode
                   ? 'Nguyên liệu không muốn ăn tuần này (Tránh gợi ý):'
                   : 'Nguyên liệu không muốn ăn hôm nay (Tránh gợi ý):'}
               </span>
-              <div className="mcm-chip-row">
-                {prefs.avoidIngredients.map(name => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="mcm-chip is-avoid"
-                    onClick={() => removeIngredient('avoid', name)}
-                    title="Bấm để gỡ khỏi danh sách cần tránh"
-                  >
-                    <X size={13} strokeWidth={2.4} aria-hidden="true" />
-                    <span>{name}</span>
-                  </button>
-                ))}
 
-                {addingField === 'avoid' ? (
-                  <div className="mcm-inline-add">
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={ingQuery}
-                      onChange={e => setIngQuery(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          commitIngredient('avoid', ingQuery)
-                        }
-                      }}
-                      placeholder="Nhập nguyên liệu cần tránh..."
-                      aria-label="Thêm nguyên liệu cần tránh"
-                    />
-                    <button
-                      type="button"
-                      className="mcm-inline-ok"
-                      onClick={() => commitIngredient('avoid', ingQuery)}
-                    >
-                      Thêm
-                    </button>
-                    <button
-                      type="button"
-                      className="mcm-inline-cancel"
-                      onClick={() => {
-                        setAddingField(null)
-                        setIngQuery('')
-                      }}
-                      aria-label="Hủy thêm"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="mcm-chip-add"
-                    onClick={() => {
-                      setAddingField('avoid')
-                      setIngQuery('')
-                    }}
-                  >
-                    <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Thêm nguyên liệu cần tránh</span>
-                  </button>
-                )}
+              {/* Dòng 1: Thanh tìm kiếm luôn hiện (không có nút Thêm / dấu ×) */}
+              <div className="mcm-search-bar">
+                <Search size={14} strokeWidth={2} className="mcm-search-ico" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={avoidQuery}
+                  onChange={e => setAvoidQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (avoidSuggestions.length > 0) {
+                        commitIngredient('avoid', avoidSuggestions[0])
+                      } else if (avoidQuery.trim()) {
+                        commitIngredient('avoid', avoidQuery)
+                      }
+                    }
+                  }}
+                  placeholder="Tìm nguyên liệu cần tránh (VD: tôm, lạc, trứng gà)..."
+                  aria-label="Tìm nguyên liệu cần tránh"
+                />
               </div>
 
-              {addingField === 'avoid' && ingSuggestions.length > 0 && (
+              {/* Dòng 2: Danh sách các nguyên liệu cần tránh đã chọn */}
+              {prefs.avoidIngredients.length > 0 && (
+                <div className="mcm-chip-row">
+                  {prefs.avoidIngredients.map(name => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="mcm-chip is-avoid"
+                      onClick={() => removeIngredient('avoid', name)}
+                      title="Bấm để gỡ khỏi danh sách cần tránh"
+                    >
+                      <X size={13} strokeWidth={2.4} aria-hidden="true" />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Dòng 3: Gợi ý từ toàn bộ danh mục nguyên liệu DB khi người dùng nhập từ khóa */}
+              {avoidQuery.trim() && (
                 <div className="mcm-suggest-strip">
-                  {ingSuggestions
-                    .filter(s => !prefs.avoidIngredients.some(p => p.toLowerCase() === s.toLowerCase()))
-                    .slice(0, 6)
-                    .map(s => (
+                  {loadingCatalog && allDbIngredients.length === 0 ? (
+                    <span className="mcm-suggest-empty">Đang tải danh mục nguyên liệu...</span>
+                  ) : avoidSuggestions.length > 0 ? (
+                    avoidSuggestions.map(name => (
                       <button
-                        key={s}
+                        key={name}
                         type="button"
-                        className="mcm-suggest-pill"
-                        onClick={() => commitIngredient('avoid', s)}
+                        className="mcm-suggest-pill is-avoid-suggest"
+                        onClick={() => commitIngredient('avoid', name)}
                       >
-                        + {s}
+                        + {name}
                       </button>
-                    ))}
+                    ))
+                  ) : (
+                    <span className="mcm-suggest-empty">
+                      Không tìm thấy nguyên liệu khớp &ldquo;{avoidQuery.trim()}&rdquo; trong danh mục.
+                    </span>
+                  )}
                 </div>
               )}
             </div>

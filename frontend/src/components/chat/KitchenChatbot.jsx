@@ -4,40 +4,32 @@
  * tại 3 vị trí (Launcher, Header, Bong bóng tin nhắn Bot), kết nối dữ liệu thực đơn, tủ lạnh, gia đình & kho công thức thật.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, ImagePlus, RotateCcw, Send, Sprout, X } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Clock, Flame, Moon, RotateCcw, Send, Sprout, Square, Sun, UtensilsCrossed, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
 import { useAuth } from '@/context/AuthContext'
-import { useToast } from '@/context/ToastContext'
 import { chatApi, isValidChatSessionId } from '@/services'
 import { recipesApi, sanitizeFoodImageUrl, stripDishEmoji } from '@/services/recipesApi'
 import { getDishAllergyMatches, getUniqueAllergies } from '@/utils/allergies'
+import { getCalendarDateForWeekDay, getLocalDateStr, getWeekKey, getWeekKeyAndDayIndex } from '@/utils/date'
 import { getSlotDishIds } from '@/utils/mealPlan'
+import { getScopedStorageKey, getUserScopeId } from '@/utils/userStorage'
+import ChatMarkdown from './ChatMarkdown'
 import MascotAvatar from './MascotAvatar'
 
 const CHAT_HISTORY_KEY = 'dm_kitchen_chat_history_v1'
 const CHAT_SESSION_KEY = 'dm_kitchen_chat_session_id_v1'
-const WELCOME_DISMISSED_KEY = 'dm_kitchen_chat_welcome_dismissed_v1'
 const CHAT_POS_KEY = 'dm_kitchen_chat_pos_v2'
+const CHAT_WIN_POS_KEY = 'dm_kitchen_chat_win_pos_v1'
 const MASCOT_SIZE = 76
 const SAFE_EDGE = 16
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-
-const ROTATING_BUBBLE_PROMPTS = [
-  'Bạn cần mình giúp gì nào?',
-  'Hôm nay nhà mình ăn gì?',
-  'Cần gợi ý thực đơn 3 món không?',
-  'Để mình lên danh sách đi chợ nhé!',
-  'Hỏi mình cách nấu bất kỳ món nào!',
-]
 
 const QUICK_PROMPTS = [
-  'Hôm nay nhà mình ăn gì?',
-  'Món nấu nhanh dưới 30 phút',
+  'Thực đơn hôm nay có gì?',
+  'Món nấu nhanh ≤ 30 phút',
   'Gợi ý món từ tủ lạnh',
-  'Món canh thanh mát dễ nấu',
-  'Kiểm tra dị ứng gia đình',
+  'Món canh thanh mát',
   'Đi chợ hôm nay thiếu gì?',
+  'Kiểm tra dị ứng gia đình',
 ]
 
 function getUiZoom() {
@@ -69,6 +61,31 @@ function clampMascotPos(pos, vw, vh) {
   }
 }
 
+/** Giữ tọa độ hộp thoại chat luôn nằm trọn trong khung nhìn hiện tại. */
+function clampWindowPos(pos, winW, winH, vw, vh) {
+  const maxX = Math.max(SAFE_EDGE, vw - winW - SAFE_EDGE)
+  const maxY = Math.max(SAFE_EDGE, vh - winH - SAFE_EDGE)
+  return {
+    x: Math.round(Math.max(SAFE_EDGE, Math.min(maxX, pos.x))),
+    y: Math.round(Math.max(SAFE_EDGE, Math.min(maxY, pos.y))),
+  }
+}
+
+function loadInitialWinPos() {
+  try {
+    const raw = localStorage.getItem(CHAT_WIN_POS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) {
+        return { x: Math.round(parsed.x), y: Math.round(parsed.y) }
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+  return null
+}
+
 function loadInitialPos() {
   const { vw, vh } = getViewportSize()
   const fallback = { x: vw - MASCOT_SIZE - 22, y: vh - MASCOT_SIZE - 22 }
@@ -86,29 +103,21 @@ function loadInitialPos() {
   return clampMascotPos(fallback, vw, vh)
 }
 
-function getBasePromptIndex(activePage) {
-  const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : ''
-  if (activePage === 'plan' || path.includes('meal-planner') || path.includes('/plan')) return 2
-  if (activePage === 'shopping' || path.includes('grocery') || path.includes('/shopping')) return 3
-  if (activePage === 'cook' || path.includes('cooking') || path.includes('/cook')) return 4
-  return 0
-}
-
 function getInitialWelcome() {
   return [
     {
       id: 'welcome-1',
       sender: 'bot',
-      text: 'Chào bạn! Mình là Trợ lý Bếp DailyMeal. Bạn muốn tìm món ngon theo nguyên liệu sẵn có, lên gợi ý bữa cơm hôm nay hay kiểm tra món an toàn cho gia đình?',
+      text: 'Chào bạn! Mình có thể giúp bạn xem **thực đơn Sáng · Trưa · Tối**, tìm món ngon theo nguyên liệu sẵn có, lọc dị ứng gia đình hoặc kiểm tra sổ đi chợ. Bạn muốn bắt đầu từ đâu nhé?',
       dishes: [],
       action: null,
     },
   ]
 }
 
-function loadSavedMessages() {
+function loadSavedMessages(scope) {
   try {
-    const raw = localStorage.getItem(CHAT_HISTORY_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(CHAT_HISTORY_KEY, scope))
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) return parsed
@@ -119,65 +128,147 @@ function loadSavedMessages() {
   return getInitialWelcome()
 }
 
-function loadWelcomeDismissed() {
+function loadSavedSessionId(scope) {
   try {
-    return localStorage.getItem(WELCOME_DISMISSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function loadSavedSessionId() {
-  try {
-    const raw = localStorage.getItem(CHAT_SESSION_KEY)
+    const raw = localStorage.getItem(getScopedStorageKey(CHAT_SESSION_KEY, scope))
     return isValidChatSessionId(raw) ? raw : ''
   } catch {
     return ''
   }
 }
 
-export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNavigate }) {
-  const { isAuthenticated } = useAuth()
+const MEAL_GROUP_META = [
+  { key: 'breakfast', label: 'Bữa sáng' },
+  { key: 'lunch', label: 'Bữa trưa' },
+  { key: 'dinner', label: 'Bữa tối' },
+]
+
+const WEEKDAY_VN_NAMES = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
+
+/**
+ * Xác định ngày lịch người dùng đang hỏi thực đơn (hôm nay, ngày mai, hôm qua hoặc Thứ 2..Chủ Nhật).
+ *
+ * @param {string} lowerQuery - Câu hỏi đã chuyển chữ thường.
+ * @returns {{ label: string, dateKey: string, weekKey: string, dayIdx: number }}
+ */
+function resolveQueriedPlanDay(lowerQuery) {
+  const now = new Date()
+  const makeFromOffset = (deltaDays, prefixLabel) => {
+    const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + deltaDays)
+    const dateKey = getLocalDateStr(dt)
+    const mapped = getWeekKeyAndDayIndex(dateKey)
+    const [, mm, dd] = dateKey.split('-')
+    const wdName = mapped ? WEEKDAY_VN_NAMES[mapped.dayIdx] : ''
+    return {
+      label: `${prefixLabel} (${wdName}, ${dd}/${mm})`,
+      dateKey,
+      weekKey: mapped?.weekKey || getWeekKey(0),
+      dayIdx: mapped?.dayIdx ?? 0,
+    }
+  }
+
+  if (/(ngày mai|hôm mai|\bmai\b)/.test(lowerQuery)) {
+    return makeFromOffset(1, 'ngày mai')
+  }
+  if (/(hôm qua)/.test(lowerQuery)) {
+    return makeFromOffset(-1, 'hôm qua')
+  }
+
+  const weekdayPatterns = [
+    { re: /(thứ\s*2|thứ\s*hai|\bt2\b)/, idx: 0 },
+    { re: /(thứ\s*3|thứ\s*ba|\bt3\b)/, idx: 1 },
+    { re: /(thứ\s*4|thứ\s*tư|\bt4\b)/, idx: 2 },
+    { re: /(thứ\s*5|thứ\s*năm|\bt5\b)/, idx: 3 },
+    { re: /(thứ\s*6|thứ\s*sáu|\bt6\b)/, idx: 4 },
+    { re: /(thứ\s*7|thứ\s*bảy|\bt7\b)/, idx: 5 },
+    { re: /(chủ\s*nhật|\bcn\b)/, idx: 6 },
+  ]
+  for (const pat of weekdayPatterns) {
+    if (pat.re.test(lowerQuery)) {
+      const wk = getWeekKey(0)
+      const dateKey = getCalendarDateForWeekDay(wk, pat.idx) || getLocalDateStr(now)
+      const [, mm, dd] = dateKey.split('-')
+      return {
+        label: `${WEEKDAY_VN_NAMES[pat.idx]} (${dd}/${mm})`,
+        dateKey,
+        weekKey: wk,
+        dayIdx: pat.idx,
+      }
+    }
+  }
+
+  return makeFromOffset(0, 'hôm nay')
+}
+
+/** Kiểm tra câu hỏi có đang hỏi về thực đơn đã lên (hôm nay / ngày mai / thứ trong tuần) hay không. */
+function isMealPlanQuestion(rawText) {
+  const q = String(rawText || '').trim().toLowerCase()
+  // Loại trừ các câu hỏi cụ thể về Đi chợ, Tủ lạnh hoặc Dị ứng dù có chứa "hôm nay"
+  if (/(đi chợ|mua gì|nguyên liệu thiếu|tủ lạnh|dị ứng|kiêng)/.test(q)) return false
+  return /(hôm nay|ngày mai|hôm qua|ăn gì|thực đơn|bữa cơm|bữa sáng|bữa trưa|bữa tối|thứ\s*[2-7]|chủ\s*nhật)/.test(q)
+}
+
+export default function KitchenChatbot({ onShowRecipe, onNavigate }) {
+  const { user, isAuthenticated } = useAuth()
+  const userScope = getUserScopeId(user)
   const {
     catalogDishes,
     dishCache,
     registerDishInCache,
     weekPlan,
+    currentWeekKey,
+    getPlanForWeek,
+    getDayServings,
     fridgeItems,
     ingredients,
     checked,
     members,
     mealProfile,
   } = useApp()
-  const toast = useToast()
-
   const [open, setOpen] = useState(false)
-  const [welcomeDismissed, setWelcomeDismissed] = useState(loadWelcomeDismissed)
-  const [messages, setMessages] = useState(loadSavedMessages)
-  const [chatSessionId, setChatSessionId] = useState(loadSavedSessionId)
+  const [messages, setMessages] = useState(() => loadSavedMessages(userScope))
+  const [chatSessionId, setChatSessionId] = useState(() => loadSavedSessionId(userScope))
   const [aiOnline, setAiOnline] = useState(false)
   const [draft, setDraft] = useState('')
-  const [attachedImage, setAttachedImage] = useState(null)
-  const [dragOverFile, setDragOverFile] = useState(false)
-  const [zoomImage, setZoomImage] = useState(null)
   const [thinking, setThinking] = useState(false)
   const [sessionSeed] = useState(() => Math.floor(Math.random() * 1e6))
   const [viewport, setViewport] = useState(getViewportSize)
   const [pos, setPos] = useState(loadInitialPos)
+  const [winPos, setWinPos] = useState(loadInitialWinPos)
   const [isDragging, setIsDragging] = useState(false)
-  const [isHovered, setIsHovered] = useState(false)
-  const [phraseOffset, setPhraseOffset] = useState(0)
+  const [isDraggingWindow, setIsDraggingWindow] = useState(false)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
+  const [hasExternalModalOpen, setHasExternalModalOpen] = useState(false)
 
   const listEndRef = useRef(null)
   const inputRef = useRef(null)
-  const fileInputRef = useRef(null)
   const promptsRef = useRef(null)
   const msgSeqRef = useRef(1)
+
+  // Theo dõi các hộp thoại modal khác trong DOM để tự ẩn bong bóng mascot, tránh đè lên nút "+ Thêm" / "Lưu"
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    const checkModalPresence = () => {
+      const dialogs = document.querySelectorAll(
+        '[role="dialog"][aria-modal="true"], .dm-modal-backdrop, .cs-modal-backdrop, .rqv-backdrop, .auth-overlay'
+      )
+      let foundExternal = false
+      dialogs.forEach(el => {
+        if (!el.closest('.dmc-root')) foundExternal = true
+      })
+      setHasExternalModalOpen(foundExternal)
+    }
+
+    checkModalPresence()
+    const observer = new MutationObserver(checkModalPresence)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
   const abortStreamRef = useRef(null)
   const sessionLoadedRef = useRef(false)
   const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, origX: 0, origY: 0 })
+  const winDragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, origX: 0, origY: 0, moved: false })
   const hasDraggedRef = useRef(false)
 
   const familyProfileIds = useMemo(
@@ -190,12 +281,13 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
   useEffect(() => {
     try {
-      if (chatSessionId) localStorage.setItem(CHAT_SESSION_KEY, chatSessionId)
-      else localStorage.removeItem(CHAT_SESSION_KEY)
+      const key = getScopedStorageKey(CHAT_SESSION_KEY, userScope)
+      if (chatSessionId) localStorage.setItem(key, chatSessionId)
+      else localStorage.removeItem(key)
     } catch {
       // Bỏ qua lỗi bộ nhớ
     }
-  }, [chatSessionId])
+  }, [chatSessionId, userScope])
 
   // Tải lại lịch sử phiên hội thoại từ Redis (`GET /api/v1/chat/sessions/{session_id}`) khi đã đăng nhập
   useEffect(() => {
@@ -274,15 +366,6 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  // Tự động luân phiên đổi câu thoại gợi ý mỗi 4.5 giây khi chưa mở khung chat
-  useEffect(() => {
-    if (open || isHovered || isDragging) return undefined
-    const timer = setInterval(() => {
-      setPhraseOffset(prev => (prev + 1) % ROTATING_BUBBLE_PROMPTS.length)
-    }, 4500)
-    return () => clearInterval(timer)
-  }, [open, isHovered, isDragging])
-
   const safeCatalog = useMemo(
     () => catalogDishes.filter(d => getDishAllergyMatches(d, members).length === 0),
     [catalogDishes, members]
@@ -290,12 +373,12 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
   useEffect(() => {
     try {
-      const compact = messages.slice(-24).map(m => (m.image ? { ...m, image: null, hadImage: true } : m))
-      localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(compact))
+      const compact = messages.slice(-24)
+      localStorage.setItem(getScopedStorageKey(CHAT_HISTORY_KEY, userScope), JSON.stringify(compact))
     } catch {
       // Bỏ qua lỗi bộ nhớ
     }
-  }, [messages])
+  }, [messages, userScope])
 
   useEffect(() => {
     if (open) {
@@ -303,16 +386,6 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       setTimeout(() => inputRef.current?.focus(), 80)
     }
   }, [open, messages.length, thinking])
-
-  function dismissWelcome(e) {
-    e.stopPropagation()
-    setWelcomeDismissed(true)
-    try {
-      localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
-    } catch {
-      // Bỏ qua
-    }
-  }
 
   /** Xóa phiên chat trên Redis (`DELETE /api/v1/chat/sessions/{session_id}`) và khởi tạo lại cuộc trò chuyện mới. */
   function handleResetChat() {
@@ -343,54 +416,202 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
   }
 
   function formatDishCard(d) {
+    const rawKcal = Number(d.kcal) || parseInt(String(d.cal || ''), 10) || 0
     return {
       id: d.id,
       name: stripDishEmoji(d.name),
-      time: d.time || 20,
+      time: Number(d.time) > 0 ? Math.round(Number(d.time)) : 20,
+      kcal: rawKcal > 0 ? Math.round(rawKcal) : 0,
       category: d.category || 'Món gia đình',
     }
   }
 
-  async function buildAssistantReply(rawText) {
-    const q = rawText.trim().toLowerCase()
+  /**
+   * Tuyển chọn các món ăn ngon mắt – ngon miệng – cân bằng mâm cơm Việt (1 Món mặn + 1 Món canh + 1 Món rau/xào),
+   * ưu tiên món có ảnh thật sắc nét, không trùng nhóm tên (tránh gợi ý lặp 2 món cánh gà giống nhau).
+   *
+   * @param {Array} pool - Danh sách món ăn đã lọc an toàn dị ứng.
+   * @param {number} [count=3] - Số món cần chọn.
+   * @returns {Array}
+   */
+  function pickAppetizingDishes(pool, count = 3) {
+    const list = Array.isArray(pool) ? pool.filter(d => d?.id && d?.name) : []
+    if (list.length === 0) return []
+
+    const familyKey = d =>
+      stripDishEmoji(d.name)
+        .toLowerCase()
+        .split(/\s+/)
+        .slice(0, 2)
+        .join(' ')
+
+    const hasRealPhoto = d => {
+      const url = String(d?.img || d?.image_url || '').trim()
+      return Boolean(url) && !url.includes('dish-fallback')
+    }
+
+    // Xoay nhẹ danh sách theo lượt hỏi để gợi ý luôn tươi mới, không lặp cứng 1 bộ món duy nhất
+    const rotateSeed = (sessionSeed + msgSeqRef.current * 7) % Math.max(1, list.length)
+    const rotated = [...list.slice(rotateSeed), ...list.slice(0, rotateSeed)]
+    const ranked = [...rotated].sort((a, b) => Number(hasRealPhoto(b)) - Number(hasRealPhoto(a)))
+
+    const isSoup = d =>
+      d.type === 'canh' ||
+      d.dishTypeCode === 'soup' ||
+      d.dishTypeId === 2 ||
+      /(^|\s)(canh|súp)(\s|$)/i.test(stripDishEmoji(d.name))
+    const isSideVeg = d =>
+      !isSoup(d) &&
+      (d.type === 'rau' ||
+        d.dishTypeCode === 'side' ||
+        d.dishTypeId === 3 ||
+        /(xào|luộc|gỏi|nộm|salad|rau)/i.test(stripDishEmoji(d.name)))
+    const isMain = d =>
+      !isSoup(d) &&
+      !isSideVeg(d) &&
+      (d.type === 'man' || d.dishTypeCode === 'main' || d.dishTypeId === 1)
+
+    const picked = []
+    const usedIds = new Set()
+    const usedFamilies = new Set()
+
+    const takeOne = predicate => {
+      const found = ranked.find(
+        d => !usedIds.has(d.id) && !usedFamilies.has(familyKey(d)) && predicate(d)
+      )
+      if (found) {
+        picked.push(found)
+        usedIds.add(found.id)
+        usedFamilies.add(familyKey(found))
+      }
+    }
+
+    // Cân bằng chuẩn mâm cơm Việt: Món mặn đậm đà · Món canh thanh mát · Món rau/xào hài hòa
+    takeOne(isMain)
+    if (picked.length < count) takeOne(isSoup)
+    if (picked.length < count) takeOne(isSideVeg)
+
+    // Bổ sung thêm nếu thiếu, vẫn giữ nguyên tắc khác nhóm tên món
+    for (const d of ranked) {
+      if (picked.length >= count) break
+      if (usedIds.has(d.id) || usedFamilies.has(familyKey(d))) continue
+      picked.push(d)
+      usedIds.add(d.id)
+      usedFamilies.add(familyKey(d))
+    }
+
+    return picked.slice(0, count).map(formatDishCard)
+  }
+
+  /**
+   * Xây dựng cấu trúc nhóm 3 bữa (Bữa sáng · Bữa trưa · Bữa tối) cho ngày được hỏi từ thực đơn đang lưu.
+   *
+   * @param {string} rawText - Câu hỏi của người dùng.
+   * @returns {{ target: object, mealGroups: Array, totalDishes: number, nonEmptyMealCount: number, servings: number }}
+   */
+  function buildMealPlanBreakdown(rawText) {
+    const q = String(rawText || '').trim().toLowerCase()
+    const target = resolveQueriedPlanDay(q)
     const findDishById = id => dishCache[id] || catalogDishes.find(d => d.id === id) || null
+    const targetWeek = target.weekKey === currentWeekKey ? weekPlan : getPlanForWeek(target.weekKey)
+    const dayPlan = Array.isArray(targetWeek) ? targetWeek[target.dayIdx] : null
+
+    const mealGroups = MEAL_GROUP_META.map(meta => {
+      const ids = dayPlan ? getSlotDishIds(dayPlan[meta.key]) : []
+      const dishes = ids
+        .map(id => findDishById(id))
+        .filter(Boolean)
+        .map(formatDishCard)
+      return {
+        key: meta.key,
+        label: meta.label,
+        dishes,
+      }
+    })
+
+    const totalDishes = mealGroups.reduce((sum, g) => sum + g.dishes.length, 0)
+    const nonEmptyMealCount = mealGroups.filter(g => g.dishes.length > 0).length
+    const servings = getDayServings ? getDayServings(target.dateKey) : 1
+
+    return { target, mealGroups, totalDishes, nonEmptyMealCount, servings }
+  }
+
+  async function buildAssistantReply(rawText) {
+    const trimmed = String(rawText || '').trim()
+    const q = trimmed.toLowerCase()
     const activePool = safeCatalog.length > 0 ? safeCatalog : catalogDishes
 
-    // 1. Hôm nay ăn gì / thực đơn hôm nay
-    if (/(hôm nay|ăn gì|thực đơn|bữa cơm)/.test(q)) {
-      const dow = new Date().getDay()
-      const todayIdx = dow === 0 ? 6 : dow - 1
-      const todayPlan = Array.isArray(weekPlan) ? weekPlan[todayIdx] : null
-      const plannedDishes = todayPlan
-        ? ['breakfast', 'lunch', 'dinner']
-            .flatMap(slot => getSlotDishIds(todayPlan[slot]))
-            .map(id => findDishById(id))
-            .filter(Boolean)
-        : []
+    // 0a. Chào hỏi / hỏi khả năng của trợ lý
+    if (/^(xin\s*chào|chào(\s+bạn|\s+bot|\s+dailymeal)?|hello|hi|hey|alo|bạn là ai|bạn làm được gì)[\s!?.,]*$/i.test(q)) {
+      return {
+        text: [
+          'Chào bạn! Mình là **Trợ lý Bếp DailyMeal**, luôn sẵn sàng đồng hành cùng bữa cơm gia đình mình:',
+          '- Xem nhanh **thực đơn Sáng · Trưa · Tối** theo ngày & số người ăn.',
+          '- Tìm công thức theo **tên món**, **nguyên liệu tủ lạnh** hoặc **thời gian nấu ≤ 30 phút**.',
+          '- Lọc món **an toàn dị ứng** và kiểm tra **sổ đi chợ**.',
+          '',
+          'Gửi tặng bạn 3 gợi ý ngon miệng cân bằng mâm cơm hôm nay:',
+        ].join('\n'),
+        dishes: pickAppetizingDishes(activePool, 3),
+        followUps: ['Thực đơn hôm nay có gì?', 'Món nấu nhanh ≤ 30 phút', 'Gợi ý món từ tủ lạnh'],
+        action: null,
+      }
+    }
 
-      if (plannedDishes.length > 0) {
+    // 0b. Lời cảm ơn / phản hồi ngắn tích cực
+    if (/^(cảm\s*ơn|cám\s*ơn|thanks|thank\s*you|ok|oke|okie|tốt\s*quá|tuyệt\s*vời|hay\s*quá|tạm\s*biệt|bye)[\s!?.,]*$/i.test(q)) {
+      return {
+        text: 'Rất vui được hỗ trợ căn bếp của nhà mình! Khi nào cần lên thực đơn, đổi món hay tìm công thức mới, cứ nhắn mình bất cứ lúc nào nhé.',
+        dishes: [],
+        action: null,
+      }
+    }
+
+    // 0c. Giới hạn an toàn y khoa (đồng nhất với System Prompt của Backend)
+    if (/(tiểu đường|cao huyết áp|huyết áp|bệnh gout|bệnh gút|đau dạ dày|ung thư|suy thận|viêm gan|mỡ máu|chữa bệnh|trị bệnh|uống thuốc|điều trị)/.test(q)) {
+      return {
+        text: [
+          'Mình xin phép không tư vấn chế độ ăn theo bệnh lý hoặc mục đích điều trị y khoa để đảm bảo an toàn cho bạn.',
+          'Với các vấn đề sức khỏe chuyên biệt, bạn nên trao đổi trực tiếp với **bác sĩ hoặc chuyên gia dinh dưỡng** nhé.',
+          '',
+          'Nếu bạn cần gợi ý bữa cơm gia đình hằng ngày (món ít dầu mỡ, thanh đạm hoặc tránh nguyên liệu dị ứng đã khai báo), mình luôn sẵn sàng hỗ trợ!',
+        ].join('\n'),
+        dishes: [],
+        followUps: ['Món canh thanh mát', 'Món nấu nhanh ≤ 30 phút'],
+        action: null,
+      }
+    }
+
+    // 1. Hỏi thực đơn (hôm nay / ngày mai / thứ trong tuần) -> trình bày tách bạch 3 bữa Sáng · Trưa · Tối
+    if (isMealPlanQuestion(q)) {
+      const { target, mealGroups, totalDishes, nonEmptyMealCount, servings } = buildMealPlanBreakdown(q)
+
+      if (totalDishes > 0) {
         return {
-          text: `Thực đơn hôm nay của nhà mình đang có ${plannedDishes.length} bữa đã lên sẵn. Bạn có thể bấm thẳng vào món để vào bếp, hoặc xem toàn bộ lịch tuần nhé:`,
-          dishes: plannedDishes.slice(0, 3).map(formatDishCard),
+          text: `Thực đơn ${target.label} (**${servings} người ăn**) hiện có **${nonEmptyMealCount} bữa** gồm **${totalDishes} món**. Bấm vào từng món để xem công thức và vào bếp ngay:`,
+          dishes: [],
+          mealGroups,
+          planDateKey: target.dateKey,
           action: { page: 'plan', label: 'Mở Lên thực đơn' },
         }
       }
 
-      const picks = activePool.slice(0, 3).map(formatDishCard)
       return {
-        text: 'Hôm nay thực đơn đang trống, mình chọn giúp nhà mình 3 món hài hòa và an toàn theo hồ sơ gia đình:',
-        dishes: picks,
-        action: { page: 'plan', label: 'Lên thực đơn tuần' },
+        text: `Thực đơn ${target.label} hiện chưa có món nào (**Bữa sáng**, **Bữa trưa** và **Bữa tối** đều đang trống). Mình chọn sẵn 3 món ngon mắt, hài hòa mặn – canh – rau để nhà mình tham khảo:`,
+        dishes: pickAppetizingDishes(activePool, 3),
+        followUps: ['Món nấu nhanh ≤ 30 phút', 'Gợi ý món từ tủ lạnh'],
+        action: { page: 'plan', label: 'Lên thực đơn ngay' },
       }
     }
 
     // 2. Món nấu nhanh <= 30 phút
     if (/(nhanh|30 phút|30p|15 phút|15p|ít thời gian)/.test(q)) {
-      const quickList = activePool.filter(d => Number(d.time) > 0 && Number(d.time) <= 30).slice(0, 3)
+      const quickPool = activePool.filter(d => Number(d.time) > 0 && Number(d.time) <= 30)
+      const quickList = pickAppetizingDishes(quickPool, 3)
       if (quickList.length > 0) {
         return {
-          text: `Mình tìm thấy ${quickList.length} món nấu gọn trong khoảng ≤ 30 phút và an toàn cho cả nhà:`,
-          dishes: quickList.map(formatDishCard),
+          text: `Đây là **${quickList.length} món nấu nhanh ≤ 30 phút**, dễ làm, tròn vị và an toàn cho cả nhà:`,
+          dishes: quickList,
           action: { page: 'recipes', label: 'Xem thêm ở Khám phá' },
         }
       }
@@ -398,13 +619,14 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
 
     // 2b. Món canh thanh mát dễ nấu
     if (/(món canh|thanh mát|canh dễ nấu)/.test(q)) {
-      const soupList = activePool
-        .filter(d => d.type === 'canh' || d.dishTypeName === 'soup' || /(canh|súp)/.test(stripDishEmoji(d.name).toLowerCase()))
-        .slice(0, 3)
+      const soupPool = activePool.filter(
+        d => d.type === 'canh' || d.dishTypeName === 'soup' || /(canh|súp)/.test(stripDishEmoji(d.name).toLowerCase())
+      )
+      const soupList = pickAppetizingDishes(soupPool, 3)
       if (soupList.length > 0) {
         return {
-          text: `Đây là ${soupList.length} món canh thanh mát, dễ nấu và hợp mâm cơm gia đình:`,
-          dishes: soupList.map(formatDishCard),
+          text: `Mình gợi ý **${soupList.length} món canh thanh mát**, dễ nấu để bữa cơm thêm hài hòa:`,
+          dishes: soupList,
           action: { page: 'recipes', query: 'canh', label: 'Xem thêm món canh' },
         }
       }
@@ -414,31 +636,29 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     if (/(tủ lạnh|có sẵn|còn gì)/.test(q)) {
       if (fridgeItems.length === 0) {
         return {
-          text: 'Tủ lạnh hiện chưa ghi nhận nguyên liệu nào có sẵn. Bạn có thể thêm nhanh nguyên liệu đang có trong mục Đi chợ → Tủ lạnh để mình lọc món chuẩn hơn nhé!',
-          dishes: activePool.slice(0, 2).map(formatDishCard),
+          text: 'Tủ lạnh hiện chưa ghi nhận nguyên liệu nào có sẵn. Bạn hãy thêm nguyên liệu đang có tại **Đi chợ → Tủ lạnh** để mình gợi ý đúng món nấu được ngay nhé! Trong lúc chờ, mời bạn tham khảo 3 món dễ nấu:',
+          dishes: pickAppetizingDishes(activePool, 3),
           action: { page: 'shopping', label: 'Mở Đi chợ & Tủ lạnh' },
         }
       }
-      const matched = activePool
-        .filter(d => {
-          const text = (d.ingredients || [])
-            .map(i => (typeof i === 'string' ? i : i?.ingredient_name || i?.name || ''))
-            .join(' ')
-            .toLowerCase()
-          return fridgeItems.some(f => text.includes(f.toLowerCase()))
-        })
-        .slice(0, 3)
+      const matched = activePool.filter(d => {
+        const text = (d.ingredients || [])
+          .map(i => (typeof i === 'string' ? i : i?.ingredient_name || i?.name || ''))
+          .join(' ')
+          .toLowerCase()
+        return fridgeItems.some(f => text.includes(f.toLowerCase()))
+      })
 
       if (matched.length > 0) {
         return {
-          text: `Dựa trên ${fridgeItems.slice(0, 4).join(', ')} trong tủ lạnh, bạn có thể nấu ngay các món sau:`,
-          dishes: matched.map(formatDishCard),
+          text: `Từ các nguyên liệu sẵn có trong tủ lạnh (**${fridgeItems.slice(0, 4).join(', ')}**), nhà mình có thể vào bếp nấu ngay:`,
+          dishes: pickAppetizingDishes(matched, 3),
           action: null,
         }
       }
       return {
-        text: `Tủ lạnh đang có ${fridgeItems.join(', ')}, nhưng trong danh sách gợi ý nhanh chưa có món khớp trực tiếp. Bạn thử tìm thêm trong kho công thức nhé!`,
-        dishes: [],
+        text: `Tủ lạnh đang có **${fridgeItems.slice(0, 5).join(', ')}**, nhưng trong danh sách gợi ý nhanh chưa có món khớp trực tiếp. Bạn có thể tham khảo 3 món dễ kết hợp bên dưới hoặc lọc thêm trong kho công thức:`,
+        dishes: pickAppetizingDishes(activePool, 3),
         action: { page: 'recipes', label: 'Tìm trong kho công thức' },
       }
     }
@@ -449,14 +669,14 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       const excluded = Array.isArray(mealProfile?.excluded) ? mealProfile.excluded : []
       if (allergies.length === 0 && excluded.length === 0) {
         return {
-          text: `Hồ sơ gia đình hiện có ${members.length} thành viên và chưa ghi nhận dị ứng nào. Bạn có thể cập nhật thêm khẩu vị từng người tại trang Gia đình.`,
+          text: `Hồ sơ gia đình hiện có **${members.length} thành viên** và chưa ghi nhận dị ứng nào. Bạn có thể bổ sung thêm nguyên liệu kiêng cho từng người tại trang **Gia đình** để hệ thống lọc tự động.`,
           dishes: [],
           action: { page: 'family', label: 'Mở trang Gia đình' },
         }
       }
       return {
-        text: `Hệ thống đang tự động lọc cho ${members.length} thành viên: tránh tuyệt đối ${allergies.length > 0 ? allergies.join(', ') : 'chưa có dị ứng'}${excluded.length > 0 ? ` và hạn chế ${excluded.join(', ')}` : ''}. Dưới đây là vài món an toàn cho cả nhà:`,
-        dishes: safeCatalog.slice(0, 3).map(formatDishCard),
+        text: `Hệ thống đang tự động lọc an toàn cho **${members.length} thành viên**: tránh tuyệt đối **${allergies.length > 0 ? allergies.join(', ') : 'chưa có dị ứng'}**${excluded.length > 0 ? ` và hạn chế **${excluded.join(', ')}**` : ''}. Dưới đây là 3 món ngon an toàn cho cả nhà:`,
+        dishes: pickAppetizingDishes(safeCatalog.length > 0 ? safeCatalog : activePool, 3),
         action: { page: 'family', label: 'Chỉnh hồ sơ gia đình' },
       }
     }
@@ -514,112 +734,44 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       // Nếu mất kết nối API, chuyển sang gợi ý nhẹ nhàng bên dưới
     }
 
+    // Phản hồi khoa học, chỉn chu, thân thiện khi chưa tìm thấy món khớp từ khóa + gợi ý mâm 3 món cân bằng ngon mắt
+    const appetizingPicks = pickAppetizingDishes(activePool, 3)
+    const allergyNote =
+      members.length > 0
+        ? ' (đã lọc an toàn theo hồ sơ gia đình)'
+        : ''
+
     return {
-      text: `Mình chưa thấy công thức khớp với "${rawText.trim()}". Bạn thử nhập tên nguyên liệu ngắn hơn (VD: "thịt kho", "cá", "canh chua") hoặc mở kho công thức để lọc nhé:`,
-      dishes: activePool.slice(0, 2).map(formatDishCard),
-      action: { page: 'recipes', label: 'Khám phá kho công thức' },
+      text: [
+        `Mình chưa tìm thấy món ăn nào khớp với **"${trimmed}"** trong kho công thức DailyMeal.`,
+        '',
+        'Để mình tìm chuẩn xác hơn, bạn có thể thử:',
+        '- Nhập **tên món hoặc nguyên liệu chính** *(VD: "thịt kho", "cá hồi", "canh chua", "đậu phụ")*.',
+        '- Hỏi nhanh **thực đơn Sáng · Trưa · Tối**, **món nấu nhanh ≤ 30 phút** hoặc **món từ tủ lạnh**.',
+        '',
+        `Thay vào đó, mời nhà mình tham khảo **3 món ngon miệng, cân bằng Mặn · Canh · Rau** dưới đây${allergyNote}:`,
+      ].join('\n'),
+      dishes: appetizingPicks,
+      followUps: ['Thực đơn hôm nay có gì?', 'Món nấu nhanh ≤ 30 phút', 'Món canh thanh mát'],
+      action: { page: 'recipes', label: 'Khám phá toàn bộ kho món ăn' },
     }
   }
 
-  function handleImageFile(file) {
-    if (!file) return
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      toast('Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WEBP nhé.')
-      return
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      toast('Ảnh hơi lớn (> 5MB), bạn chọn ảnh nhẹ hơn giúp mình nhé.')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAttachedImage({
-          url: reader.result,
-          name: file.name || 'anh-bep.jpg',
-          sizeKb: Math.max(1, Math.round(file.size / 1024)),
-        })
-      }
-    }
-    reader.readAsDataURL(file)
-  }
-
-  function handlePasteImage(e) {
-    const items = e.clipboardData?.items
-    if (!items) return
-    for (const item of items) {
-      if (item.type && item.type.startsWith('image/')) {
-        const file = item.getAsFile()
-        if (file) {
-          e.preventDefault()
-          handleImageFile(file)
-          break
-        }
-      }
-    }
-  }
-
-  function handleWindowDragOver(e) {
-    if (e.dataTransfer?.types?.includes('Files')) {
-      e.preventDefault()
-      setDragOverFile(true)
-    }
-  }
-
-  function handleWindowDragLeave(e) {
-    if (!e.currentTarget.contains(e.relatedTarget)) {
-      setDragOverFile(false)
-    }
-  }
-
-  function handleWindowDrop(e) {
-    e.preventDefault()
-    setDragOverFile(false)
-    const file = e.dataTransfer?.files?.[0]
-    if (file && file.type.startsWith('image/')) {
-      handleImageFile(file)
-    } else if (file) {
-      toast('Bạn thả đúng tệp hình ảnh (JPG, PNG, WEBP) giúp mình nhé.')
-    }
-  }
-
-  async function submitPrompt(rawText, overrideImage = null) {
+  async function submitPrompt(rawText) {
     const clean = String(rawText || '').trim()
-    const pendingImg = overrideImage || attachedImage
-    if ((!clean && !pendingImg) || thinking) return
+    if (!clean || thinking) return
 
     const userSeq = msgSeqRef.current++
     const userMsg = {
       id: `u-${sessionSeed}-${userSeq}`,
       sender: 'user',
       text: clean,
-      image: pendingImg?.url || null,
-      imageName: pendingImg?.name || '',
     }
     setMessages(prev => [...prev, userMsg])
-    if (!overrideImage) {
-      setDraft('')
-      setAttachedImage(null)
-    }
+    setDraft('')
     setThinking(true)
 
     try {
-      const activePool = safeCatalog.length > 0 ? safeCatalog : catalogDishes
-      if (pendingImg && !clean) {
-        const botSeq = msgSeqRef.current++
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `b-${sessionSeed}-${botSeq}`,
-            sender: 'bot',
-            text: 'Mình đã nhận được hình ảnh của bạn! Bạn gõ thêm tên nguyên liệu hoặc món ăn trong ảnh (VD: "thịt ba chỉ", "cà chua", "cá hồi") để Trợ lý AI gợi ý công thức chuẩn nhé.',
-            dishes: activePool.slice(0, 2).map(formatDishCard),
-            action: { page: 'recipes', label: 'Tìm trong kho công thức' },
-          },
-        ])
-        return
-      }
-
       // Ưu tiên gọi API Chatbot AI thực tế (SSE stream `/api/v1/chat/messages/stream` -> fallback `/api/v1/chat/messages`) khi đã đăng nhập
       if (isAuthenticated) {
         const botSeq = msgSeqRef.current++
@@ -655,11 +807,21 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
           const finalReply = result?.reply || ''
           if (finalReply) {
             setAiOnline(true)
-            const mentionedDishes = extractMentionedDishes(finalReply)
+            const planInfo = isMealPlanQuestion(clean) ? buildMealPlanBreakdown(clean) : null
+            const attachMealGroups = planInfo && planInfo.totalDishes > 0 ? planInfo.mealGroups : null
+            const mentionedDishes = attachMealGroups ? [] : extractMentionedDishes(finalReply)
             setMessages(prev =>
               prev.map(m =>
                 m.id === botId
-                  ? { ...m, text: finalReply, dishes: mentionedDishes, streaming: false }
+                  ? {
+                      ...m,
+                      text: finalReply,
+                      dishes: mentionedDishes,
+                      mealGroups: attachMealGroups,
+                      planDateKey: attachMealGroups ? planInfo.target.dateKey : null,
+                      action: attachMealGroups ? { page: 'plan', label: 'Mở Lên thực đơn' } : null,
+                      streaming: false,
+                    }
                   : m
               )
             )
@@ -678,11 +840,21 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
               if (syncRes?.session_id) setChatSessionId(syncRes.session_id)
               if (syncRes?.reply) {
                 setAiOnline(true)
-                const mentionedDishes = extractMentionedDishes(syncRes.reply)
+                const planInfo = isMealPlanQuestion(clean) ? buildMealPlanBreakdown(clean) : null
+                const attachMealGroups = planInfo && planInfo.totalDishes > 0 ? planInfo.mealGroups : null
+                const mentionedDishes = attachMealGroups ? [] : extractMentionedDishes(syncRes.reply)
                 setMessages(prev =>
                   prev.map(m =>
                     m.id === botId
-                      ? { ...m, text: syncRes.reply, dishes: mentionedDishes, streaming: false }
+                      ? {
+                          ...m,
+                          text: syncRes.reply,
+                          dishes: mentionedDishes,
+                          mealGroups: attachMealGroups,
+                          planDateKey: attachMealGroups ? planInfo.target.dateKey : null,
+                          action: attachMealGroups ? { page: 'plan', label: 'Mở Lên thực đơn' } : null,
+                          streaming: false,
+                        }
                       : m
                   )
                 )
@@ -703,6 +875,9 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                   ...m,
                   text: fallbackReply.text,
                   dishes: fallbackReply.dishes || [],
+                  mealGroups: fallbackReply.mealGroups || null,
+                  planDateKey: fallbackReply.planDateKey || null,
+                  followUps: fallbackReply.followUps || null,
                   action: fallbackReply.action || null,
                   streaming: false,
                 }
@@ -722,6 +897,9 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
           sender: 'bot',
           text: reply.text,
           dishes: reply.dishes || [],
+          mealGroups: reply.mealGroups || null,
+          planDateKey: reply.planDateKey || null,
+          followUps: reply.followUps || null,
           action: reply.action || null,
         },
       ])
@@ -729,6 +907,17 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
       abortStreamRef.current = null
       setThinking(false)
     }
+  }
+
+  /** Dừng phản hồi đang tạo nếu người dùng muốn đổi câu hỏi ngay. */
+  function handleStopThinking() {
+    abortStreamRef.current?.abort()
+    setMessages(prev =>
+      prev
+        .map(m => (m.streaming ? { ...m, streaming: false } : m))
+        .filter(m => m.sender === 'user' || m.text || (m.dishes && m.dishes.length > 0) || (m.mealGroups && m.mealGroups.length > 0))
+    )
+    setThinking(false)
   }
 
   function handleFormSubmit(e) {
@@ -783,8 +972,10 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
         viewport.vh
       )
       setPos(finalPos)
+      setWinPos(null)
       try {
         localStorage.setItem(CHAT_POS_KEY, JSON.stringify(finalPos))
+        localStorage.removeItem(CHAT_WIN_POS_KEY)
       } catch {
         // Bỏ qua lỗi bộ nhớ
       }
@@ -799,79 +990,147 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
     setOpen(prev => !prev)
   }
 
-  const phraseIdx = (getBasePromptIndex(activePage) + phraseOffset) % ROTATING_BUBBLE_PROMPTS.length
-  const activeSpeechText = ROTATING_BUBBLE_PROMPTS[phraseIdx]
-
-  // Tính vị trí bung khung cửa sổ chat & hướng bong bóng thoại theo tọa độ mascot
-  const mascotCenterX = pos.x + MASCOT_SIZE / 2
-  const bubbleOnRight = mascotCenterX <= viewport.vw / 2
-  const showBubble = !open && !isDragging && (!welcomeDismissed || isHovered)
+  // Tính vị trí bung khung cửa sổ chat theo tọa độ mascot (hoặc tọa độ tự do người dùng vừa kéo)
+  const isMobileViewport = viewport.vw <= 640
+  const activeMascotSize = isMobileViewport ? 56 : MASCOT_SIZE
+  const mascotCenterX = pos.x + activeMascotSize / 2
+  const openOnRight = mascotCenterX <= viewport.vw / 2
 
   const winW = Math.min(390, Math.max(280, viewport.vw - 32))
   const winH = Math.min(540, Math.max(320, viewport.vh - 32))
   const openAbove = pos.y >= winH + 26 || pos.y > viewport.vh * 0.45
-  const rawWinLeft = bubbleOnRight ? pos.x : pos.x + MASCOT_SIZE - winW
-  const winLeft = Math.round(Math.max(SAFE_EDGE, Math.min(viewport.vw - winW - SAFE_EDGE, rawWinLeft)))
-  const rawWinTop = openAbove ? pos.y - winH - 10 : pos.y + MASCOT_SIZE + 10
-  const winTop = Math.round(Math.max(SAFE_EDGE, Math.min(viewport.vh - winH - SAFE_EDGE, rawWinTop)))
+  const rawWinLeft = openOnRight ? pos.x : pos.x + activeMascotSize - winW
+  const defaultWinLeft = Math.round(Math.max(SAFE_EDGE, Math.min(viewport.vw - winW - SAFE_EDGE, rawWinLeft)))
+  const rawWinTop = openAbove ? pos.y - winH - 10 : pos.y + activeMascotSize + 10
+  const defaultWinTop = Math.round(Math.max(SAFE_EDGE, Math.min(viewport.vh - winH - SAFE_EDGE, rawWinTop)))
+
+  const resolvedWinPos = winPos
+    ? clampWindowPos(winPos, winW, winH, viewport.vw, viewport.vh)
+    : { x: defaultWinLeft, y: defaultWinTop }
+  const winLeft = resolvedWinPos.x
+  const winTop = resolvedWinPos.y
+
+  /** Bắt đầu kéo di chuyển toàn bộ hộp thoại chat bằng thanh tiêu đề (bỏ qua khi bấm vào các nút hành động). */
+  function handleWinPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.target.closest('button')) return
+    winDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: winLeft,
+      origY: winTop,
+      moved: false,
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+
+  /** Cập nhật vị trí hộp thoại chat mượt theo con trỏ chuột/chạm và tự chặn mép màn hình. */
+  function handleWinPointerMove(e) {
+    if (!winDragRef.current.active) return
+    const zoom = getUiZoom()
+    const dx = (e.clientX - winDragRef.current.startX) / zoom
+    const dy = (e.clientY - winDragRef.current.startY) / zoom
+    if (!winDragRef.current.moved && Math.hypot(dx, dy) >= 4) {
+      winDragRef.current.moved = true
+      setIsDraggingWindow(true)
+    }
+    if (winDragRef.current.moved) {
+      const next = clampWindowPos(
+        { x: winDragRef.current.origX + dx, y: winDragRef.current.origY + dy },
+        winW,
+        winH,
+        viewport.vw,
+        viewport.vh
+      )
+      setWinPos(next)
+    }
+  }
+
+  /** Kết thúc kéo hộp thoại chat và lưu lại tọa độ mới vào `localStorage`. */
+  function handleWinPointerUp(e) {
+    if (!winDragRef.current.active) return
+    winDragRef.current.active = false
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId)
+    } catch {
+      // Bỏ qua nếu pointer chưa được capture
+    }
+    setIsDraggingWindow(false)
+    if (winDragRef.current.moved) {
+      const zoom = getUiZoom()
+      const dx = (e.clientX - winDragRef.current.startX) / zoom
+      const dy = (e.clientY - winDragRef.current.startY) / zoom
+      const finalWinPos = clampWindowPos(
+        { x: winDragRef.current.origX + dx, y: winDragRef.current.origY + dy },
+        winW,
+        winH,
+        viewport.vw,
+        viewport.vh
+      )
+      setWinPos(finalWinPos)
+      try {
+        localStorage.setItem(CHAT_WIN_POS_KEY, JSON.stringify(finalWinPos))
+      } catch {
+        // Bỏ qua lỗi bộ nhớ
+      }
+    }
+  }
+
+  /** Nhấp đúp thanh tiêu đề để đưa hộp thoại chat về lại vị trí mặc định cạnh linh vật. */
+  function handleWinHeaderDoubleClick(e) {
+    if (e.target.closest('button')) return
+    setWinPos(null)
+    try {
+      localStorage.removeItem(CHAT_WIN_POS_KEY)
+    } catch {
+      // Bỏ qua lỗi bộ nhớ
+    }
+  }
 
   const windowStyle = {
     width: `${winW}px`,
     height: `${winH}px`,
     left: `${winLeft}px`,
     top: `${winTop}px`,
-    transformOrigin: `${openAbove ? 'bottom' : 'top'} ${bubbleOnRight ? 'left' : 'right'}`,
-  }
-
-  const bubbleMaxW = bubbleOnRight
-    ? Math.max(160, viewport.vw - (pos.x + MASCOT_SIZE + 28))
-    : Math.max(160, pos.x - 28)
-
-  const bubbleStyle = {
-    top: `${Math.round(pos.y + MASCOT_SIZE * 0.18)}px`,
-    maxWidth: `${Math.min(250, bubbleMaxW)}px`,
-    ...(bubbleOnRight
-      ? { left: `${Math.round(pos.x + MASCOT_SIZE + 8)}px` }
-      : { right: `${Math.round(viewport.vw - pos.x + 8)}px` }),
+    transformOrigin: `${openAbove ? 'bottom' : 'top'} ${openOnRight ? 'left' : 'right'}`,
   }
 
   const hasUserMessages = messages.some(m => m.sender === 'user')
-  const hasSendContent = Boolean(draft.trim() || attachedImage)
+  const hasSendContent = Boolean(draft.trim())
+  const hideFloatingForModal = hasExternalModalOpen && !open
 
   return (
-    <div className="dmc-root">
-      {/* Cửa sổ khung chat định vị thông minh theo tọa độ mascot */}
+    <div className={`dmc-root${hideFloatingForModal ? ' is-modal-hidden' : ''}`}>
+      {/* Cửa sổ khung chat hỗ trợ kéo di chuyển tự do bằng thanh tiêu đề */}
       <section
-        className={`dmc-window${open ? ' is-open' : ' is-closed'}${dragOverFile ? ' is-drop-target' : ''}`}
+        className={`dmc-window${open ? ' is-open' : ' is-closed'}${isDraggingWindow ? ' is-dragging' : ''}`}
         style={windowStyle}
         role="dialog"
         aria-hidden={!open}
         aria-label="Trợ lý Bếp DailyMeal"
-        onDragOver={handleWindowDragOver}
-        onDragLeave={handleWindowDragLeave}
-        onDrop={handleWindowDrop}
       >
-        {dragOverFile && (
-          <div className="dmc-drop-overlay" aria-hidden="true">
-            <ImagePlus size={26} strokeWidth={1.8} />
-            <span>Thả ảnh nguyên liệu hoặc món ăn vào đây</span>
-          </div>
-        )}
 
-          {/* Vị trí 2: Header của khung cửa sổ Chat (viền chỉ khâu tạp dề) */}
-          <header className="dmc-header">
+          {/* Vị trí 2: Header của khung cửa sổ Chat (kéo thả để di chuyển hộp thoại, nhấp đúp để đặt lại vị trí) */}
+          <header
+            className="dmc-header"
+            title="Kéo giữ để di chuyển khung chat (nhấp đúp để về vị trí mặc định)"
+            onPointerDown={handleWinPointerDown}
+            onPointerMove={handleWinPointerMove}
+            onPointerUp={handleWinPointerUp}
+            onPointerCancel={handleWinPointerUp}
+            onDoubleClick={handleWinHeaderDoubleClick}
+          >
             <div className="dmc-header-brand">
               <div className="dmc-header-avatar">
                 <MascotAvatar className="dmc-mascot-img" />
               </div>
               <div className="dmc-header-copy">
                 <strong>Trợ lý Bếp DailyMeal</strong>
-                <span>
-                  {isAuthenticated
-                    ? aiOnline
-                      ? 'Trợ lý AI trực tuyến · đồng bộ hồ sơ gia đình'
-                      : 'Sẵn sàng gợi ý AI & tra cứu kho công thức'
-                    : 'Sẵn sàng gợi ý thực đơn & công thức'}
+                <span className="dmc-header-status">
+                  <i className="dmc-status-dot" aria-hidden="true" />
+                  {aiOnline ? 'Đang kết nối AI · Đồng bộ gia đình' : 'Trợ lý ẩm thực gia đình'}
                 </span>
               </div>
             </div>
@@ -914,7 +1173,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                     <span />
                   </div>
                   <p>
-                    Hỏi mình thực đơn hôm nay, mẹo nấu ăn hoặc gửi ảnh nguyên liệu để cùng tìm món ngon cho cả nhà.
+                    Hỏi mình thực đơn hôm nay, mẹo nấu ăn hoặc nguyên liệu sẵn có để cùng tìm món ngon cho cả nhà.
                   </p>
                 </div>
               )}
@@ -924,35 +1183,125 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                   return (
                     <div key={msg.id} className="dmc-row is-user">
                       <div className="dmc-bubble is-user">
-                        {msg.image && (
-                          <button
-                            type="button"
-                            className="dmc-bubble-img-btn"
-                            onClick={() => setZoomImage({ url: msg.image, name: msg.imageName })}
-                            aria-label="Phóng to hình ảnh đã gửi"
-                          >
-                            <img src={msg.image} alt={msg.imageName || 'Hình ảnh đính kèm'} />
-                          </button>
-                        )}
-                        {msg.hadImage && !msg.image && (
-                          <span className="dmc-img-archived">[Đã đính kèm hình ảnh]</span>
-                        )}
                         {msg.text && <span>{msg.text}</span>}
                       </div>
                     </div>
                   )
                 }
 
+                const isWaitingFirstToken = Boolean(msg.streaming && !msg.text)
+
                 return (
                   <div key={msg.id} className="dmc-row is-bot">
-                    {/* Vị trí 3: Avatar bên cạnh từng tin nhắn trả lời của Bot (32x32) */}
-                    <div className="dmc-msg-avatar">
+                    {/* Vị trí 3: Avatar bên cạnh từng tin nhắn trả lời của Bot (34x34) */}
+                    <div className={`dmc-msg-avatar${isWaitingFirstToken ? ' is-thinking' : ''}`}>
                       <MascotAvatar className="dmc-mascot-img" />
                     </div>
 
                     <div className="dmc-bot-col">
-                      <div className="dmc-bubble is-bot">
-                        <p>{msg.text}</p>
+                      <div className={`dmc-bubble is-bot${isWaitingFirstToken ? ' dmc-typing' : ''}`}>
+                        {isWaitingFirstToken ? (
+                          <>
+                            <span>Đang chuẩn bị gợi ý cho nhà mình</span>
+                            <span className="dmc-typing-dots" aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                          </>
+                        ) : (
+                          <ChatMarkdown text={msg.text} />
+                        )}
+
+                        {/* Hiển thị thực đơn phân tách rõ ràng 3 bữa: Bữa sáng · Bữa trưa · Bữa tối */}
+                        {Array.isArray(msg.mealGroups) && msg.mealGroups.length > 0 && (
+                          <div className="dmc-meal-groups">
+                            {msg.mealGroups.map(group => {
+                              const MealIcon =
+                                group.key === 'breakfast'
+                                  ? Sun
+                                  : group.key === 'dinner'
+                                    ? Moon
+                                    : UtensilsCrossed
+                              return (
+                                <div key={group.key} className={`dmc-meal-group is-${group.key}`}>
+                                  <div className="dmc-meal-group-head">
+                                    <span className="dmc-meal-group-title">
+                                      <MealIcon size={13} strokeWidth={2.2} aria-hidden="true" />
+                                      <strong>{group.label}</strong>
+                                    </span>
+                                    <span className="dmc-meal-group-count">
+                                      {group.dishes.length > 0 ? `${group.dishes.length} món` : 'Chưa lên món'}
+                                    </span>
+                                  </div>
+
+                                  {group.dishes.length > 0 ? (
+                                    <div className="dmc-dish-links">
+                                      {group.dishes.map(dish => {
+                                        const resolvedDish =
+                                          dishCache?.[dish.id] ||
+                                          catalogDishes.find(c => c.id === dish.id) ||
+                                          dish
+                                        const thumbSrc = sanitizeFoodImageUrl(
+                                          resolvedDish?.img || resolvedDish?.image_url || dish.img,
+                                          dish.id
+                                        )
+                                        return (
+                                          <button
+                                            key={`${group.key}-${dish.id}`}
+                                            type="button"
+                                            className="dmc-dish-chip"
+                                            onClick={() => {
+                                              if (onShowRecipe) {
+                                                onShowRecipe(
+                                                  dish.id,
+                                                  msg.planDateKey
+                                                    ? { source: 'plan', dateKey: msg.planDateKey }
+                                                    : undefined
+                                                )
+                                              }
+                                              if (window.innerWidth <= 640) setOpen(false)
+                                            }}
+                                          >
+                                            <img
+                                              src={thumbSrc}
+                                              alt={dish.name}
+                                              className="dmc-dish-thumb"
+                                              loading="lazy"
+                                              onError={e => {
+                                                e.currentTarget.onerror = null
+                                                e.currentTarget.src = sanitizeFoodImageUrl('', dish.id)
+                                              }}
+                                            />
+                                            <div className="dmc-dish-chip-copy">
+                                              <strong>{dish.name}</strong>
+                                              <span>
+                                                <Clock size={11} strokeWidth={2} />
+                                                {dish.time}p
+                                                {dish.kcal > 0 && (
+                                                  <>
+                                                    {' · '}
+                                                    <Flame size={11} strokeWidth={2} />
+                                                    {dish.kcal} kcal
+                                                  </>
+                                                )}
+                                                {' · '}
+                                                {dish.category}
+                                              </span>
+                                            </div>
+                                            <ArrowRight size={13} strokeWidth={2} className="dmc-dish-arrow" />
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <p className="dmc-meal-group-empty">Chưa chọn món cho bữa này.</p>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
 
                         {Array.isArray(msg.dishes) && msg.dishes.length > 0 && (
                           <div className="dmc-dish-links">
@@ -971,7 +1320,7 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                                   type="button"
                                   className="dmc-dish-chip"
                                   onClick={() => {
-                                    if (onShowRecipe) onShowRecipe(dish.id)
+                                    if (onShowRecipe) onShowRecipe(dish.id, { source: 'explore' })
                                     if (window.innerWidth <= 640) setOpen(false)
                                   }}
                                 >
@@ -989,13 +1338,39 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                                     <strong>{dish.name}</strong>
                                     <span>
                                       <Clock size={11} strokeWidth={2} />
-                                      {dish.time}p · {dish.category}
+                                      {dish.time}p
+                                      {dish.kcal > 0 && (
+                                        <>
+                                          {' · '}
+                                          <Flame size={11} strokeWidth={2} />
+                                          {dish.kcal} kcal
+                                        </>
+                                      )}
+                                      {' · '}
+                                      {dish.category}
                                     </span>
                                   </div>
                                   <ArrowRight size={13} strokeWidth={2} className="dmc-dish-arrow" />
                                 </button>
                               )
                             })}
+                          </div>
+                        )}
+
+                        {/* Chip gợi ý bấm 1 chạm để hỏi tiếp ngay trong tin nhắn */}
+                        {Array.isArray(msg.followUps) && msg.followUps.length > 0 && !msg.streaming && (
+                          <div className="dmc-followups" role="group" aria-label="Gợi ý câu hỏi tiếp theo">
+                            {msg.followUps.map(fp => (
+                              <button
+                                key={fp}
+                                type="button"
+                                className="dmc-followup-pill"
+                                disabled={thinking}
+                                onClick={() => submitPrompt(fp)}
+                              >
+                                {fp}
+                              </button>
+                            ))}
                           </div>
                         )}
 
@@ -1018,13 +1393,13 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
                 )
               })}
 
-              {thinking && (
+              {thinking && !messages.some(m => m.streaming) && (
                 <div className="dmc-row is-bot">
                   <div className="dmc-msg-avatar is-thinking">
                     <MascotAvatar className="dmc-mascot-img" />
                   </div>
                   <div className="dmc-bubble is-bot dmc-typing">
-                    <span>Đang chọn món ngon cho nhà mình</span>
+                    <span>Đang chuẩn bị gợi ý cho nhà mình</span>
                     <span className="dmc-typing-dots" aria-hidden="true">
                       <i />
                       <i />
@@ -1089,126 +1464,44 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
             )}
           </div>
 
-          {/* Thanh xem trước ảnh đã chọn/dán trước khi gửi */}
-          {attachedImage && (
-            <div className="dmc-preview-strip">
-              <div className="dmc-preview-thumb">
-                <img src={attachedImage.url} alt={attachedImage.name} />
-                <button
-                  type="button"
-                  className="dmc-preview-remove"
-                  aria-label="Gỡ ảnh đính kèm"
-                  onClick={() => setAttachedImage(null)}
-                >
-                  <X size={11} strokeWidth={2.4} />
-                </button>
-              </div>
-              <div className="dmc-preview-meta">
-                <strong>{attachedImage.name}</strong>
-                <span>{attachedImage.sizeKb} KB · Nhấn Gửi để đính kèm</span>
-              </div>
-            </div>
-          )}
-
-          {/* Thanh nhập tin nhắn + Chèn ảnh (File / Drag&Drop / Paste) */}
+          {/* Thanh nhập tin nhắn hỏi Trợ lý Bếp */}
           <form className="dmc-input-bar" onSubmit={handleFormSubmit}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              hidden
-              onChange={e => {
-                const f = e.target.files?.[0]
-                if (f) handleImageFile(f)
-                e.target.value = ''
-              }}
-            />
-            <button
-              type="button"
-              className="dmc-attach-btn"
-              title="Đính kèm ảnh (JPG, PNG, WEBP ≤ 5MB)"
-              aria-label="Đính kèm hình ảnh"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus size={18} strokeWidth={1.9} />
-            </button>
             <input
               ref={inputRef}
               type="text"
               value={draft}
+              maxLength={500}
               onChange={e => setDraft(e.target.value)}
-              onPaste={handlePasteImage}
-              placeholder="Hỏi món ăn, nguyên liệu hoặc dán ảnh..."
+              onKeyDown={e => {
+                if (e.key === 'Escape' && !draft.trim()) setOpen(false)
+              }}
+              placeholder="Hỏi món ăn, nguyên liệu hoặc thực đơn hôm nay..."
               aria-label="Nhập câu hỏi cho Trợ lý Bếp DailyMeal"
             />
-            <button
-              type="submit"
-              className={`dmc-send-btn${hasSendContent ? ' is-ready' : ''}`}
-              disabled={!hasSendContent || thinking}
-              aria-label="Gửi tin nhắn"
-            >
-              <Send size={16} strokeWidth={2.1} />
-            </button>
+            {thinking ? (
+              <button
+                type="button"
+                className="dmc-send-btn is-stop"
+                onClick={handleStopThinking}
+                title="Dừng trả lời"
+                aria-label="Dừng trả lời"
+              >
+                <Square size={13} fill="currentColor" strokeWidth={2} />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className={`dmc-send-btn${hasSendContent ? ' is-ready' : ''}`}
+                disabled={!hasSendContent}
+                aria-label="Gửi tin nhắn"
+              >
+                <Send size={16} strokeWidth={2.1} />
+              </button>
+            )}
           </form>
         </section>
 
-      {/* Lightbox phóng to ảnh đã gửi trong đoạn chat */}
-      {zoomImage && (
-        <div
-          className="dmc-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Xem ảnh phóng to"
-          onClick={() => setZoomImage(null)}
-        >
-          <button
-            type="button"
-            className="dmc-lightbox-close"
-            aria-label="Đóng xem ảnh"
-            onClick={() => setZoomImage(null)}
-          >
-            <X size={18} strokeWidth={2.2} />
-          </button>
-          <img
-            src={zoomImage.url}
-            alt={zoomImage.name || 'Ảnh phóng to'}
-            onClick={e => e.stopPropagation()}
-          />
-        </div>
-      )}
-
-      {/* Bong bóng thoại tự động luân phiên đổi câu gợi ý (tự lật trái/phải theo vị trí mascot) */}
-      {showBubble && (
-        <div
-          className={`dmc-speech-bubble${bubbleOnRight ? ' is-right' : ' is-left'}`}
-          style={bubbleStyle}
-          role="status"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-        >
-          <button
-            key={phraseIdx}
-            type="button"
-            className="dmc-speech-text"
-            onClick={() => {
-              setOpen(true)
-              setWelcomeDismissed(true)
-            }}
-          >
-            {activeSpeechText}
-          </button>
-          <button
-            type="button"
-            className="dmc-welcome-close"
-            aria-label="Ẩn lời chào"
-            onClick={dismissWelcome}
-          >
-            <X size={11} strokeWidth={2.2} />
-          </button>
-        </div>
-      )}
-
-      {/* Vị trí 1: Mascot nổi không khung viền, kéo thả tự do bằng chuột/chạm */}
+      {/* Mascot nổi không khung viền, kéo thả tự do bằng chuột/chạm */}
       <button
         type="button"
         style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
@@ -1219,8 +1512,6 @@ export default function KitchenChatbot({ activePage = 'home', onShowRecipe, onNa
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
         onClick={handleLauncherClick}
       >
         <span className="dmc-launcher-mascot">

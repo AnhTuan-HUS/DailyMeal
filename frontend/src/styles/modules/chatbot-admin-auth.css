@@ -1,0 +1,2455 @@
+/**
+ * @file styles/modules/chatbot-admin-auth.css
+ * @description Tro ly Bep Chatbot, hieu ung Hero, dinh duong RDA, Admin va Xac thuc 2 cot.
+ */
+/* ============================================================
+   TRỢ LÝ BẾP DAILYMEAL — Draggable & Borderless Floating Mascot
+   ============================================================ */
+.dmc-root {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+}
+
+.dmc-root > * {
+  pointer-events: auto;
+}
+
+.dmc-mascot-img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+/* 1. Borderless Draggable Floating Mascot */
+.dmc-launcher {
+  position: fixed;
+  z-index: 96;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+@media (max-width: 640px) {
+  .dmc-launcher {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+.dmc-launcher.is-dragging {
+  cursor: grabbing;
+}
+
+.dmc-launcher-mascot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.14));
+  animation: dmcFloat 3s ease-in-out infinite;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.dmc-launcher:not(.is-dragging):hover .dmc-launcher-mascot {
+  animation-play-state: paused;
+  transform: scale(1.07);
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.18));
+}
+
+.dmc-launcher.is-dragging .dmc-launcher-mascot {
+  animation: none;
+  transform: scale(1.04);
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.2));
+}
+
+.dmc-launcher.is-open .dmc-launcher-mascot {
+  animation: none;
+}
+
+@keyframes dmcFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* Chat Window: Smart dynamic positioning, 95% -> 100% + opacity 200ms */
+.dmc-window {
+  position: fixed;
+  z-index: 97;
+  background: #fafaf7;
+  border: 1px solid rgba(47, 58, 49, 0.16);
+  border-radius: 20px;
+  box-shadow: 0 22px 52px rgba(22, 34, 26, 0.2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform 0.2s ease, opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.dmc-window.is-open {
+  opacity: 1;
+  transform: scale(1);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.dmc-window.is-closed {
+  opacity: 0;
+  transform: scale(0.95);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dmc-window.is-dragging {
+  transition: none;
+  box-shadow: 0 28px 64px rgba(22, 34, 26, 0.28);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@keyframes dmcPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 2. Header của khung chat (đường chỉ khâu tạp dề + hỗ trợ kéo thả di chuyển hộp thoại) */
+.dmc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #f2f4ec;
+  border-bottom: 1.5px dashed rgba(46, 125, 82, 0.25);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dmc-window.is-dragging .dmc-header {
+  cursor: grabbing;
+}
+
+.dmc-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dmc-header-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(46, 125, 82, 0.24);
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.dmc-header-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dmc-header-copy strong {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #1f3024;
+  line-height: 1.25;
+}
+
+.dmc-header-copy span {
+  font-size: 11.5px;
+  color: #5b675f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dmc-header-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dmc-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2e7d52;
+  box-shadow: 0 0 0 3px rgba(46, 125, 82, 0.16);
+  flex-shrink: 0;
+}
+
+.dmc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dmc-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #4b584f;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.dmc-icon-btn:hover {
+  background: rgba(47, 58, 49, 0.08);
+  color: #1f3024;
+}
+
+/* Messages stage + Subtle Kitchen Doodle SVG Background */
+.dmc-messages-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dmc-doodle-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.038;
+  background-repeat: repeat;
+  background-size: 132px 132px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='132' viewBox='0 0 132 132' fill='none' stroke='%232e7d52' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M26 32v-11m0 4c-6-2-9-8-3-10 3-1 4 4 3 10m0-2c6-3 10-7 7-11-3-3-7 2-7 11'/%3E%3Cpath d='M96 20c5 0 8 4 8 9 0 4-3 8-8 8s-8-4-8-8c0-5 3-9 8-9zm0 17v18'/%3E%3Cpath d='M18 92c10 0 22 0 32 0-1 9-8 14-16 14s-15-5-16-14zm8 14h16'/%3E%3Cpath d='M92 98c4-6 12-10 18-10-1 8-6 14-14 15m-4-5l-6 8m10-11c-2-4-1-8 3-11'/%3E%3Cpath d='M64 62l2-5 2 5 5 2-5 2-2 5-2-5-5-2z'/%3E%3C/svg%3E");
+}
+
+.dmc-messages {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Editorial Welcome Hero (Apron Stitch Card) */
+.dmc-welcome-hero {
+  margin: 4px 2px 6px;
+  padding: 18px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px dashed rgba(46, 125, 82, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.dmc-welcome-halo {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: #f2f4ec;
+  padding: 4px;
+  box-shadow: 0 0 0 6px rgba(242, 244, 236, 0.72);
+}
+
+.dmc-welcome-hero h3 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f3024;
+  margin: 4px 0 0;
+}
+
+.dmc-welcome-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 120px;
+  color: #2e7d52;
+}
+
+.dmc-welcome-divider span {
+  flex: 1;
+  height: 1px;
+  background: rgba(46, 125, 82, 0.24);
+}
+
+.dmc-welcome-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #5b675f;
+  max-width: 280px;
+}
+
+/* Drag & Drop Overlay + Attached Image in Bubble */
+.dmc-window.is-drop-target {
+  border-color: #2e7d52;
+}
+
+.dmc-drop-overlay {
+  position: absolute;
+  inset: 10px;
+  z-index: 10;
+  border-radius: 14px;
+  border: 2px dashed #2e7d52;
+  background: rgba(242, 244, 236, 0.94);
+  color: #2e7d52;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.dmc-bubble-img-btn {
+  display: block;
+  border: 0;
+  padding: 0;
+  margin-bottom: 6px;
+  background: transparent;
+  border-radius: 10px;
+  overflow: hidden;
+  max-width: 210px;
+  cursor: zoom-in;
+}
+
+.dmc-bubble-img-btn img {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+}
+
+.dmc-img-archived {
+  display: block;
+  font-size: 11.5px;
+  opacity: 0.85;
+  margin-bottom: 3px;
+}
+
+.dmc-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.dmc-row.is-user {
+  justify-content: flex-end;
+}
+
+.dmc-row.is-bot {
+  align-items: flex-start;
+}
+
+/* 3. Avatar bên cạnh từng tin nhắn Bot (34x34) */
+.dmc-msg-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(46, 125, 82, 0.22);
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.dmc-bot-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dmc-bubble {
+  max-width: 88%;
+  padding: 10px 13px;
+  border-radius: 15px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.dmc-bubble.is-user {
+  background: #2e7d52;
+  color: #ffffff;
+  border-bottom-right-radius: 5px;
+}
+
+.dmc-bubble.is-bot {
+  max-width: 100%;
+  background: #ffffff;
+  color: #1f3024;
+  border: 1px solid #e7e5e4;
+  border-top-left-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dmc-bubble.is-bot p {
+  margin: 0;
+}
+
+.dmc-msg-avatar.is-thinking .dmc-mascot-img {
+  animation: dmcThinkWobble 0.9s ease-in-out infinite;
+}
+
+@keyframes dmcThinkWobble {
+  0%, 100% {
+    transform: rotate(-5deg) translateY(0);
+  }
+  50% {
+    transform: rotate(5deg) translateY(-2px);
+  }
+}
+
+.dmc-typing {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: #5b675f;
+  font-style: normal;
+}
+
+.dmc-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dmc-typing-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #2e7d52;
+  animation: dmcDotBounce 1.1s ease-in-out infinite;
+}
+
+.dmc-typing-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.dmc-typing-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes dmcDotBounce {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.dmc-dish-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Nhóm 3 bữa Sáng · Trưa · Tối rõ ràng trong câu trả lời thực đơn của Chatbot */
+.dmc-meal-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dmc-meal-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: #fafbf7;
+  border: 1px solid rgba(46, 125, 82, 0.13);
+}
+
+.dmc-meal-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dmc-meal-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2e7d52;
+}
+
+.dmc-meal-group.is-breakfast .dmc-meal-group-title {
+  color: #c26129;
+}
+
+.dmc-meal-group.is-dinner .dmc-meal-group-title {
+  color: #285943;
+}
+
+.dmc-meal-group-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5b675f;
+}
+
+.dmc-meal-group-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #7c8980;
+  font-style: italic;
+}
+
+.dmc-dish-chip {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 7px;
+  border-radius: 12px;
+  border: 1px solid rgba(46, 125, 82, 0.16);
+  background: #f6f8f2;
+  color: #1f3024;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.dmc-dish-chip:hover {
+  border-color: #2e7d52;
+  background: #edf4e9;
+  transform: translateY(-1px);
+}
+
+.dmc-dish-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #e4eae1;
+}
+
+.dmc-dish-chip-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dmc-dish-arrow {
+  flex-shrink: 0;
+  color: #2e7d52;
+}
+
+.dmc-dish-chip-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #1f3024;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dmc-dish-chip-copy span {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #5b675f;
+}
+
+/* Chip gợi ý hỏi tiếp ngay trong tin nhắn Bot */
+.dmc-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.dmc-followup-pill {
+  border: 1px solid rgba(46, 125, 82, 0.24);
+  background: #f4f9f5;
+  color: #1f5c3a;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.dmc-followup-pill:hover:not(:disabled) {
+  background: #2e7d52;
+  border-color: #2e7d52;
+  color: #ffffff;
+}
+
+.dmc-followup-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dmc-action-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #d97236;
+  cursor: pointer;
+}
+
+.dmc-action-link:hover {
+  text-decoration: underline;
+}
+
+/* Quick Prompts Horizontal Slider + Arrows + Gradient Fade */
+.dmc-prompts-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid rgba(47, 58, 49, 0.08);
+  background: #f6f7f1;
+}
+
+.dmc-prompts {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  width: 100%;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 8px 14px;
+}
+
+.dmc-prompts::-webkit-scrollbar {
+  display: none;
+}
+
+.dmc-prompts-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.dmc-prompts-fade.is-left {
+  left: 0;
+  background: linear-gradient(90deg, #f6f7f1 0%, rgba(246, 247, 241, 0.88) 54%, rgba(246, 247, 241, 0) 100%);
+}
+
+.dmc-prompts-fade.is-right {
+  right: 0;
+  background: linear-gradient(270deg, #f6f7f1 0%, rgba(246, 247, 241, 0.88) 54%, rgba(246, 247, 241, 0) 100%);
+}
+
+.dmc-prompts-arrow {
+  position: absolute;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e7e5e4;
+  box-shadow: 0 2px 6px rgba(26, 44, 31, 0.1);
+  color: #57534e;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.dmc-prompts-arrow.is-left {
+  left: 6px;
+}
+
+.dmc-prompts-arrow.is-right {
+  right: 6px;
+}
+
+.dmc-prompts-arrow:hover {
+  color: #2e7d52;
+  border-color: #2e7d52;
+}
+
+.dmc-prompt-pill {
+  flex-shrink: 0;
+  border: 1px solid rgba(46, 125, 82, 0.22);
+  background: #ffffff;
+  color: #256442;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dmc-prompt-pill:hover:not(:disabled) {
+  background: #2e7d52;
+  border-color: #2e7d52;
+  color: #ffffff;
+}
+
+/* Image Preview Strip + Input Bar + Terracotta Accents */
+.dmc-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #fafaf7;
+  border-top: 1px solid rgba(47, 58, 49, 0.08);
+}
+
+.dmc-preview-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.dmc-preview-thumb img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e7e5e4;
+  display: block;
+}
+
+.dmc-preview-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid #ffffff;
+  background: #1c2620;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.dmc-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dmc-preview-meta strong {
+  font-size: 12.5px;
+  color: #1f3024;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dmc-preview-meta span {
+  font-size: 11.5px;
+  color: #6b726c;
+}
+
+.dmc-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid rgba(47, 58, 49, 0.12);
+}
+
+.dmc-attach-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #78716c;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.dmc-attach-btn:hover {
+  color: #2e7d52;
+  background: #f2f4ec;
+}
+
+.dmc-input-bar input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(47, 58, 49, 0.16);
+  background: #fafaf7;
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13.5px;
+  color: #1f3024;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.dmc-input-bar input[type='text']:focus {
+  border-color: #d97236;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(217, 114, 54, 0.14);
+}
+
+.dmc-send-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 0;
+  background: #e7e5e4;
+  color: #78716c;
+  display: grid;
+  place-items: center;
+  cursor: default;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.15s ease;
+}
+
+.dmc-send-btn.is-ready {
+  background: #d97236;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.dmc-send-btn.is-ready:hover:not(:disabled) {
+  background: #c16129;
+  transform: scale(1.04);
+}
+
+/* Nút dừng trả lời khi Trợ lý đang suy nghĩ hoặc stream phản hồi */
+.dmc-send-btn.is-stop {
+  background: #b9382c;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.dmc-send-btn.is-stop:hover {
+  background: #9c2b21;
+  transform: scale(1.04);
+}
+
+/* Lightbox zoom */
+.dmc-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(20, 28, 22, 0.78);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.dmc-lightbox img {
+  max-width: min(90vw, 720px);
+  max-height: 82vh;
+  border-radius: 16px;
+  object-fit: contain;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.dmc-lightbox-close {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f3024;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* ============================================================
+   HERO BANNER MOTION & INTERACTIVE AMBIENCE
+   ============================================================ */
+.exp-hero,
+.mp2-intro,
+.sj-intro,
+.cs-intro {
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15), var(--shadow-card);
+}
+
+.exp-hero-scrim,
+.mp2-intro-scrim,
+.sj-intro-scrim,
+.cs-intro-scrim {
+  z-index: 1;
+}
+
+.dm-hero-parallax {
+  position: absolute;
+  inset: -10px;
+  z-index: 0;
+  transform: translate3d(var(--hero-px, 0px), var(--hero-py, 0px), 0);
+  transition: transform 0.25s ease-out;
+  pointer-events: none;
+}
+
+.dm-hero-kenburns {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+  display: block;
+  transform: scale(1.02);
+}
+
+@keyframes dmHeroKenBurns {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.05);
+  }
+}
+
+.dm-stagger-1 {
+  animation: dmHeroEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+.dm-stagger-2 {
+  animation: dmHeroEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.dm-stagger-3 {
+  animation: dmHeroEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.dm-stagger-4 {
+  animation: dmHeroEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) 210ms both;
+}
+
+@keyframes dmHeroEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Floating Glass Dish Spotlight (lg+ right-bottom corner of Home & Explore) */
+.dm-hero-spotlight {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 290px;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: rgba(16, 23, 19, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  animation: dmFloatSoft 4.2s ease-in-out infinite;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.dm-hero-spotlight:hover {
+  background: rgba(16, 23, 19, 0.54);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.dm-hero-spotlight-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(217, 114, 54, 0.24);
+  color: #f9cbb0;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dm-hero-spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dm-hero-spotlight-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(244, 227, 217, 0.85);
+}
+
+.dm-hero-spotlight-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes dmFloatSoft {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes dmProgressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%, 100% {
+    transform: translateX(120%);
+  }
+}
+
+/* Rising Steam SVG on CookPage Banner Right Side */
+.cs-steam-layer {
+  position: absolute;
+  right: 8%;
+  bottom: 14%;
+  width: 190px;
+  height: 180px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.cs-steam-path {
+  fill: none;
+  stroke: rgba(255, 248, 238, 0.55);
+  stroke-width: 2;
+  stroke-linecap: round;
+  animation: dmSteamRise 4.8s ease-in-out infinite;
+}
+
+.cs-steam-path.is-delay-1 {
+  animation-delay: 1.4s;
+}
+
+.cs-steam-path.is-delay-2 {
+  animation-delay: 2.7s;
+}
+
+@keyframes dmSteamRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scaleX(0.95);
+  }
+  35% {
+    opacity: 0.55;
+  }
+  75% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20px) scaleX(1.06);
+  }
+}
+
+@media (max-width: 1024px) {
+  .dm-hero-spotlight,
+  .cs-steam-layer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dmc-launcher-mascot,
+  .dmc-speech-bubble,
+  .dmc-speech-text,
+  .dmc-msg-avatar.is-thinking .dmc-mascot-img,
+  .dmc-typing-dots i,
+  .dm-hero-kenburns,
+  .dm-stagger-1,
+  .dm-stagger-2,
+  .dm-stagger-3,
+  .dm-stagger-4,
+  .dm-hero-spotlight,
+  .sj-intro .sj-progress-fill::after,
+  .cs-steam-path {
+    animation: none !important;
+  }
+  .dmc-launcher,
+  .dmc-launcher-mascot,
+  .dmc-speech-bubble,
+  .dmc-window,
+  .dm-hero-parallax {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================
+   ISSUE #56 — 3 TRƯỜNG DINH DƯỠNG HỒ SƠ ĂN UỐNG (ĐỒNG BỘ EDITORIAL UI)
+   ============================================================ */
+
+/* Nhóm nút hành động thanh tóm tắt Trang Gia đình (Thêm hồ sơ của tôi + Thêm thành viên) */
+.oft-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.oft-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1.5px solid #c4dacb;
+  background: #f5fbf7;
+  color: var(--wine2);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+.oft-btn-outline:hover {
+  background: #e9f5ed;
+  border-color: var(--wine);
+  transform: translateY(-1px);
+}
+
+/* Banner nhắc cập nhật hồ sơ cũ thiếu năm sinh / giới tính trên đầu Trang Gia đình */
+.oft-incomplete-banner {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: #fff8ec;
+  border: 1px solid #f0d09b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.oft-incomplete-banner-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  color: #9a5410;
+  min-width: 0;
+  flex: 1;
+}
+.oft-incomplete-banner-left svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #d97236;
+}
+.oft-incomplete-banner-left strong {
+  display: block;
+  font-size: 13.8px;
+  font-weight: 700;
+  color: #7c3f08;
+  line-height: 1.35;
+}
+.oft-incomplete-banner-left span {
+  display: block;
+  font-size: 12.8px;
+  color: #8c521b;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.oft-btn-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid #d97236;
+  background: #d97236;
+  color: #ffffff;
+  font-size: 12.8px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+.oft-btn-fix:hover {
+  background: #be5d24;
+  transform: translateY(-1px);
+}
+
+/* Thẻ thành viên bên rail trái: nhãn "Bạn" & trạng thái thiếu thông tin dinh dưỡng */
+.oft-self-tag,
+.oft-self-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6f4ec;
+  border: 1px solid #c2e2cf;
+  color: var(--wine2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.oft-editor-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.oft-member-item.is-incomplete {
+  border-color: #eed1a0;
+  background: #fffcf5;
+}
+.oft-member-item.is-incomplete.is-selected {
+  border-color: var(--wine);
+  background: #f5fbf7;
+}
+
+.oft-member-warn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff2dc;
+  color: #9e530c;
+  font-size: 11.3px;
+  font-weight: 600;
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* Cảnh báo ngay trong trình chỉnh sửa hồ sơ cũ thiếu năm sinh / giới tính */
+.oft-nutrition-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #fff8ec;
+  border: 1px solid #f0d09b;
+  color: #8c521b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.oft-nutrition-alert svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #d97236;
+}
+.oft-nutrition-alert strong {
+  display: block;
+  color: #7c3f08;
+  font-size: 13.5px;
+  margin-bottom: 2px;
+}
+
+/* Form 3 trường dinh dưỡng (Năm sinh + xem trước tuổi, Giới tính, Mức vận động) trong MemberProfileEditor */
+.oft-field-row--nutrition {
+  align-items: flex-start;
+}
+
+.oft-field-birthyear {
+  flex: 0 0 265px;
+  max-width: 100%;
+}
+
+.oft-birthyear-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oft-birthyear-wrap input {
+  width: 118px;
+  flex-shrink: 0;
+}
+.oft-birthyear-wrap input.is-invalid {
+  border-color: #d14334;
+  background: #fff8f7;
+}
+
+.oft-age-preview {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #edf7f1;
+  border: 1px solid #cbe3d4;
+  color: var(--wine2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.oft-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.oft-activity-card {
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.oft-activity-card:hover {
+  border-color: #b4d1be;
+  background: #f9fcf9;
+}
+.oft-activity-card.is-active {
+  border-color: var(--wine);
+  background: #eef8f2;
+  box-shadow: 0 0 0 1px rgba(46, 125, 82, 0.15);
+}
+.oft-activity-card strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.oft-activity-card.is-active strong {
+  color: var(--wine2);
+}
+.oft-activity-card span {
+  font-size: 11.8px;
+  color: var(--muted);
+  line-height: 1.38;
+}
+
+/* Nhãn nhắc hồ sơ thiếu dinh dưỡng trên Trang chủ */
+.ed-nutrition-warn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #efd09c;
+  background: #fff7e8;
+  color: #9a520d;
+  font-size: 12.2px;
+  font-weight: 600;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.ed-nutrition-warn-btn:hover {
+  background: #ffefd1;
+  border-color: #d97236;
+}
+
+/* Modal nhắc cập nhật hồ sơ cũ (NutritionIncompleteModal) */
+.modal-nutrition-warn {
+  width: min(540px, calc(100vw - 28px));
+  background: var(--paper);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  padding: 22px 24px 20px;
+  box-shadow: 0 24px 60px rgba(24, 38, 30, 0.2);
+}
+
+.modal-nutrition-warn .modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.nutrition-warn-head-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nutrition-warn-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #fff3de;
+  border: 1px solid #f2d29c;
+  color: #d97236;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.nutrition-warn-head-title h3 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.nutrition-warn-head-title p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.nutrition-warn-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 20px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.nutrition-warn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: #faf9f5;
+  border: 1px solid #eadcc2;
+}
+
+.nutrition-warn-avatar {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.nutrition-warn-info {
+  flex: 1;
+  min-width: 0;
+}
+.nutrition-warn-info strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.nutrition-warn-info small {
+  display: block;
+  font-size: 12.2px;
+  color: #9e530c;
+  margin-top: 1px;
+}
+
+.fam-btn-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #d97236;
+  background: #fff5e6;
+  color: #b45318;
+  font-size: 12.2px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.fam-btn-fix:hover {
+  background: #d97236;
+  color: #ffffff;
+}
+
+.modal-nutrition-warn .modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .oft-field-row--nutrition {
+    flex-direction: column;
+  }
+  .oft-field-birthyear {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .oft-activity-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   QUẢN TRỊ DANH MỤC LOẠI MÓN ĂN (DishTypesTab — 5/5 CRUD API)
+   ============================================================ */
+.dt-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dt-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 0.92fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.dt-table-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dt-code-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: #f0f5f0;
+  border: 1px solid #d6e4d9;
+  color: var(--wine2);
+  font-size: 12.5px;
+}
+
+.dt-row-editing {
+  background: #f2faf5 !important;
+}
+
+.dt-inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dt-inline-confirm span {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: #9b1c1c;
+}
+
+.dt-btn-confirm-del {
+  background: #c81e1e !important;
+  border-color: #c81e1e !important;
+  color: #ffffff !important;
+}
+.dt-btn-confirm-del:hover {
+  background: #9b1c1c !important;
+}
+
+/* Thẻ chi tiết loại món ăn kèm công thức mẫu */
+.dt-detail-recipes {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.dt-detail-recipes-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.dt-recipe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.dt-recipe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #cfe2d4;
+  background: #f5fbf7;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.dt-recipe-chip:hover:not(:disabled) {
+  background: #e7f4ec;
+  border-color: var(--wine);
+  color: var(--wine2);
+}
+.dt-recipe-chip small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.dt-recipe-more {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Biểu mẫu Thêm / Cập nhật cố định bên phải */
+.dt-form-card {
+  position: sticky;
+  top: 94px;
+  padding: 20px 22px;
+}
+
+.dt-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dt-form-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wine);
+  margin-bottom: 3px;
+}
+
+.dt-form-head h4 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dt-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dt-field-label-row label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dt-char-count {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 14px;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.dt-field input:focus {
+  outline: none;
+  border-color: var(--wine);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(39, 114, 70, 0.12);
+}
+
+.dt-suggestions {
+  margin-top: 14px;
+}
+.dt-suggestions > span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 7px;
+}
+
+.dt-suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dt-suggestion-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed #bdd4c4;
+  background: #f7fbf8;
+  color: var(--wine2);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.dt-suggestion-chip:hover {
+  background: #e7f4ec;
+  border-style: solid;
+  border-color: var(--wine);
+}
+
+.dt-form-actions {
+  margin-top: 16px;
+}
+
+.dt-submit-btn {
+  width: 100%;
+}
+
+.dt-permission-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 980px) {
+  .dt-workspace {
+    grid-template-columns: 1fr;
+  }
+  .dt-form-card {
+    position: static;
+  }
+}
+
+/* ============================================================
+   HỆ THỐNG XÁC THỰC 2 CỘT TRÀN TOÀN MÀN HÌNH (FULL-SCREEN 100%)
+   Bỏ hoàn toàn khung nền pastel phía sau, phóng to trọn 100% chiều rộng & chiều cao khung nhìn.
+   ============================================================ */
+.auth-overlay--split {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  width: 100%;
+  height: calc(100vh / var(--ui-zoom, 1));
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #ffffff;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@supports (height: 100dvh) {
+  .auth-overlay--split {
+    height: calc(100dvh / var(--ui-zoom, 1));
+  }
+}
+
+.auth-split-card {
+  /* Đồng bộ chính xác khoảng cách từ mép trên tới logo và từ logo tới dòng nội dung đầu tiên ở cả 2 cột */
+  --auth-head-offset-top: 96px;
+  --auth-head-height: 68px;
+  --auth-head-gap: 20px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+  background: #ffffff;
+  display: grid;
+  grid-template-columns: minmax(0, 48%) minmax(0, 52%);
+}
+
+/* ---- Cột trái: Logo lớn đồng bộ Landing Page + 3 giá trị + Tranh 4 đầu bếp nấu ăn ---- */
+.auth-split-left {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #e7f4ea 0%, #eff8f1 44%, #f3f9f3 62%, #f5f9f2 100%);
+  overflow: hidden;
+}
+
+/* Cành lá màu nước tự nhiên bám sát góc trên bên phải cột trái (tỷ lệ ~37% bề rộng cột giống mẫu) */
+.auth-split-leaves {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: clamp(220px, 37%, 300px);
+  height: auto;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+
+.auth-split-left-top {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  /* Dùng chung biến --auth-head-offset-top với cột phải để 2 logo luôn ngang bằng nhau tuyệt đối */
+  padding: var(--auth-head-offset-top) 54px 14px;
+}
+
+.auth-split-brand {
+  min-height: var(--auth-head-height);
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--auth-head-gap);
+}
+
+.auth-split-hero {
+  font-family: var(--font-sans);
+  font-size: clamp(28px, 2.5vw, 36px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #132219;
+  margin: 0;
+}
+.auth-split-hero span {
+  display: block;
+  margin-top: 2px;
+}
+
+.auth-split-desc {
+  margin: 12px 0 16px;
+  font-size: 13.8px;
+  line-height: 1.54;
+  color: #46584d;
+  max-width: 420px;
+}
+
+.auth-split-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-split-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #d2e6d8;
+  color: #26593a;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(24, 52, 34, 0.04);
+}
+.auth-split-pill svg {
+  color: #2c7c48;
+  flex-shrink: 0;
+}
+
+/* Khung tranh minh họa 4 đầu bếp DailyMeal hòa mịn vào nền xanh dịu phía trên, giữ nguyên vẹn mũ đầu bếp và bố cục bếp */
+.auth-split-media {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.auth-split-media::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 30px;
+  background: linear-gradient(180deg, rgba(243, 249, 243, 0.96) 0%, rgba(243, 249, 243, 0) 100%);
+  z-index: 1;
+  pointer-events: none;
+}
+.auth-split-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+/* ---- Cột phải: Header logo lớn + biểu mẫu căn giữa gọn gàng ---- */
+.auth-split-right {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* Khớp chính xác padding-top = --auth-head-offset-top với cột trái để logo 2 bên thẳng hàng ngang */
+  padding: var(--auth-head-offset-top) 44px 26px;
+  background:
+    radial-gradient(circle at 96% 6%, rgba(254, 247, 226, 0.65) 0%, rgba(255, 255, 255, 0) 44%),
+    #ffffff;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Khóa cuộn dọc tuyệt đối cho các bước gọn trong 1 màn hình (như trang Xác thực mã OTP) */
+.auth-split-right--locked {
+  overflow: hidden;
+  overscroll-behavior: none;
+  padding-bottom: 20px;
+}
+
+/* Căn hàng đầu cột phải trùng chính xác khung max-width 460px với khối văn bản và ô nhập bên dưới */
+.auth-split-right-head {
+  width: 100%;
+  max-width: 460px;
+  min-height: var(--auth-head-height);
+  margin: 0 auto var(--auth-head-gap);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.auth-split-right-brand {
+  display: flex;
+  align-items: center;
+}
+
+.auth-split-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #e2e9e4;
+  background: #f8fbf9;
+  color: #54665c;
+  display: grid;
+  place-items: center;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.auth-split-close:hover {
+  background: #ebf5ee;
+  border-color: #bfd9c7;
+  color: #1f5c37;
+}
+
+/* Bắt đầu ngay dưới logo (cùng trục ngang với "Ăn ngon mỗi ngày" bên cột trái) thay vì đẩy xuống giữa cột */
+.auth-split-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.auth-split-form {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.auth-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0 0 18px;
+  color: #257241;
+  font-size: 13px;
+  font-weight: 600;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+.auth-back-link:hover {
+  color: #19532e;
+  transform: translateX(-2px);
+}
+
+.auth-split-heading {
+  margin-bottom: 20px;
+}
+
+/* Màn Đăng nhập: giữ "Chào mừng trở lại!" thẳng hàng "Ăn ngon mỗi ngày", cân khoảng trống dưới tiêu đề gọn gàng không tràn đáy */
+.auth-split-form--login .auth-split-heading {
+  margin-bottom: 44px;
+}
+.auth-split-form--login .auth-sfield {
+  margin-bottom: 16px;
+}
+
+/* Màn Quên mật khẩu & Đặt mật khẩu mới: giữ nút "Quay lại" ngay dưới logo, cân khoảng đệm xuống giữa khung */
+.auth-split-form--forgot .auth-back-link {
+  margin-bottom: 54px;
+}
+.auth-split-form--reset .auth-back-link {
+  margin-bottom: 34px;
+}
+
+.auth-split-title {
+  font-family: var(--font-sans);
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #132219;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.auth-split-sub {
+  margin: 6px 0 0;
+  font-size: 13.8px;
+  line-height: 1.5;
+  color: #5b6b61;
+}
+.auth-split-sub strong {
+  color: #1d3527;
+}
+
+/* Ô nhập liệu kèm icon dẫn đầu đồng bộ hình mẫu */
+.auth-sfield {
+  margin-bottom: 14px;
+}
+.auth-sfield label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d2d23;
+  margin-bottom: 6px;
+}
+
+.auth-sinput-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-sinput-ico {
+  position: absolute;
+  left: 13px;
+  color: #7c8d83;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.auth-sinput-wrap input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 40px;
+  border-radius: 11px;
+  border: 1.5px solid #d8e1db;
+  background: #fafcf9;
+  color: #15231b;
+  font-size: 13.8px;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.auth-sinput-wrap.has-toggle input {
+  padding-right: 44px;
+}
+.auth-sinput-wrap input::placeholder {
+  color: #8c9b92;
+}
+.auth-sinput-wrap input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #2b7d48;
+  box-shadow: 0 0 0 3px rgba(43, 125, 72, 0.12);
+}
+.auth-sinput-wrap input.is-invalid {
+  border-color: #dc2626;
+  background: #fff9f9;
+}
+
+.auth-sinput-toggle {
+  position: absolute;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7c72;
+  display: grid;
+  place-items: center;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.auth-sinput-toggle:hover {
+  color: #1f5c37;
+  background: #eef6f0;
+}
+
+.auth-sfield-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11.8px;
+  line-height: 1.42;
+  color: #6d7d73;
+}
+
+/* Hàng checkbox & liên kết Quên mật khẩu */
+/* Hàng liên kết Quên mật khẩu căn phải ngay phía trên nút Đăng nhập */
+.auth-split-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 4px 0 16px;
+}
+
+.auth-text-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #24723d;
+  font-size: 13px;
+  font-weight: 600;
+}
+.auth-text-link:hover {
+  color: #19532c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Nút CTA xanh tràn chiều rộng kèm mũi tên */
+.auth-split-submit {
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 11px;
+  background: #277942;
+  color: #ffffff;
+  font-size: 14.8px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgba(39, 121, 66, 0.22);
+  transition: background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+.auth-split-submit:hover:not(:disabled) {
+  background: #1f6436;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(31, 100, 54, 0.28);
+}
+.auth-split-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Tạo khoảng thở cân đối giữa ô nhập cuối và nút CTA chính khi không có hàng checkbox ở giữa */
+.auth-sfield + .auth-split-submit {
+  margin-top: 6px;
+}
+
+.auth-split-switch {
+  text-align: center;
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  color: #4b5c52;
+}
+.auth-split-switch button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #24723d;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-split-switch button:hover {
+  color: #184e2a;
+}
+
+/* ---- Màn Xác thực mã OTP (căn gọn trọn 1 màn hình, không cuộn lên xuống) ---- */
+.auth-otp-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-otp-form .auth-back-link {
+  margin-bottom: 8px;
+}
+
+.auth-otp-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: 0;
+}
+
+.auth-otp-emblem {
+  width: 54px;
+  height: 54px;
+  margin-bottom: 8px;
+}
+
+.auth-otp-title {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #132219;
+  margin: 0 0 6px;
+}
+
+.auth-otp-desc {
+  margin: 0;
+  font-size: 13.4px;
+  line-height: 1.45;
+  color: #4f6056;
+}
+.auth-otp-desc strong {
+  display: block;
+  margin-top: 2px;
+  color: #132219;
+  font-weight: 700;
+}
+
+.auth-otp-subnote {
+  margin: 5px 0 0;
+  font-size: 12.8px;
+  color: #64756b;
+}
+
+.auth-otp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px auto 12px;
+  width: 100%;
+  max-width: 368px;
+}
+
+.auth-otp-box {
+  width: 100%;
+  height: 48px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  color: #132219;
+  background: #ffffff;
+  border: 1.5px solid #d4ded8;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.auth-otp-box.is-filled {
+  border-color: #9dc5aa;
+  background: #fafdf9;
+}
+.auth-otp-box:focus {
+  outline: none;
+  border-color: #277942;
+  background: #ffffff;
+  box-shadow: 0 0 0 3.5px rgba(39, 121, 66, 0.16);
+}
+.auth-otp-box.is-invalid {
+  border-color: #dc2626;
+  background: #fff8f8;
+}
+
+.auth-otp-resend {
+  text-align: center;
+  margin-bottom: 12px;
+}
+.auth-otp-resend p {
+  margin: 0;
+  font-size: 12.8px;
+  color: #55665c;
+}
+.auth-otp-resend p strong {
+  color: #132219;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-otp-resend-btn {
+  margin-top: 2px;
+  border: 0;
+  background: transparent;
+  padding: 2px 6px;
+  color: #24723d;
+  font-size: 12.8px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-otp-resend-btn small {
+  font-weight: 500;
+  color: #7c8c82;
+  text-decoration: none;
+}
+.auth-otp-resend-btn:disabled {
+  color: #679c78;
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.auth-otp-form .auth-error {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.auth-otp-form .auth-split-submit {
+  height: 44px;
+}
+
+.auth-otp-form .auth-split-switch {
+  margin-top: 12px;
+}
+
+/* Màn hình laptop chiều cao thấp: nén đồng bộ khoảng đệm trên ở cả 2 cột để tất cả các màn (gồm cả OTP) vẫn vừa khít 1 màn hình */
+@media (max-height: 760px) and (min-width: 881px) {
+  .auth-overlay--split {
+    padding: 0;
+  }
+  .auth-split-card {
+    --auth-head-offset-top: 64px;
+    --auth-head-gap: 16px;
+  }
+  .auth-otp-emblem {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 6px;
+  }
+  .auth-otp-grid {
+    margin: 10px auto 10px;
+  }
+  .auth-otp-box {
+    height: 44px;
+  }
+  .auth-split-form--login .auth-split-heading {
+    margin-bottom: 26px;
+  }
+  .auth-split-form--forgot .auth-back-link {
+    margin-bottom: 34px;
+  }
+  .auth-split-form--reset .auth-back-link {
+    margin-bottom: 22px;
+  }
+}
+
+/* Responsive Tablet & Mobile: tràn toàn màn hình, ẩn cột trái */
+@media (max-width: 880px) {
+  .auth-overlay--split {
+    padding: 0;
+  }
+  .auth-split-card {
+    grid-template-columns: 1fr;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+  .auth-split-left {
+    display: none;
+  }
+  .auth-split-right {
+    padding: 22px 24px 26px;
+  }
+  .auth-split-right-brand .dm-brand--header .dm-brand-emblem {
+    width: 52px;
+    height: 52px;
+  }
+  .auth-split-right-brand .dm-brand--header .dm-brand-wordmark {
+    height: 42px;
+  }
+}
+
+@media (max-width: 460px) {
+  .auth-split-right {
+    padding: 20px 18px 22px;
+  }
+  .auth-otp-grid {
+    gap: 7px;
+  }
+  .auth-otp-box {
+    height: 48px;
+    font-size: 19px;
+  }
+}
+

@@ -252,18 +252,40 @@ export const permissionsApi = {
  */
 export const userRolesApi = {
   /**
-   * Thử tải danh sách người dùng (`GET /api/v1/users`) nếu Backend đã triển khai;
-   * trả về `{ supported: false, items: [] }` nếu Backend trả 404/405 để giao diện tự động
-   * chuyển sang chế độ gán vai trò trực tiếp theo mã người dùng.
+   * Tải danh sách tài khoản người dùng (`GET /api/v1/users`) kèm hỗ trợ tìm kiếm `q`, lọc `role_id`
+   * và phân trang (`page`, `limit`). Trả về `{ supported: false, items: [], meta: null }`
+   * nếu Backend trả 404/405 để giao diện tự chuyển sang chế độ gán trực tiếp theo mã người dùng.
+   *
+   * @param {{ q?: string, role_id?: number, page?: number, limit?: number }} [params]
+   * @returns {Promise<{ supported: boolean, items: Array, meta: object | null }>}
    */
-  async listIfSupported() {
+  async listIfSupported(params = {}) {
+    const query = {
+      page: Math.max(1, Number(params.page) || 1),
+      limit: Math.min(100, Math.max(1, Number(params.limit) || 100)),
+    }
+    if (params.q && String(params.q).trim()) {
+      query.q = String(params.q).trim()
+    }
+    if (Number.isInteger(Number(params.role_id)) && Number(params.role_id) > 0) {
+      query.role_id = Number(params.role_id)
+    }
+
     try {
-      const data = await http('/users')
-      const items = Array.isArray(data) ? data : data?.items || []
-      return { supported: true, items }
+      const envelope = await http('/users', {
+        params: query,
+        rawEnvelope: true,
+      })
+      const rawData = envelope?.data ?? envelope
+      const items = Array.isArray(rawData) ? rawData : rawData?.items || []
+      return {
+        supported: true,
+        items,
+        meta: envelope?.meta || null,
+      }
     } catch (err) {
       if (err?.status === 404 || err?.status === 405) {
-        return { supported: false, items: [] }
+        return { supported: false, items: [], meta: null }
       }
       throw err
     }
