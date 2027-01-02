@@ -69,7 +69,7 @@ def load_db_config(dbname_override: Optional[str] = None) -> Dict[str, object]:
 
 
 def detect_scan_type(explain_text: str) -> str:
-    for scan in ("Index Only Scan", "Index Scan", "Bitmap Index Scan", "Parallel Seq Scan", "Seq Scan"):
+    for scan in ("Index Only Scan", "Bitmap Index Scan", "Index Scan", "Parallel Seq Scan", "Seq Scan"):
         if scan in explain_text:
             return scan
     return "Other"
@@ -143,8 +143,7 @@ def main() -> int:
                 "query": """
                     SELECT recipe_id, recipe_name, cooking_time
                     FROM recipe
-                    WHERE recipe_name ILIKE '%cá hồi nướng mật ong%'
-                    LIMIT 20;
+                    WHERE recipe_name ILIKE '%cá hồi nướng mật ong%';
                 """.strip(),
             },
             {
@@ -184,18 +183,16 @@ def main() -> int:
             },
             {
                 "id": "Q4",
-                "title": "Lấy kế hoạch thực đơn 7 ngày của người dùng theo ngày & bữa",
+                "title": "Tra cứu các kế hoạch thực đơn đang chứa một món ăn cụ thể (`meal_plan_item.recipe_id`)",
                 "table": "meal_plan_item",
-                "index_names": ["idx_meal_plan_user_date_meal"],
+                "index_names": ["idx_meal_plan_recipe_id"],
                 "create_sql": [
-                    "CREATE INDEX IF NOT EXISTS idx_meal_plan_user_date_meal ON meal_plan_item(user_id, plan_date, meal_type, sort_order);"
+                    "CREATE INDEX IF NOT EXISTS idx_meal_plan_recipe_id ON meal_plan_item(recipe_id);"
                 ],
                 "query": """
-                    SELECT plan_item_id, plan_date, meal_type, recipe_id, dish_role, servings
+                    SELECT plan_item_id, user_id, plan_date, meal_type, servings
                     FROM meal_plan_item
-                    WHERE user_id = 42
-                      AND plan_date BETWEEN DATE '2026-02-01' AND DATE '2026-02-07'
-                    ORDER BY plan_date, meal_type, sort_order;
+                    WHERE recipe_id = 42;
                 """.strip(),
             },
             {

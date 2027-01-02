@@ -1,6 +1,6 @@
 # Minh chứng kiểm thử: Ràng buộc dữ liệu, Transaction/Rollback & Xử lý đồng thời
 
-- **Thời điểm chạy:** `2027-01-02 22:32:26`
+- **Thời điểm chạy:** `2027-01-02 23:01:15`
 - **Môi trường:** PostgreSQL 16 (`dailymeal-db`), database thử nghiệm tách biệt `dailymeal_integrity_test`
 - **Script thực thi:** `database/benchmarks/03_test_constraints_tx_concurrency.py`
 - **Kết luận chung:** **PASS (13/13)**
@@ -10,7 +10,7 @@
 | Mã TC | Loại ràng buộc | Kết quả | Chi tiết thực thi |
 |---|---|---|---|
 | `TC-CON-01` | NOT NULL (`users.email`) | **PASS** | SQLSTATE=23502 (ERROR:  null value in column "email" of relation "users" violates not-null constraint) |
-| `TC-CON-02` | UNIQUE (`users.email`) | **PASS** | SQLSTATE=23505 (ERROR:  duplicate key value violates unique constraint "users_pkey") |
+| `TC-CON-02` | UNIQUE (`users.email`) | **PASS** | SQLSTATE=23505 (ERROR:  duplicate key value violates unique constraint "users_email_key") |
 | `TC-CON-03` | CHECK (`spice_level` 0..5) | **PASS** | SQLSTATE=23514 (ERROR:  new row for relation "eating_profile" violates check constraint "chk_eating_profile_spice") |
 | `TC-CON-04` | CHECK (`waste_rate_percent` 0..100) | **PASS** | SQLSTATE=23514 (ERROR:  new row for relation "ingredient" violates check constraint "chk_ingredient_waste_rate") |
 | `TC-CON-05` | CHECK (`meal_plan_item.servings` 1..20) | **PASS** | SQLSTATE=23514 (ERROR:  new row for relation "meal_plan_item" violates check constraint "chk_meal_plan_servings") |

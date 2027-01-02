@@ -101,7 +101,7 @@ def drop_test_db(admin_cfg: Dict[str, object], test_db: str) -> None:
         conn.close()
 
 
-def expect_sqlstate(conn, sql: str, expected_code: str) -> Tuple[bool, str]:
+def expect_sqlstate(conn, sql: str, expected_code: str, expected_substring: Optional[str] = None) -> Tuple[bool, str]:
     try:
         with conn.cursor() as cur:
             cur.execute(sql)
@@ -110,7 +110,7 @@ def expect_sqlstate(conn, sql: str, expected_code: str) -> Tuple[bool, str]:
     except psycopg2.Error as exc:
         conn.rollback()
         first_line = exc.pgerror.splitlines()[0] if exc.pgerror else str(exc)
-        ok = exc.pgcode == expected_code
+        ok = exc.pgcode == expected_code and (expected_substring is None or expected_substring in first_line)
         return ok, f"SQLSTATE={exc.pgcode} ({first_line})"
 
 
@@ -136,6 +136,13 @@ def seed_minimal_data(conn) -> None:
             VALUES (1, 1, 200.00, 'g');
             INSERT INTO available_ingredient (user_id, ingredient_id, quantity, unit)
             VALUES (1, 1, 1000.00, 'g');
+            SELECT setval(pg_get_serial_sequence('role', 'role_id'), (SELECT MAX(role_id) FROM role));
+            SELECT setval(pg_get_serial_sequence('users', 'user_id'), (SELECT MAX(user_id) FROM users));
+            SELECT setval(pg_get_serial_sequence('eating_profile', 'profile_id'), (SELECT MAX(profile_id) FROM eating_profile));
+            SELECT setval(pg_get_serial_sequence('dish_type', 'dish_type_id'), (SELECT MAX(dish_type_id) FROM dish_type));
+            SELECT setval(pg_get_serial_sequence('cooking_method', 'cooking_method_id'), (SELECT MAX(cooking_method_id) FROM cooking_method));
+            SELECT setval(pg_get_serial_sequence('ingredient', 'ingredient_id'), (SELECT MAX(ingredient_id) FROM ingredient));
+            SELECT setval(pg_get_serial_sequence('recipe', 'recipe_id'), (SELECT MAX(recipe_id) FROM recipe));
             """
         )
     conn.commit()
@@ -178,11 +185,12 @@ def run_all_tests(report_path: Optional[str]) -> int:
             constraint_results.append(("TC-CON-01", "NOT NULL (`users.email`)", "PASS" if ok else "FAIL", detail))
             print(f" [{'PASS' if ok else 'FAIL'}] TC-CON-01 (NOT NULL): {detail}")
 
-            # TC-CON-02: UNIQUE (23505)
+            # TC-CON-02: UNIQUE (23505 - đúng ràng buộc users_email_key)
             ok, detail = expect_sqlstate(
                 conn,
                 "INSERT INTO users (email, password_hash, user_name, role_id) VALUES ('user1@dailymeal.vn', 'h', 'Dup', 2);",
                 "23505",
+                expected_substring="users_email_key",
             )
             constraint_results.append(("TC-CON-02", "UNIQUE (`users.email`)", "PASS" if ok else "FAIL", detail))
             print(f" [{'PASS' if ok else 'FAIL'}] TC-CON-02 (UNIQUE): {detail}")

@@ -277,7 +277,8 @@ def cmd_verify(report_path: Optional[str], keep_test_db: bool) -> int:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT version, filename, LEFT(checksum, 12), TO_CHAR(applied_at, 'YYYY-MM-DD HH24:MI:SS')
+                SELECT version, filename, LEFT(checksum, 12),
+                       TO_CHAR(applied_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')
                 FROM schema_migrations
                 ORDER BY version::INTEGER;
                 """
@@ -424,7 +425,7 @@ def cmd_verify(report_path: Optional[str], keep_test_db: bool) -> int:
                 "",
                 "## 2. Nhật ký bảng `schema_migrations` sau khi áp dụng tuần tự",
                 "",
-                "| Version | Filename | Checksum (SHA-256) | Applied At |",
+                "| Version | Filename | Checksum (SHA-256) | Applied At (GMT+7) |",
                 "|---|---|---|---|",
             ]
         )

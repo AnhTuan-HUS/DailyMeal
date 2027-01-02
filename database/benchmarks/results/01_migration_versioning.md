@@ -1,6 +1,6 @@
 # Minh chứng kiểm thử: Migration có quản lý phiên bản
 
-- **Thời điểm chạy:** `2027-01-02 22:29:00`
+- **Thời điểm chạy:** `2027-01-02 23:01:14`
 - **Môi trường:** PostgreSQL 16 (`dailymeal-db`), database thử nghiệm tách biệt `dailymeal_migration_test`
 - **Script thực thi:** `database/migrations/migrate.py`
 - **Kết luận chung:** **PASS (5/5)**
@@ -17,16 +17,16 @@
 
 ## 2. Nhật ký bảng `schema_migrations` sau khi áp dụng tuần tự
 
-| Version | Filename | Checksum (SHA-256) | Applied At |
+| Version | Filename | Checksum (SHA-256) | Applied At (GMT+7) |
 |---|---|---|---|
-| `001` | `001_add_role_is_active.sql` | `c72d3c5c1f23...` | `2027-01-02 15:29:00` |
-| `002` | `002_add_ingredient_unit_conversion.sql` | `8836f12951fd...` | `2027-01-02 15:29:00` |
-| `003` | `003_extend_eating_profile_nutrition.sql` | `d27cd7e0ef19...` | `2027-01-02 15:29:00` |
-| `004` | `004_add_ingredient_price.sql` | `f33a498d433b...` | `2027-01-02 15:29:00` |
-| `005` | `005_add_shopping_list_item_is_added_to_fridge.sql` | `c30751e03eb6...` | `2027-01-02 15:29:00` |
-| `006` | `006_seed_ingredient_prices.sql` | `d32634089a41...` | `2027-01-02 15:29:00` |
-| `007` | `007_optimize_indexes.sql` | `11ad7acac4cc...` | `2027-01-02 15:29:00` |
-| `008` | `008_add_meal_plan_item.sql` | `6b1781d4780f...` | `2027-01-02 15:29:00` |
+| `001` | `001_add_role_is_active.sql` | `c72d3c5c1f23...` | `2027-01-02 23:01:14` |
+| `002` | `002_add_ingredient_unit_conversion.sql` | `8836f12951fd...` | `2027-01-02 23:01:14` |
+| `003` | `003_extend_eating_profile_nutrition.sql` | `d27cd7e0ef19...` | `2027-01-02 23:01:14` |
+| `004` | `004_add_ingredient_price.sql` | `f33a498d433b...` | `2027-01-02 23:01:14` |
+| `005` | `005_add_shopping_list_item_is_added_to_fridge.sql` | `c30751e03eb6...` | `2027-01-02 23:01:14` |
+| `006` | `006_seed_ingredient_prices.sql` | `d32634089a41...` | `2027-01-02 23:01:14` |
+| `007` | `007_optimize_indexes.sql` | `11ad7acac4cc...` | `2027-01-02 23:01:14` |
+| `008` | `008_add_meal_plan_item.sql` | `6b1781d4780f...` | `2027-01-02 23:01:14` |
 
 ## 3. Lệnh tái lập kiểm thử
 
